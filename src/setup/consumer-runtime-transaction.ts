@@ -12,6 +12,10 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import {
+  consumerClaudeSettingsPath,
+  migrateCanary7ClaudeGuards,
+} from "./consumer-claude-guard-migration.ts";
+import {
   type ConsumerNodeRuntimeIdentity,
   renderConsumerNodeWrapper,
 } from "./consumer-node-runtime.ts";
@@ -150,6 +154,7 @@ function restoreRuntimeLauncher(snapshot: RuntimeLauncherSnapshot, writtenConten
 
 /** Internal-only test seam; never exposed as a CLI / Pack API option. */
 export type ConsumerWorktreeSetupFault = (barrier: "afterRuntimePublishBeforeLauncher") => void;
+export type ConsumerRuntimeUpdateFault = NonNullable<SetupConsumerRuntimeInput["fault"]>;
 
 export function createConsumerRuntimeOnlyInstaller<TSnapshot>(ports: {
   readonly assertSetupRuntimeRoot: (
@@ -167,6 +172,11 @@ export function createConsumerRuntimeOnlyInstaller<TSnapshot>(ports: {
     input: SetupConsumerRuntimeInput,
     repoRoot: string,
     fault?: ConsumerWorktreeSetupFault,
+  ) => Promise<SetupResult>;
+  readonly update: (
+    input: SetupConsumerRuntimeInput,
+    repoRoot: string,
+    fault?: ConsumerRuntimeUpdateFault,
   ) => Promise<SetupResult>;
 } {
   const ensureLauncher = (repoRoot: string): void => {
@@ -233,5 +243,31 @@ export function createConsumerRuntimeOnlyInstaller<TSnapshot>(ports: {
       throw error;
     }
   };
-  return { ensureLauncher, install };
+
+  const update = async (
+    input: SetupConsumerRuntimeInput,
+    repoRoot: string,
+    fault: ConsumerRuntimeUpdateFault | undefined = input.fault,
+  ): Promise<SetupResult> => {
+    ports.assertSetupRuntimeRoot(input.identity, repoRoot);
+    const launcher = captureRuntimeLauncher(repoRoot).launcher;
+    if (!launcher) throw new Error("consumer_runtime_setup_snapshot:launcher");
+
+    const consumerRuntime = await ports.installConsumerRuntimeFromSetup({ ...input, fault });
+    if (!consumerRuntime.result.ok) throw new Error(consumerRuntime.result.reason);
+    try {
+      fault?.("afterRuntimePublish");
+      const settingsMigrated = migrateCanary7ClaudeGuards(repoRoot);
+      return {
+        phase: "0-A",
+        written: settingsMigrated ? [consumerClaudeSettingsPath] : [],
+        branchProtection: { applied: false, reason: "runtime-only" },
+        consumerRuntime,
+      };
+    } catch (error) {
+      throw new Error(`consumer_runtime_indeterminate:post_publish=${String(error)}`);
+    }
+  };
+
+  return { ensureLauncher, install, update };
 }
