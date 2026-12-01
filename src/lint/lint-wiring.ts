@@ -176,10 +176,6 @@ export function analyzeLintWiring(input: LintWiringInput): LintWiringResult {
   };
 }
 
-export function lintWiringOk(result: LintWiringResult): boolean {
-  return result.ok;
-}
-
 export function lintWiringMessages(result: LintWiringResult): string[] {
   if (result.ok) {
     const deferredLabel = result.deferred.length > 0 ? result.deferred.join(", ") : "none";

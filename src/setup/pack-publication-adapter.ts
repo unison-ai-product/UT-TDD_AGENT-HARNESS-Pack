@@ -2251,5 +2251,3 @@ export async function publishPackCanary(
   }
   return { status: "published", receipt, remoteWrites: run.count(), cleanup };
 }
-
-export const executePackPublication = publishPackCanary;

@@ -42,10 +42,6 @@ export interface ProviderHandoverDeps {
 const PROVIDER_DIR = join(".ut-tdd", "handover", "provider");
 const PROVIDER_CURRENT = join(PROVIDER_DIR, "CURRENT.json");
 
-export function providerHandoverPath(repoRoot: string, handoverId: string): string {
-  return join(repoRoot, PROVIDER_DIR, `${handoverId}.json`);
-}
-
 export function buildProviderHandover(
   input: ProviderHandoverInput,
   now: string,

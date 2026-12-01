@@ -15,7 +15,6 @@ import { roleSchema } from "./index.ts";
 /** 実行戦略。default=sequential (安全側)。 */
 export const VALID_TEAM_STRATEGIES = ["sequential", "parallel"] as const;
 export const teamStrategySchema = z.enum(VALID_TEAM_STRATEGIES);
-export type TeamStrategy = z.infer<typeof teamStrategySchema>;
 
 export const MAX_TEAM_PARALLEL = 8;
 
@@ -57,7 +56,6 @@ export const modelOverrideSchema = z
         "model must be a known provider model id or family alias: gpt-*, claude-*, codex-*, haiku, sonnet, opus, or local",
     },
   );
-export type ModelOverride = z.infer<typeof modelOverrideSchema>;
 
 /** 直列化 3 条件 (IMP-049)。1 つでも true なら直列化必須。 */
 export const serializationReasonSchema = z.object({
