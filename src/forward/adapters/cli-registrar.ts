@@ -1,12 +1,10 @@
 import type { Command } from "commander";
-import {
-  type ForwardCliEnvelope,
+import type {
+  ForwardCliEnvelope,
   ForwardWorkflowApplication,
 } from "../application/forward-workflow.ts";
 import type { ForwardEventName } from "../domain/transition-policy.ts";
-import type { ForwardEvidenceEvaluator, ForwardSubject } from "../domain/types.ts";
-import type { ForwardLedgerPort } from "../ports/forward-ledger.ts";
-import type { ForwardProjectionPort } from "../ports/forward-projection.ts";
+import type { ForwardSubject } from "../domain/types.ts";
 
 export interface ForwardWorkflowCliDeps {
   readonly application?: ForwardWorkflowApplication;
@@ -56,14 +54,6 @@ export function registerForwardWorkflowCommands(
         evidence: [],
       });
     });
-}
-
-export function composeUnavailableForwardWorkflowApplication(deps: {
-  readonly ledger: ForwardLedgerPort;
-  readonly projection: ForwardProjectionPort;
-  readonly evidencePolicy: ForwardEvidenceEvaluator;
-}): ForwardWorkflowApplication {
-  return new ForwardWorkflowApplication(deps);
 }
 
 function render(

@@ -46,13 +46,6 @@ export function reviewReceiptDigest(source: ReviewReceiptSource): string {
   return digest(source);
 }
 
-export function combinedReviewReceiptDigest(digests: {
-  claimBlind: string;
-  specBlind: string;
-}): string {
-  return digest(digests);
-}
-
 export function validCrossReviewSource(source: ReviewReceiptSource): boolean {
   const testsGreenAt = Date.parse(source.testsGreenAt);
   const reviewedAt = Date.parse(source.reviewedAt);
@@ -69,37 +62,4 @@ export function validCrossReviewSource(source: ReviewReceiptSource): boolean {
     source.attackTrials >= (source.verdict.trim().toUpperCase() === "PASS-WEAK" ? 3 : 1) &&
     source.citations.length > 0
   );
-}
-
-export function encodeMergeClosureReceipt(
-  receipt: Omit<MergeClosureReceipt, "receiptDigest">,
-): string {
-  return JSON.stringify({ ...receipt, receiptDigest: digest(receipt) });
-}
-
-export function decodeMergeClosureReceipt(value: string): MergeClosureReceipt | undefined {
-  try {
-    const parsed = JSON.parse(value) as MergeClosureReceipt;
-    const { receiptDigest: actual, ...unsigned } = parsed;
-    if (
-      parsed.version !== 1 ||
-      parsed.status !== "verified" ||
-      parsed.requiredCheck !== REQUIRED_GITHUB_CHECK ||
-      !parsed.planId ||
-      !parsed.planRevision ||
-      !parsed.prNumber ||
-      !parsed.headSha ||
-      !/^[0-9a-f]{7,40}$/i.test(parsed.mergeSha) ||
-      !parsed.prCheckId ||
-      !parsed.mainCheckId ||
-      !/^[0-9a-f]{64}$/i.test(parsed.reviewReceiptDigests?.claimBlind ?? "") ||
-      !/^[0-9a-f]{64}$/i.test(parsed.reviewReceiptDigests?.specBlind ?? "") ||
-      parsed.issueClosed !== true ||
-      actual !== digest(unsigned)
-    )
-      return undefined;
-    return parsed;
-  } catch {
-    return undefined;
-  }
 }

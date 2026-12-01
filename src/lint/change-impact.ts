@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { runHookReadOnlyGit } from "../git/hook-read-only-git.ts";
 import type { DependencyDriftResult } from "./dependency-drift.ts";
 
 export interface ChangeImpactInput {
@@ -216,7 +217,7 @@ export function parseGitPorcelain(output: string): string[] {
 }
 
 export function loadChangedFiles(repoRoot: string = process.cwd()): string[] {
-  const output = execFileSync("git", ["-C", repoRoot, "status", "--porcelain"], {
+  const output = runHookReadOnlyGit(["-C", repoRoot, "status", "--porcelain"], {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"],
     windowsHide: true,

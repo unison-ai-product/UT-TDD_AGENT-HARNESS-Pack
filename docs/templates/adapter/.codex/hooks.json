@@ -8,7 +8,7 @@
           {
             "type": "command",
             "command": "node \"$(git rev-parse --show-toplevel)/.ut-tdd/bin/ut-tdd.mjs\" hook agent-guard",
-            "timeout": 5,
+            "timeout": 60,
             "statusMessage": "agent-guard: Codex generic subagent type and model check"
           }
         ]
@@ -19,7 +19,7 @@
           {
             "type": "command",
             "command": "node \"$(git rev-parse --show-toplevel)/.ut-tdd/bin/ut-tdd.mjs\" hook work-guard",
-            "timeout": 5,
+            "timeout": 60,
             "statusMessage": "work-guard: foreign edit protection"
           }
         ]
@@ -44,7 +44,7 @@
           {
             "type": "command",
             "command": "node \"$(git rev-parse --show-toplevel)/.ut-tdd/bin/ut-tdd.mjs\" hook post-tool-use",
-            "timeout": 30,
+            "timeout": 60,
             "statusMessage": "session-log: post tool use (fail-open)"
           }
         ]
@@ -56,7 +56,7 @@
           {
             "type": "command",
             "command": "node \"$(git rev-parse --show-toplevel)/.ut-tdd/bin/ut-tdd.mjs\" session summary",
-            "timeout": 30,
+            "timeout": 60,
             "statusMessage": "session-log: work digest summary (fail-open)"
           }
         ]

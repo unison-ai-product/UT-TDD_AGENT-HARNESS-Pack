@@ -2,24 +2,14 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 const ORACLE_ID = /(?<![A-Z0-9-])(?:U|IT|ST|P|M)-[A-Z0-9]+(?:-[A-Z0-9]+)*-[0-9]{2,3}(?![A-Z0-9-])/g;
-const CANDIDATE_ORACLE_ID =
-  /(?<![A-Z0-9-])CANDIDATE-[A-Z0-9]+(?:-[A-Z0-9]+)*-[0-9]{3}(?![A-Z0-9-])/g;
 const TEST_CALLS = new Set(["describe", "it", "test"]);
 const LABEL_MODIFIERS = new Set(["only", "skip", "todo"]);
-const CANDIDATE_LABEL_MODIFIERS = new Set([...LABEL_MODIFIERS, "fails"]);
 
 export interface OracleCitationSite {
   id: string;
   path: string;
   line: number;
   kind: "static-test-label";
-}
-
-export interface CandidateOracleCitationSite {
-  id: string;
-  path: string;
-  line: number;
-  kind: "candidate-static-test-label";
 }
 
 interface StaticTestLabelSite {
@@ -251,13 +241,4 @@ export function collectOracleCitationSites(repoRoot: string): OracleCitationSite
     ...site,
     kind: "static-test-label",
   }));
-}
-
-/** deliverable ownership 用の候補 citation。formal oracle collection には混ぜない。 */
-export function collectCandidateOracleCitationSites(
-  repoRoot: string,
-): CandidateOracleCitationSite[] {
-  return collectCitationSites(repoRoot, CANDIDATE_ORACLE_ID, CANDIDATE_LABEL_MODIFIERS).map(
-    (site) => ({ ...site, kind: "candidate-static-test-label" }),
-  );
 }

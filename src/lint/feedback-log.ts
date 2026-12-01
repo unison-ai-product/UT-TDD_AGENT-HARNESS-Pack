@@ -28,7 +28,6 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "..", "..");
 
 export const VALID_FB_STATUS = ["open", "domesticated", "superseded"] as const;
-export type FeedbackStatus = (typeof VALID_FB_STATUS)[number];
 const FB_ID_REGEX = /^FB-\d{3}$/;
 const IMP_REF_REGEX = /\bIMP-\d{3}\b/g;
 /**

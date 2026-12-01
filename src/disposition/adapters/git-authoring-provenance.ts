@@ -1,7 +1,7 @@
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { runHookReadOnlyGit } from "../../git/hook-read-only-git.ts";
 import type { AuthoringProvenancePort } from "../ports/authoring-provenance.ts";
 
 export class GitAuthoringProvenance implements AuthoringProvenancePort {
@@ -29,6 +29,6 @@ export class GitAuthoringProvenance implements AuthoringProvenancePort {
   }
 
   private git(args: readonly string[]): string {
-    return execFileSync("git", ["-C", this.repoRoot, ...args], { encoding: "utf8" });
+    return runHookReadOnlyGit(["-C", this.repoRoot, ...args], { encoding: "utf8" });
   }
 }

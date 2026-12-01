@@ -14,7 +14,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { guardBootstrapHookArgs } from "../lint/project-hook.ts";
+import { guardBootstrapHookArgs, hookTimeoutSeconds } from "../lint/project-hook.ts";
 
 export const consumerClaudeSettingsPath = join(".claude", "settings.json");
 
@@ -24,18 +24,40 @@ const stockGuards = [
   ["work-guard", "Edit|Write|MultiEdit", "work-guard: foreign edit protection"],
 ] as const;
 
-const migrations = stockGuards.map(([id, matcher, statusMessage]) => {
-  const command = { type: "command", command: "node", timeout: 5, statusMessage };
-  return {
-    prior: {
-      matcher,
-      hooks: [{ ...command, args: [".ut-tdd/bin/ut-tdd.mjs", "hook", id], blockOnFailure: true }],
-    },
-    next: {
-      matcher,
-      hooks: [{ ...command, args: guardBootstrapHookArgs(id), onFailure: "block" }],
-    },
+// The old default budget (#1057). Only an entry whose whole stock shape still carries this value
+// is treated as default-derived (L6 hook-timeout-budget §12). A user-set value never matches.
+const staleGuardTimeoutSeconds = 5;
+
+const migrations = stockGuards.flatMap(([id, matcher, statusMessage]) => {
+  const command = { type: "command", command: "node", statusMessage };
+  const stale = { ...command, timeout: staleGuardTimeoutSeconds };
+  const next = {
+    matcher,
+    hooks: [
+      {
+        ...command,
+        timeout: hookTimeoutSeconds(id),
+        args: guardBootstrapHookArgs(id),
+        onFailure: "block",
+      },
+    ],
   };
+  return [
+    {
+      prior: {
+        matcher,
+        hooks: [{ ...stale, args: [".ut-tdd/bin/ut-tdd.mjs", "hook", id], blockOnFailure: true }],
+      },
+      next,
+    },
+    {
+      prior: {
+        matcher,
+        hooks: [{ ...stale, args: guardBootstrapHookArgs(id), onFailure: "block" }],
+      },
+      next,
+    },
+  ];
 });
 
 function statIfPresent(path: string): Stats | undefined {

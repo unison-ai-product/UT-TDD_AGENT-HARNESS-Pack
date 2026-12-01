@@ -535,7 +535,3 @@ export function buildConsumerRuntimeRelease(input: {
     },
   };
 }
-
-export function serializeConsumerRuntimeReleaseDocument(document: ConsumerRuntimeRelease): Buffer {
-  return Buffer.from(`${canonicalJson(document)}\n`, "utf8");
-}

@@ -451,5 +451,3 @@ export function runPrMerge(input: {
     ...(resultPreview === undefined ? {} : { preview: resultPreview }),
   });
 }
-
-export const reviewMergeReceiptPath = REVIEW_LOG_PATH;

@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { expect, it } from "vitest";
-import { guardBootstrapHookArgs } from "../../src/lint/project-hook.ts";
+import { guardBootstrapHookArgs, hookTimeoutSeconds } from "../../src/lint/project-hook.ts";
 import * as setupApi from "../../src/setup/index.ts";
 import { canary7SettingsRaw } from "./canary7-claude-settings.ts";
 import { registerConsumerRuntimeClaudeSettingsFailureOracle } from "./consumer-runtime-claude-settings-failure-oracle.ts";
@@ -143,9 +143,11 @@ function appendCustomizedGuard(raw: string): string {
   return `${before},\n      ${customRaw.trimStart()}\n${raw.slice(arrayEnd)}`;
 }
 
-function maskStockGuardBytes(raw: string): string {
+function maskStockGuardBytes(raw: string, timeoutFor: (id: string) => number): string {
   const candidates = preToolUseRanges(raw).filter(({ value }) =>
-    STOCK_GUARDS.some(({ matcher }) => value.matcher === matcher && value.hooks[0]?.timeout === 5),
+    STOCK_GUARDS.some(
+      ({ matcher, id }) => value.matcher === matcher && value.hooks[0]?.timeout === timeoutFor(id),
+    ),
   );
   if (candidates.length !== STOCK_GUARDS.length)
     throw new Error("stock-guard-entry-count-mismatch");
@@ -157,7 +159,9 @@ function maskStockGuardBytes(raw: string): string {
 }
 
 function assertMigratedSettings(beforeRaw: string, afterRaw: string): void {
-  expect(maskStockGuardBytes(afterRaw)).toBe(maskStockGuardBytes(beforeRaw));
+  expect(
+    maskStockGuardBytes(afterRaw, (id) => hookTimeoutSeconds(id as "agent-guard" | "work-guard")),
+  ).toBe(maskStockGuardBytes(beforeRaw, () => 5));
   const before = parseSettings(beforeRaw);
   const after = parseSettings(afterRaw);
   for (const { matcher, id } of STOCK_GUARDS) {
@@ -172,6 +176,7 @@ function assertMigratedSettings(beforeRaw: string, afterRaw: string): void {
     delete expectedHook.blockOnFailure;
     expect(currentHook).toEqual({
       ...expectedHook,
+      timeout: hookTimeoutSeconds(id),
       args: [...guardBootstrapHookArgs(id)],
       onFailure: "block",
     });

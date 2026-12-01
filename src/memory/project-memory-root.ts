@@ -1,7 +1,7 @@
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { runHookReadOnlyGit } from "../git/hook-read-only-git.ts";
 import {
   loadProjectIdentityFromHead,
   PROJECT_IDENTITY_COMMIT_RECOVERY_COMMANDS,
@@ -139,7 +139,7 @@ function projectNamespaceFor(projectId: string): string {
 }
 
 function gitPath(repoRoot: string, args: readonly string[]): string {
-  return execFileSync("git", ["-C", repoRoot, ...args], {
+  return runHookReadOnlyGit(["-C", repoRoot, ...args], {
     encoding: "utf8",
     stdio: ["ignore", "pipe", "ignore"],
     windowsHide: true,

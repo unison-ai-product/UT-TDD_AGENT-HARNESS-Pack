@@ -42,7 +42,6 @@ export const sliceAdmissionReceiptSchema = z
 
 export type GitObjectId = z.infer<typeof gitObjectIdSchema>;
 export type SliceId = z.infer<typeof sliceIdSchema>;
-export type SliceDecision = z.infer<typeof sliceDecisionSchema>;
 export type SliceProducer = z.infer<typeof sliceProducerSchema>;
 export type SliceAdmissionReceipt = z.infer<typeof sliceAdmissionReceiptSchema>;
 
@@ -64,8 +63,6 @@ export const sliceAdmissionEnvelopeSchema = z
     receipt_digest: receiptDigestSchema,
   })
   .strict();
-
-export type SliceAdmissionEnvelope = z.infer<typeof sliceAdmissionEnvelopeSchema>;
 
 export const NODE_SLICE_INPUT_REGISTRY = Object.freeze({
   d0: { predecessor: null, requiredKinds: ["ReviewBundleReceipt", "AttestedTrackedReceiptRecord"] },
