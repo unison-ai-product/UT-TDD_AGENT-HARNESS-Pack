@@ -190,20 +190,23 @@ function writeFakeCodex(binDir: string): string {
 }
 describe("runtime hook entrypoints", () => {
   registerPlanret014LifecycleOracle({ runCli, readSessionStartEvents });
-  describe("U-SLOG-011: source開発repo自身のPostToolUseとStopの記録hookを30秒にする", () => {
-    it("U-SLOG-011: source開発repo自身のPostToolUseとStopの記録hookを30秒にする", () => {
+  describe("U-SLOG-011: source開発repo自身のPostToolUseとStopが同期CLIを使う", () => {
+    it("U-SLOG-011: source開発repo自身のPostToolUseとStopが同期CLIを使う", () => {
       const claude = JSON.parse(readFileSync(join(repoRoot, ".claude", "settings.json"), "utf8"));
       const codex = JSON.parse(readFileSync(join(repoRoot, ".codex", "hooks.json"), "utf8"));
 
-      expect(claude.hooks.PostToolUse[0].hooks[0].timeout).toBe(30);
-      expect(claude.hooks.Stop[0].hooks[0].timeout).toBe(30);
-      expect(codex.hooks.PostToolUse[0].hooks[0].timeout).toBe(30);
-      expect(codex.hooks.Stop[0].hooks[0].timeout).toBe(30);
+      expect(claude.hooks.PostToolUse[0].hooks[0].args.slice(-2)).toEqual([
+        "hook",
+        "post-tool-use",
+      ]);
+      expect(claude.hooks.Stop[0].hooks[0].args.slice(-2)).toEqual(["session", "summary"]);
+      expect(codex.hooks.PostToolUse[0].hooks[0].command).toContain("hook post-tool-use");
+      expect(codex.hooks.Stop[0].hooks[0].command).toContain("session summary");
     });
   });
 
-  describe("U-SLOG-010: Pack consumerのPostToolUseとStopの記録hookを30秒にする", () => {
-    it("U-SLOG-010: Pack consumerのPostToolUseとStopの記録hookを30秒にする", () => {
+  describe("U-SLOG-010: Pack consumerのPostToolUseとStopが同期CLIを使う", () => {
+    it("U-SLOG-010: Pack consumerのPostToolUseとStopが同期CLIを使う", () => {
       const claudeSettings = [
         JSON.parse(
           readFileSync(
@@ -214,14 +217,11 @@ describe("runtime hook entrypoints", () => {
         JSON.parse(BUILTIN_GITHUB_TEMPLATES["adapter/.claude/settings.json"]),
       ];
       for (const settings of claudeSettings) {
-        expect(settings.hooks.PostToolUse[0].hooks[0].timeout).toBe(30);
-        expect(settings.hooks.Stop[0].hooks[0].timeout).toBe(30);
-        expect(
-          settings.hooks.PreToolUse.map(
-            (entry: { hooks: Array<{ timeout: number }> }) => entry.hooks[0].timeout,
-          ),
-        ).toEqual([5, 5]);
-        expect(settings.hooks.Stop[1].hooks[0].timeout).toBe(930);
+        expect(settings.hooks.PostToolUse[0].hooks[0].args.slice(-2)).toEqual([
+          "hook",
+          "post-tool-use",
+        ]);
+        expect(settings.hooks.Stop[0].hooks[0].args.slice(-2)).toEqual(["session", "summary"]);
       }
 
       const codexHooks = [
@@ -234,18 +234,13 @@ describe("runtime hook entrypoints", () => {
         JSON.parse(BUILTIN_GITHUB_TEMPLATES["adapter/.codex/hooks.json"]),
       ];
       for (const settings of codexHooks) {
-        expect(settings.hooks.PostToolUse[0].hooks[0].timeout).toBe(30);
-        expect(settings.hooks.Stop[0].hooks[0].timeout).toBe(30);
-        expect(
-          settings.hooks.PreToolUse.map(
-            (entry: { hooks: Array<{ timeout: number }> }) => entry.hooks[0].timeout,
-          ),
-        ).toEqual([5, 5]);
+        expect(settings.hooks.PostToolUse[0].hooks[0].command).toContain("hook post-tool-use");
+        expect(settings.hooks.Stop[0].hooks[0].command).toContain("session summary");
       }
     });
   });
 
-  it("source and consumer non-target hook timeouts remain unchanged", () => {
+  it("source and consumer non-target hook routes remain unchanged", () => {
     const sourceSettings = JSON.parse(
       readFileSync(join(repoRoot, ".claude", "settings.json"), "utf8"),
     );
@@ -259,17 +254,20 @@ describe("runtime hook entrypoints", () => {
       ),
     ];
 
-    expect(sourceSettings.hooks).toMatchObject({
-      PreToolUse: [{ hooks: [{ timeout: 5 }] }, { hooks: [{ timeout: 5 }] }],
-      Stop: [{}, { hooks: [{ timeout: 930 }] }],
-      SubagentStop: [{ hooks: [{ timeout: 5 }] }],
-    });
-    for (const settings of consumerSettings) {
-      expect(settings.hooks).toMatchObject({
-        PreToolUse: [{ hooks: [{ timeout: 5 }] }, { hooks: [{ timeout: 5 }] }],
-        Stop: [{}, { hooks: [{ timeout: 930 }] }],
-        SubagentStop: [{ hooks: [{ timeout: 5 }] }],
-      });
+    const claudeSettings = [sourceSettings, ...consumerSettings];
+    for (const settings of claudeSettings) {
+      expect(settings.hooks.PreToolUse.map((entry: { matcher: string }) => entry.matcher)).toEqual([
+        "Agent|Task",
+        "Edit|Write|MultiEdit",
+      ]);
+      expect(settings.hooks.Stop[1].hooks[0].args.slice(-2)).toEqual([
+        "hook",
+        "claude-memory-wake",
+      ]);
+      expect(settings.hooks.SubagentStop[0].hooks[0].args.slice(-2)).toEqual([
+        "hook",
+        "subagent-stop",
+      ]);
     }
     expect(consumerSettings[0]).toEqual(consumerSettings[1]);
   });
@@ -293,7 +291,6 @@ describe("runtime hook entrypoints", () => {
     expect(hooks.Stop[1].hooks[0]).toMatchObject({
       command: "node",
       args: [`${claudeProjectDir}/src/cli.ts`, "hook", "claude-memory-wake"],
-      timeout: 930,
       asyncRewake: true,
     });
   });

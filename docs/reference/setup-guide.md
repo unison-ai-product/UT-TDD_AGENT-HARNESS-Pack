@@ -89,7 +89,7 @@ GitHub で Pack リポジトリを **Watch → Custom → Releases** に設定�
 > **いまの canary 版の制約と版上げの前提**
 > - release asset から入れた環境では、`ut-tdd status` の更新通知が動きません。`update: check skipped (harness package.json unreadable)` と表示されます ([#867](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/867))。新しい版は、上の Watch で知ってください。
 > - **canary.10 から、入れた runtime を main root でその場の新しい版へ上げられます** ([#930](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/930))。手順は下の「その場で新しい版へ上げる手順」にあります。
-> - **canary.9 以前の版から canary.10 へ上げるときは、確認が必要です。** launcher (`.ut-tdd/bin/ut-tdd.mjs`) は版上げで書き換えません。そのため、既存の launcher が新しい bundle と互換である必要があります。互換の条件は、bundle のファイル集合 (7 ファイル) と、launcher が検査する history の形式が変わらないことです。canary.8 と canary.9 の launcher は同一で、この条件を満たすことを確認しています。**canary.7 以前の launcher との互換は、公開前のリハーサル (L12 の AT-CANARY-UPGRADE-001) で確かめ、結果をこの節に書きます。** 確認が取れるまでは、canary.7 以前の環境では「新しい clone へ入れ直す手順」を使ってください。
+> - **canary.7 より前の版から canary.10 へ上げるときは、launcher の互換が確認できていません。** launcher (`.ut-tdd/bin/ut-tdd.mjs`) は版上げで書き換えません。そのため、既存の launcher が新しい bundle と互換である必要があります。互換の条件は、bundle のファイル集合 (7 ファイル) と、launcher が検査する history の形式が変わらないことです。canary.8 と canary.9 の launcher は同一で、この条件を満たすことを確認しています。**canary.7 の launcher は、公開前の Windows のリハーサル (L12 の AT-CANARY-UPGRADE-001、2026-11-30、source `11864cd3`) で確かめました。** canary.7 の環境を、canary.7 の launcher を 1 byte も変えずに使って canary.10 へその場で上げられ、上げた後の `doctor --setup-smoke` は `checked=23, failed=0` でした。**canary.7 より前の版の launcher との互換は試していません。** canary.6 以前の環境では「新しい clone へ入れ直す手順」を使ってください。
 > - linked worktree は版上げの対象外です。main を上げても、worktree は旧版のまま動きます。linked worktree から `--consumer-runtime-release` を指定すると、setup は入口で拒否します (`worktree_entry_options_invalid`、[#2018](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/2018))。
 
 ### その場で新しい版へ上げる手順 (canary.10 以降)
@@ -105,7 +105,7 @@ GitHub で Pack リポジトリを **Watch → Custom → Releases** に設定�
    node <フォルダ>/<版>.ut-tdd.mjs setup --solo --consumer-runtime-release <フォルダ> --expected-consumer-digest <consumer anchor>
    ```
 
-   成功すると exit 0 で終わり、`.ut-tdd/runtime/activation/active.json` が新しい版を指します。同じ版を指定した場合は `already-installed` で終わり、何も変わりません。
+   成功すると exit 0 で終わり、`.ut-tdd/runtime/activation/active.json` が新しい版を指します。同じ版を指定した場合は `already-installed` で終わり、bundle、`active.json`、履歴は変わりません。ただし、まだ書き換えていない旧い guard 登録が `.claude/settings.json` に残っている場合は、その登録だけを書き換えます。この書き換えを確定できなかった場合は `consumer_runtime_indeterminate` で止まります (下の「Claude の guard 登録の書き換え」)。
 3. §2 の動作確認チェックリストを実行します (最低限、`node .ut-tdd/bin/ut-tdd.mjs doctor --setup-smoke` が `OK (checked=23, failed=0)` になること)。
 
 setup は、次の順で進みます。
@@ -114,8 +114,11 @@ setup は、次の順で進みます。
 - 新しい版の bundle を、旧版とは別の場所に作り、検証します。
 - 検証がすべて通った後にだけ、`active.json` を 1 回の rename で新しい版へ切り替えます。
 - `.ut-tdd/bin/ut-tdd.mjs` は書き換えません。
+- `active.json` の切り替えが成功した後に、`.claude/settings.json` の旧い guard 登録を書き換えます (下の「Claude の guard 登録の書き換え」)。
 
 `active.json` の切り替えより前に失敗した場合は、`active.json` は切り替わらず、旧版がそのまま動きます。切り替えの後に失敗した場合 (後始末や fsync の失敗など) と、旧版へ復元できなかった場合は、`consumer_runtime_indeterminate` で止まります。このとき `active.json` が新しい版を指したままのことがあり、どちらの版が動くかは保証しません。下の表のとおり、同じコマンドを繰り返さずに人に渡してください。
+
+**Claude の guard 登録の書き換え**: 版上げのとき、`.claude/settings.json` の `hooks.PreToolUse` にある、canary.7 が生成した `agent-guard` と `work-guard` の登録 (旧版の標準の形と完全に一致するもの 2 つ) だけを、新しい形に書き換えます。利用者が書いた entry、その範囲の外の bytes (インデント、キーの順、改行を含む)、ファイルの mode は変わりません。設定がない場合、対象の登録がない場合、すでに新しい形の場合は、何も書き込みません。書き換えの前に元の内容を照合し、更新の途中でこのファイルが別に書き換えられたことを検出した場合は、利用者の変更を保ったまま `consumer_runtime_indeterminate` で止まります。同じ版を指定して流し直したときも、まだ書き換えていない旧い登録があれば同じ処理を行います。
 
 **旧版の残し方**: 切り替え後も、旧版の bundle は消さずに残ります。残す世代数の上限と、古い版の掃除はまだ決めていません ([#481](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/481))。
 
@@ -127,11 +130,11 @@ setup は、次の順で進みます。
 |---|---|
 | `consumer_runtime_asset_set_mismatch` | 指定したフォルダに 5 つの asset 以外のファイルがあります。5 つだけを入れた空のフォルダを使ってください (§5) |
 | `worktree_entry_options_invalid` | linked worktree で `--consumer-runtime-release` を指定しました。何も書き込まれていません。main root で実行してください |
-| `consumer_runtime_indeterminate` | 切り替えの後始末、または復元を確定できませんでした。同じコマンドを繰り返さず、標準エラー出力の全文を人に渡してください (§5.1) |
+| `consumer_runtime_indeterminate` | 切り替えの後始末、復元、または `.claude/settings.json` の書き換えを確定できませんでした。同じコマンドを繰り返さず、標準エラー出力の全文を人に渡してください (§5.1) |
 
-### 新しい clone へ入れ直す手順 (canary.7 以前からの移行、または版上げが失敗したとき)
+### 新しい clone へ入れ直す手順 (canary.6 以前からの移行、または版上げが失敗したとき)
 
-その場での版上げを使えないときの代わりの手順です (canary.7 以前の版から移るとき、または「その場で新しい版へ上げる手順」が失敗したとき)。プロジェクトの新しい clone を作り、そこへ新しい版を入れ直します。
+その場での版上げを使えないときの代わりの手順です (canary.6 以前の版から移るとき、または「その場で新しい版へ上げる手順」が失敗したとき)。プロジェクトの新しい clone を作り、そこへ新しい版を入れ直します。
 
 1. プロジェクトの新しい clone を作ります。commit 済みのファイル (設計文書など) は、clone にそのまま付いてきます (origin から clone する場合は、元の clone の commit を先に push してください)。origin remote が必要な点は §0 と同じです。
 2. 新しい clone で、§1 と同じく `.ut-tdd/` を Git の対象から外します (`echo ".ut-tdd/" >> .git/info/exclude`。Windows PowerShell では §1 の `Add-Content` を使います)。

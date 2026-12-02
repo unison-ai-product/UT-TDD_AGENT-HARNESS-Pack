@@ -21,6 +21,8 @@ const expectedLaunches = [
   "src/feedback/review-merge-github.ts:readGhView",
   "src/feedback/review-merge-github.ts:readGhMergeCommitTree",
   "src/feedback/review-merge-github.ts:createGhPrMergePorts.mergePullRequest",
+  "src/feedback/review-merge-github.ts:reconcileGhMerge",
+  "src/feedback/review-merge-github.ts:reconcileGhMerge",
 ] as const;
 
 const staticSites = [
@@ -30,6 +32,8 @@ const staticSites = [
   ["src/feedback/review-custody-runner.ts:processEnvironment.runGh", 0, "review custody"],
   ["src/cli/review-live.ts:publishLiveReviewReceipt", 0, "live review comment"],
   ["src/feedback/review-merge-github.ts:readGhMergeCommitTree", 0, "merged commit lookup"],
+  ["src/feedback/review-merge-github.ts:reconcileGhMerge", 0, "reconcile PR state"],
+  ["src/feedback/review-merge-github.ts:reconcileGhMerge", 1, "reconcile commit parents"],
 ] as const;
 
 interface GhLaunch {
@@ -151,7 +155,26 @@ function scanTrackedSource(): { ghLaunches: GhLaunch[]; teamSpawns: ts.CallExpre
 
 function callOptions(call: ts.CallExpression | undefined): ts.ObjectLiteralExpression | undefined {
   const options = call?.arguments[2];
-  return options && ts.isObjectLiteralExpression(options) ? options : undefined;
+  if (!options) return undefined;
+  if (ts.isObjectLiteralExpression(options)) return options;
+  if (!ts.isIdentifier(options)) return undefined;
+  const block = ts.findAncestor(options, ts.isBlock);
+  for (const statement of block?.statements ?? []) {
+    if (
+      !ts.isVariableStatement(statement) ||
+      statement.end > options.getStart() ||
+      !(statement.declarationList.flags & ts.NodeFlags.Const)
+    ) {
+      continue;
+    }
+    for (const declaration of statement.declarationList.declarations) {
+      if (ts.isIdentifier(declaration.name) && declaration.name.text === options.text) {
+        const value = declaration.initializer;
+        return value && ts.isObjectLiteralExpression(value) ? value : undefined;
+      }
+    }
+  }
+  return undefined;
 }
 
 function propertyName(name: ts.PropertyName | undefined): string | undefined {
@@ -174,7 +197,7 @@ const staticOptions = staticSites.map(([site, index, label]) => ({
 }));
 
 describe("U-CMDINPUT-020 gh runtime options", () => {
-  it("matches all twelve GitHub launch sites and locates the six static option objects", () => {
+  it("matches the GitHub launch inventory and locates the registered static option objects", () => {
     expect(ghLaunches.map(({ site }) => site).sort()).toEqual([...expectedLaunches].sort());
     for (const { label, options } of staticOptions) {
       expect(options, label).toBeDefined();

@@ -59,7 +59,7 @@ interface RequiredProjectHook {
   wrapperArgs: readonly string[];
   onFailure?: "block";
   asyncRewake?: boolean;
-  timeoutSeconds?: number;
+  timeoutSeconds: number;
 }
 
 /**
@@ -84,6 +84,7 @@ export const REQUIRED = [
     sourceArgs: args(`\${CLAUDE_PROJECT_DIR}/.claude/hooks/agent-guard.ts`),
     wrapperArgs: args(WRAPPER_CLI, "hook", "agent-guard"),
     onFailure: "block",
+    timeoutSeconds: 60,
   },
   {
     id: "work-guard",
@@ -94,6 +95,7 @@ export const REQUIRED = [
     sourceArgs: args(`\${CLAUDE_PROJECT_DIR}/.claude/hooks/work-guard.ts`),
     wrapperArgs: args(WRAPPER_CLI, "hook", "work-guard"),
     onFailure: "block",
+    timeoutSeconds: 60,
   },
   {
     id: "session-start",
@@ -112,6 +114,7 @@ export const REQUIRED = [
     wrapperCommand: wrapperCommand("hook post-tool-use"),
     sourceArgs: args(`\${CLAUDE_PROJECT_DIR}/src/cli.ts`, "hook", "post-tool-use"),
     wrapperArgs: args(WRAPPER_CLI, "hook", "post-tool-use"),
+    timeoutSeconds: 60,
   },
   {
     id: "session-summary",
@@ -120,6 +123,7 @@ export const REQUIRED = [
     wrapperCommand: wrapperCommand("session summary"),
     sourceArgs: args(`\${CLAUDE_PROJECT_DIR}/src/cli.ts`, "session", "summary"),
     wrapperArgs: args(WRAPPER_CLI, "session", "summary"),
+    timeoutSeconds: 60,
   },
   {
     id: "claude-memory-wake",
@@ -129,6 +133,7 @@ export const REQUIRED = [
     sourceArgs: args(`\${CLAUDE_PROJECT_DIR}/src/cli.ts`, "hook", "claude-memory-wake"),
     wrapperArgs: args(WRAPPER_CLI, "hook", "claude-memory-wake"),
     asyncRewake: true,
+    timeoutSeconds: 930,
   },
   {
     id: "subagent-stop",
@@ -137,19 +142,29 @@ export const REQUIRED = [
     wrapperCommand: wrapperCommand("hook subagent-stop"),
     sourceArgs: args(`\${CLAUDE_PROJECT_DIR}/src/cli.ts`, "hook", "subagent-stop"),
     wrapperArgs: args(WRAPPER_CLI, "hook", "subagent-stop"),
+    timeoutSeconds: 5,
   },
 ] satisfies readonly RequiredProjectHook[];
 
 /** REQUIRED の id union。typo を compile error にする (module 評価時 throw の回避)。 */
 export type RequiredProjectHookId = (typeof REQUIRED)[number]["id"];
 
-type TimedProjectHook = Extract<(typeof REQUIRED)[number], { timeoutSeconds: number }>;
-
-export function hookTimeoutSeconds(id: TimedProjectHook["id"]): number {
-  const entry = REQUIRED.find((required): required is TimedProjectHook => required.id === id);
-  if (!entry) throw new Error(`unknown timed project hook id: ${id}`);
+export function hookTimeoutSeconds(id: RequiredProjectHookId): number {
+  const entry = REQUIRED.find((required) => required.id === id);
+  if (!entry) throw new Error(`unknown required project hook id: ${id}`);
   return entry.timeoutSeconds;
 }
+
+export const GUARD_HOOK_TIMEOUT_GUIDANCE = [
+  "",
+  "## Guard hook timeouts",
+  "",
+  "- A guard hook (agent-guard / work-guard) that times out blocks the tool call because the machine is overloaded; the timeout is not a guard verdict.",
+  "- Do not repeat the same tool call while the machine is overloaded. Each retry starts another Node process and adds load.",
+  '- Check the load first: if `node -e "1"` takes more than 1 second, wait for the load to drop or stop unrelated heavy processes, then retry once.',
+  "- If work-guard blocks a file that this session created after a recording hook timed out, confirm with `git status` and `git log` that the file is this session's own before asking the user for the foreign-edit override.",
+  "",
+].join("\n");
 
 /** setup templates 用: 必須 hook id → 正規 wrapper command (単一定義源)。 */
 export function wrapperHookCommand(id: RequiredProjectHookId): string {

@@ -1,6 +1,6 @@
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { runHookReadOnlyGit } from "../../git/hook-read-only-git.ts";
 import type { TargetRegistry } from "../domain/target-resolver.ts";
 import { parseStrictMarkdownTable } from "./strict-markdown-table.ts";
 
@@ -46,7 +46,7 @@ export function buildTrackedTargetRegistry(
 }
 
 function trackedPaths(repoRoot: string): string[] {
-  return execFileSync("git", ["-C", repoRoot, "ls-files", "-z"], { encoding: "utf8" })
+  return runHookReadOnlyGit(["-C", repoRoot, "ls-files", "-z"], { encoding: "utf8" })
     .split("\0")
     .filter(Boolean)
     .map((path) => path.replaceAll("\\", "/"))

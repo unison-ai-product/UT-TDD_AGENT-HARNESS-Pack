@@ -16,6 +16,11 @@ export const MAX_MERGED_PR_PAGES = 50;
 export const MERGED_PR_PAGE_SIZE = 100;
 export const POST_MERGE_COMMAND_TIMEOUT_MS = 10_000;
 export const POST_MERGE_GH_MAX_BUFFER_BYTES = 64 * 1024 * 1024;
+const SUCCESSFUL_MERGE_REASONS = new Set([
+  "merge_ready",
+  "merge_reconciled_after_gh_timeout",
+  "merge_reconciled_after_gh_failure",
+]);
 
 export type PostMergeBackstopReason = "bypass_merge" | "merged_without_verdict";
 
@@ -78,7 +83,8 @@ function parseSuccessfulMergeReceipt(value: unknown): MergeExecutionReceipt | un
   if (
     value.receiptKind !== "merge_result" ||
     value.decision !== "merge" ||
-    value.reason !== "merge_ready" ||
+    typeof value.reason !== "string" ||
+    !SUCCESSFUL_MERGE_REASONS.has(value.reason) ||
     !isPr(value.pr) ||
     !isSha(value.headSha) ||
     (value.verdict !== "PASS" && value.verdict !== "PASS-WEAK") ||

@@ -34,6 +34,7 @@ const ALLOWED_NODE_SCRIPT_ENTRYPOINTS = new Set([
   "scripts/node-generation-ci-aggregate.mjs",
   "scripts/oracle-baseline-ratchet.mjs",
   "scripts/pack-canary-acceptance.mjs",
+  "scripts/at-canary-upgrade-005b.mjs",
   ...WINDOWS_CI_SHARD_SCRIPTS.map((check) => `scripts/windows-ci-shard-${check}.mjs`),
 ]);
 const VITEST_ENTRYPOINT = /\b(?:vitest\s+run|scripts[\\/]run-vitest-snapshot\.ts)\b/;
@@ -594,15 +595,4 @@ export function loadRuntimePortabilityDocs(
     .filter((path) => existsSync(join(repoRoot, path)))
     .map((path) => ({ path, text: readFileSync(join(repoRoot, path), "utf8") }))
     .sort((a, b) => a.path.localeCompare(b.path));
-}
-
-export function runtimePortabilityMessages(result: RuntimePortabilityResult): string[] {
-  if (result.ok) {
-    return [`runtime-portability - OK (checked=${result.checked}, TS/Bun/Node surfaces clean)`];
-  }
-  const sample = result.violations
-    .slice(0, 8)
-    .map((v) => `${v.path}:${v.line}:${v.rule}`)
-    .join(", ");
-  return [`runtime-portability - violation ${result.violations.length} (${sample})`];
 }

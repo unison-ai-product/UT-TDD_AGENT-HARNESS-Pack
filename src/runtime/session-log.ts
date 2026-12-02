@@ -197,11 +197,6 @@ export function recordSkillInjectionAttempt(
   );
 }
 
-/** session_id の jsonl ログ path (`.ut-tdd/logs/session/<safeName>.jsonl`)。 */
-export function sessionLogFile(repoRoot: string, sessionId: string): string {
-  return join(repoRoot, ".ut-tdd", "logs", "session", `${safeName(sessionId)}.jsonl`);
-}
-
 /** jsonl raw を SessionEvent[] へ。壊れた行は skip (fail-open)。 */
 export function parseSessionEvents(raw: string): SessionEvent[] {
   const events: SessionEvent[] = [];

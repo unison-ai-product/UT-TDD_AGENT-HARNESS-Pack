@@ -39,6 +39,8 @@ export const DEFERRED_LINTS: Record<string, string> = {
     "#1358でruntime guard退役。凍結済み合成oracleとL14 evidenceのためlibraryとして残す。完全退役は#1379",
   "tool-adapter":
     "adapter-probe 純関数ライブラリ (catalog/probe/normalize/planDiagramRefresh)。`ut-tdd adapter` 統合は IMP-033 rule-engine / PLAN-L7-50 R8 で deferred (closed-as-library)。",
+  "acceptance-human-step":
+    "#2067 FR-085 Green。実装済みだが、既存の L12 受入文書の是正前は check を登録しない (L6 human-free-acceptance §7.4)。是正後に check-definition-groups へ登録して、この保留登録を撤去する。",
   "zero-trust-download":
     "#1741 Red の stub。runtime 配線とこの保留登録の撤去は #1741 Green で行う。",
   "zero-trust-download-inputs":
@@ -174,10 +176,6 @@ export function analyzeLintWiring(input: LintWiringInput): LintWiringResult {
     staleDeferred,
     ok: unwired.length === 0 && staleDeferred.length === 0,
   };
-}
-
-export function lintWiringOk(result: LintWiringResult): boolean {
-  return result.ok;
 }
 
 export function lintWiringMessages(result: LintWiringResult): string[] {

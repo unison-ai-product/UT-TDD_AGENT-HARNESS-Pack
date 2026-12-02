@@ -196,6 +196,7 @@ describe("session-log event lifecycle (U-SLOG)", () => {
         rebuildHarnessDb({
           repoRoot: root,
           db,
+          skipTokenTelemetry: true,
           relationGraph: { nodes: [], edges: [], verificationProfiles: [], findings: [] },
           documentExports: {
             document_export_runs: [],

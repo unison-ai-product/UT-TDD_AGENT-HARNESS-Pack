@@ -10,9 +10,12 @@ export interface MergeGateFacts extends PrObservation {
 export interface GhPrMergePorts {
   getPullRequest: (pr: number) => MergeGateFacts;
   mergePullRequest: (pr: number, headSha: string) => void;
+  reconcileMerge?: (pr: number, approvedHead: string) => MergeReconciliation;
   checkBaselineConflict?: (repoRoot: string, headSha: string) => string | null;
   readMergeCommitTree?: (pr: number) => string | null;
 }
+
+type MergeReconciliation = { ok: true } | { ok: false; reason: string };
 
 interface GhPrView {
   headRefOid?: unknown;
@@ -144,6 +147,49 @@ function readGhFacts(pr: number, runGh: ExecFileSync): MergeGateFacts {
   };
 }
 
+function isFullOid(value: unknown): value is string {
+  return typeof value === "string" && /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/i.test(value);
+}
+
+function reconcileGhMerge(
+  pr: number,
+  approvedHead: string,
+  runGh: ExecFileSync,
+): MergeReconciliation {
+  const options = {
+    encoding: "utf8" as const,
+    timeout: GH_COMMAND_TIMEOUT_MS,
+    env: ghCommandEnv(process.env),
+  };
+  const view = JSON.parse(
+    runGh("gh", ["pr", "view", String(pr), "--json", "state,mergeCommit"], options),
+  ) as { state?: unknown; mergeCommit?: { oid?: unknown } | null } | null;
+
+  if (view?.state === "OPEN" || view?.state === "CLOSED") {
+    return { ok: false, reason: `pr_state_${view.state}` };
+  }
+  if (view?.state !== "MERGED") return { ok: false, reason: "pr_state_invalid" };
+
+  const oid = view.mergeCommit?.oid;
+  if (!isFullOid(oid)) return { ok: false, reason: "merge_commit_oid_invalid" };
+
+  // gh expands owner and repo in the same repository context as the PR command.
+  const commit = JSON.parse(
+    runGh("gh", ["api", `repos/{owner}/{repo}/git/commits/${oid}`], options),
+  ) as { sha?: unknown; parents?: unknown } | null;
+  if (!isFullOid(commit?.sha) || commit.sha.toLowerCase() !== oid.toLowerCase()) {
+    return { ok: false, reason: "merge_commit_oid_mismatch" };
+  }
+  if (!Array.isArray(commit.parents)) return { ok: false, reason: "merge_commit_parents_invalid" };
+
+  const parents = commit.parents.map((parent: { sha?: unknown } | null) => parent?.sha);
+  if (!parents.every(isFullOid)) return { ok: false, reason: "merge_commit_parents_invalid" };
+  if (!parents.some((parent) => parent.toLowerCase() === approvedHead.toLowerCase())) {
+    return { ok: false, reason: "approved_head_not_direct_parent" };
+  }
+  return { ok: true };
+}
+
 function readGhMergeCommitTree(pr: number, runGh: ExecFileSync): string {
   const raw = runGh("gh", ["pr", "view", String(pr), "--json", "mergeCommit"], {
     encoding: "utf8",
@@ -184,6 +230,7 @@ export function createGhPrMergePorts(
         env: ghCommandEnv(process.env),
       });
     },
+    reconcileMerge: (pr, approvedHead) => reconcileGhMerge(pr, approvedHead, runGh),
     readMergeCommitTree: (pr) => readGhMergeCommitTree(pr, runGh),
   };
 }

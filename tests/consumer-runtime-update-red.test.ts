@@ -436,7 +436,7 @@ describe("consumer runtime update Red candidates", () => {
     });
   });
 
-  it("rejects a main runtime update with a missing launcher before changing the tree", async () => {
+  it("U-RTUPD-015: rejects a main runtime update with a missing launcher before changing the tree", async () => {
     let treeBefore: string[] = [];
     await runOracle({
       beforeUpdate: ({ consumerRoot }) => {

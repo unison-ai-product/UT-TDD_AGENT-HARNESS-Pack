@@ -50,10 +50,6 @@ export interface DoctorLockIo {
 /** 実行上限の想定。これを超えた lock はハング残骸とみなして回収する。 */
 export const DOCTOR_LOCK_STALE_MS = 45 * 60 * 1000;
 
-export function doctorLockPath(repoRoot: string): string {
-  return join(repoRoot, ".ut-tdd", "state", "doctor.lock");
-}
-
 export function doctorLockClaimsPath(repoRoot: string): string {
   return join(repoRoot, ".ut-tdd", "state", "doctor-lock", "claims");
 }

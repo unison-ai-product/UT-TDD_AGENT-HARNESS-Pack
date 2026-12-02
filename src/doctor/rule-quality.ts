@@ -49,8 +49,8 @@ import {
 import {
   analyzeRuntimePortability,
   loadRuntimePortabilityDocs,
-  runtimePortabilityMessages,
 } from "../lint/runtime-portability.ts";
+import { runtimePortabilityMessages } from "../lint/runtime-portability-messages.ts";
 import {
   analyzeSecretScan,
   loadSystemSecretScanArtifacts,
