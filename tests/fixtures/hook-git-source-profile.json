@@ -1,0 +1,421 @@
+{
+  "schemaVersion": "ut-tdd.hook-git-source-profile/v1",
+  "evidenceHead": "a313e1d5204b30084335ab97308e0e1bceca1bdf",
+  "provenance": "dec01-evidence/reconciled.json with raw shim logs and stack site logs from schema-commit, pack, and catalog-worker-v2; each raw launch matched argv and had GIT_OPTIONAL_LOCKS=1. Fixture normalizes only the fixture -C path and observed object IDs.",
+  "expected": {
+    "schemaCommit": {
+      "launches": 37,
+      "readSites": 8,
+      "writes": 0
+    },
+    "packSmall": {
+      "launches": 40,
+      "readSites": 7,
+      "writes": 0
+    },
+    "catalogWorkerFull": {
+      "launches": 12,
+      "readSites": 3,
+      "writes": 0
+    },
+    "combined": {
+      "launches": 89,
+      "readSites": 10,
+      "writes": 0
+    }
+  },
+  "trials": {
+    "schema-commit": {
+      "launches": 37,
+      "sources": 8,
+      "records": [
+        {
+          "source": ".claude/hooks/work-guard.ts:46",
+          "argv": [
+            "status",
+            "--porcelain"
+          ],
+          "count": 1
+        },
+        {
+          "source": "src/cli.ts:296",
+          "argv": [
+            "rev-parse",
+            "--short",
+            "HEAD"
+          ],
+          "count": 1
+        },
+        {
+          "source": "src/cli.ts:475",
+          "argv": [
+            "log",
+            "-5",
+            "--format=%h %s"
+          ],
+          "count": 1
+        },
+        {
+          "source": "src/kernel/project-identity.ts:286",
+          "argv": [
+            "-C",
+            "C:\\fixture\\repo",
+            "ls-tree",
+            "0000000000000000000000000000000000000000",
+            "--",
+            "ut-tdd.project.json"
+          ],
+          "count": 4
+        },
+        {
+          "source": "src/kernel/project-identity.ts:286",
+          "argv": [
+            "-C",
+            "C:\\fixture\\repo",
+            "remote",
+            "get-url",
+            "origin"
+          ],
+          "count": 4
+        },
+        {
+          "source": "src/kernel/project-identity.ts:286",
+          "argv": [
+            "-C",
+            "C:\\fixture\\repo",
+            "rev-parse",
+            "--show-object-format"
+          ],
+          "count": 4
+        },
+        {
+          "source": "src/kernel/project-identity.ts:286",
+          "argv": [
+            "-C",
+            "C:\\fixture\\repo",
+            "rev-parse",
+            "HEAD"
+          ],
+          "count": 8
+        },
+        {
+          "source": "src/kernel/project-identity.ts:99",
+          "argv": [
+            "-C",
+            "C:\\fixture\\repo",
+            "show",
+            "0000000000000000000000000000000000000000:ut-tdd.project.json"
+          ],
+          "count": 4
+        },
+        {
+          "source": "src/lint/change-impact.ts:219",
+          "argv": [
+            "-C",
+            "C:\\fixture\\repo",
+            "status",
+            "--porcelain"
+          ],
+          "count": 1
+        },
+        {
+          "source": "src/memory/project-memory-root.ts:142",
+          "argv": [
+            "-C",
+            "C:\\fixture\\repo",
+            "rev-parse",
+            "--path-format=absolute",
+            "--git-common-dir"
+          ],
+          "count": 4
+        },
+        {
+          "source": "src/memory/project-memory-root.ts:142",
+          "argv": [
+            "-C",
+            "C:\\fixture\\repo",
+            "rev-parse",
+            "--show-toplevel"
+          ],
+          "count": 4
+        },
+        {
+          "source": "src/runtime/claude-memory-wake.ts:43",
+          "argv": [
+            "rev-parse",
+            "HEAD"
+          ],
+          "count": 1
+        }
+      ],
+      "workerPids": [
+        1588,
+        4224,
+        25332,
+        27444
+      ],
+      "sha256ShimLog": "1236c0be42e2af7d7e706013cf0f812253f543527c2cfb461fdcb1f54d35aad6"
+    },
+    "pack": {
+      "launches": 40,
+      "sources": 7,
+      "records": [
+        {
+          "source": "src/cli.ts:296",
+          "argv": [
+            "rev-parse",
+            "--short",
+            "HEAD"
+          ],
+          "count": 1
+        },
+        {
+          "source": "src/cli.ts:475",
+          "argv": [
+            "log",
+            "-5",
+            "--format=%h %s"
+          ],
+          "count": 1
+        },
+        {
+          "source": "src/kernel/project-identity.ts:286",
+          "argv": [
+            "-C",
+            "C:\\fixture\\repo",
+            "ls-tree",
+            "0000000000000000000000000000000000000000",
+            "--",
+            "ut-tdd.project.json"
+          ],
+          "count": 4
+        },
+        {
+          "source": "src/kernel/project-identity.ts:286",
+          "argv": [
+            "-C",
+            "C:\\fixture\\repo",
+            "remote",
+            "get-url",
+            "origin"
+          ],
+          "count": 4
+        },
+        {
+          "source": "src/kernel/project-identity.ts:286",
+          "argv": [
+            "-C",
+            "C:\\fixture\\repo",
+            "rev-parse",
+            "--show-object-format"
+          ],
+          "count": 4
+        },
+        {
+          "source": "src/kernel/project-identity.ts:286",
+          "argv": [
+            "-C",
+            "C:\\fixture\\repo",
+            "rev-parse",
+            "HEAD"
+          ],
+          "count": 8
+        },
+        {
+          "source": "src/kernel/project-identity.ts:99",
+          "argv": [
+            "-C",
+            "C:\\fixture\\repo",
+            "show",
+            "0000000000000000000000000000000000000000:ut-tdd.project.json"
+          ],
+          "count": 4
+        },
+        {
+          "source": "src/lint/change-impact.ts:219",
+          "argv": [
+            "-C",
+            "C:\\fixture\\repo",
+            "status",
+            "--porcelain"
+          ],
+          "count": 4
+        },
+        {
+          "source": "src/memory/project-memory-root.ts:142",
+          "argv": [
+            "-C",
+            "C:\\fixture\\repo",
+            "rev-parse",
+            "--path-format=absolute",
+            "--git-common-dir"
+          ],
+          "count": 4
+        },
+        {
+          "source": "src/memory/project-memory-root.ts:142",
+          "argv": [
+            "-C",
+            "C:\\fixture\\repo",
+            "rev-parse",
+            "--show-toplevel"
+          ],
+          "count": 4
+        },
+        {
+          "source": "src/runtime/claude-memory-wake.ts:43",
+          "argv": [
+            "rev-parse",
+            "HEAD"
+          ],
+          "count": 2
+        }
+      ],
+      "workerPids": [
+        5032,
+        10448,
+        12460,
+        15608,
+        22448
+      ],
+      "sha256ShimLog": "ea61fbfaa5cb34fba358a250e4e4d8c745fffaff2eef14d0da8b98c1b078e815"
+    },
+    "catalog-worker-v2": {
+      "launches": 12,
+      "sources": 3,
+      "records": [
+        {
+          "source": "src/disposition/adapters/git-authoring-provenance.ts:32",
+          "argv": [
+            "-C",
+            "C:\\fixture\\repo",
+            "ls-files",
+            "-s",
+            "--",
+            "docs/governance/vmodel-document-catalog.md"
+          ],
+          "count": 1
+        },
+        {
+          "source": "src/disposition/adapters/git-authoring-provenance.ts:32",
+          "argv": [
+            "-C",
+            "C:\\fixture\\repo",
+            "ls-files",
+            "-s",
+            "--",
+            "docs/governance/vmodel-document-disposition-catalog.md"
+          ],
+          "count": 1
+        },
+        {
+          "source": "src/disposition/adapters/git-authoring-provenance.ts:32",
+          "argv": [
+            "-C",
+            "C:\\fixture\\repo",
+            "ls-files",
+            "-s",
+            "--",
+            "docs/governance/vmodel-document-scale-profiles.md"
+          ],
+          "count": 1
+        },
+        {
+          "source": "src/disposition/adapters/git-authoring-provenance.ts:32",
+          "argv": [
+            "-C",
+            "C:\\fixture\\repo",
+            "ls-files",
+            "-s",
+            "--",
+            "docs/governance/vmodel-item-target-ledger.md"
+          ],
+          "count": 1
+        },
+        {
+          "source": "src/disposition/adapters/git-authoring-provenance.ts:32",
+          "argv": [
+            "-C",
+            "C:\\fixture\\repo",
+            "ls-files",
+            "-s",
+            "--",
+            "docs/governance/vmodel-semantic-item-catalog.md"
+          ],
+          "count": 1
+        },
+        {
+          "source": "src/disposition/adapters/git-authoring-provenance.ts:32",
+          "argv": [
+            "-C",
+            "C:\\fixture\\repo",
+            "ls-files",
+            "-s",
+            "--",
+            "docs/governance/vmodel-source-manifest.md"
+          ],
+          "count": 1
+        },
+        {
+          "source": "src/disposition/adapters/git-authoring-provenance.ts:32",
+          "argv": [
+            "-C",
+            "C:\\fixture\\repo",
+            "ls-files",
+            "-s",
+            "--",
+            "docs/governance/vmodel-source-target-edges.md"
+          ],
+          "count": 1
+        },
+        {
+          "source": "src/disposition/adapters/git-authoring-provenance.ts:32",
+          "argv": [
+            "-C",
+            "C:\\fixture\\repo",
+            "rev-parse",
+            "HEAD"
+          ],
+          "count": 2
+        },
+        {
+          "source": "src/disposition/adapters/tracked-target-registry.ts:49",
+          "argv": [
+            "-C",
+            "C:\\fixture\\repo",
+            "ls-files",
+            "-z"
+          ],
+          "count": 1
+        },
+        {
+          "source": "src/lint/change-impact.ts:219",
+          "argv": [
+            "-C",
+            "C:\\fixture\\repo",
+            "status",
+            "--porcelain"
+          ],
+          "count": 2
+        }
+      ],
+      "workerPids": [
+        36592
+      ],
+      "sha256ShimLog": "28c0a2a583220693e01132f6f2c6a18fc7ade52a5e5ae95e2b64c84b6f12f3c7"
+    }
+  },
+  "sourceSiteUnion": {
+    ".claude/hooks/work-guard.ts:46": 1,
+    "src/cli.ts:296": 2,
+    "src/cli.ts:475": 2,
+    "src/disposition/adapters/git-authoring-provenance.ts:32": 9,
+    "src/disposition/adapters/tracked-target-registry.ts:49": 1,
+    "src/kernel/project-identity.ts:286": 40,
+    "src/kernel/project-identity.ts:99": 8,
+    "src/lint/change-impact.ts:219": 7,
+    "src/memory/project-memory-root.ts:142": 16,
+    "src/runtime/claude-memory-wake.ts:43": 3
+  },
+  "writeCalls": []
+}

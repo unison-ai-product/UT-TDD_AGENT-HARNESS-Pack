@@ -5,6 +5,8 @@
  * 関連する実測 incident は #189 (verdict 前 merge) である。
  */
 
+import { parseZonedTimestamp, receiptMatchesRequestIdentity } from "./review-receipt-match.ts";
+
 export type ReviewDispatchState =
   | "requested"
   | "acknowledged"
@@ -85,47 +87,12 @@ const RECEIPT_KINDS: ReviewReceiptKind[] = ["acknowledged", "in_review", "verdic
 const VERDICTS: ReviewVerdict[] = ["PASS", "PASS-WEAK", "FLAG"];
 const PR_STATES: PrObservation["state"][] = ["OPEN", "MERGED", "CLOSED"];
 const HEAD_PATTERN = /^[0-9a-f]{40}$/;
-const EXPLICIT_ZONE_TIMESTAMP_PATTERN =
-  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?(Z|[+-]\d{2}:\d{2})$/;
-
 function isBlockingDiagnostic(diagnostic: string): boolean {
   return (
     diagnostic.startsWith("orphan_pr_observation:merged_without_request:") ||
     diagnostic.startsWith("orphan_pr_observation:merged_head_without_request:") ||
     diagnostic.startsWith("orphan_pr_observation:invalid_merged_observation:")
   );
-}
-
-/**
- * GitHub/API/PLAN の既存 producer が出す、timezone 明示済み ISO timestamp を読む。
- * timezone 無し文字列だけは runtime の local timezone で意味が変わるため拒否する。
- */
-function parseExplicitZoneTimestamp(value: unknown): number | undefined {
-  if (typeof value !== "string") return undefined;
-  const match = EXPLICIT_ZONE_TIMESTAMP_PATTERN.exec(value);
-  if (match == null) return undefined;
-  const [, year, month, day, hour, minute, second, , zone] = match;
-  const yearValue = Number(year);
-  const monthValue = Number(month);
-  const dayValue = Number(day);
-  const daysInMonth = new Date(Date.UTC(yearValue, monthValue, 0)).getUTCDate();
-  if (
-    monthValue < 1 ||
-    monthValue > 12 ||
-    dayValue < 1 ||
-    dayValue > daysInMonth ||
-    Number(hour) > 23 ||
-    Number(minute) > 59 ||
-    Number(second) > 59
-  ) {
-    return undefined;
-  }
-  if (zone !== "Z") {
-    const [offsetHour, offsetMinute] = zone.slice(1).split(":").map(Number);
-    if (offsetHour > 23 || offsetMinute > 59) return undefined;
-  }
-  const parsed = Date.parse(value);
-  return Number.isFinite(parsed) ? parsed : undefined;
 }
 
 function compareText(left: string, right: string): number {
@@ -144,8 +111,8 @@ function compareRequests(left: ReviewRequest, right: ReviewRequest): number {
 }
 
 function compareReceipts(left: ReviewReceipt, right: ReviewReceipt): number {
-  const leftAt = parseExplicitZoneTimestamp(left.at);
-  const rightAt = parseExplicitZoneTimestamp(right.at);
+  const leftAt = parseZonedTimestamp(left.at);
+  const rightAt = parseZonedTimestamp(right.at);
   if (leftAt != null && rightAt != null && leftAt !== rightAt) {
     return leftAt - rightAt;
   }
@@ -174,7 +141,7 @@ function identityKey(value: {
 }
 
 function timestampContentKey(value: string): string {
-  const instant = parseExplicitZoneTimestamp(value);
+  const instant = parseZonedTimestamp(value);
   return instant == null ? `invalid:${value}` : `instant:${instant}`;
 }
 
@@ -240,8 +207,8 @@ function uniqueRequests(
 }
 
 function compareCanonicalRequests(left: ReviewRequest, right: ReviewRequest): number {
-  const leftTimestamp = parseExplicitZoneTimestamp(left.requestedAt);
-  const rightTimestamp = parseExplicitZoneTimestamp(right.requestedAt);
+  const leftTimestamp = parseZonedTimestamp(left.requestedAt);
+  const rightTimestamp = parseZonedTimestamp(right.requestedAt);
   if (leftTimestamp == null && rightTimestamp != null) return -1;
   if (leftTimestamp != null && rightTimestamp == null) return 1;
   if (leftTimestamp != null && rightTimestamp != null && leftTimestamp !== rightTimestamp) {
@@ -263,7 +230,7 @@ function isValidPr(value: unknown): value is number {
 }
 
 function isValidTimestamp(value: unknown, nowMs: number): string | undefined {
-  const timestamp = parseExplicitZoneTimestamp(value);
+  const timestamp = parseZonedTimestamp(value);
   if (timestamp == null) return "invalid_timestamp";
   if (Number.isFinite(nowMs) && timestamp > nowMs) return "future_timestamp";
   return undefined;
@@ -342,7 +309,7 @@ function validateSla(sla: ReviewDispatchSla): boolean {
 }
 
 function elapsedMinutes(requestedAt: string, nowMs: number): number | null {
-  const requestedMs = parseExplicitZoneTimestamp(requestedAt);
+  const requestedMs = parseZonedTimestamp(requestedAt);
   return requestedMs != null && Number.isFinite(nowMs) && requestedMs <= nowMs
     ? (nowMs - requestedMs) / 60_000
     : null;
@@ -378,14 +345,8 @@ function analyzeRequest(
   const reasons = new Set([...globalReasons, ...validateRequest(request, nowMs)]);
   const progressDiagnostics = new Set<string>();
   if (duplicateRequestConflict) reasons.add("duplicate_request_conflict");
-  const requestTimestamp = parseExplicitZoneTimestamp(request.requestedAt);
-  const candidates = receipts.filter(
-    (receipt) =>
-      receipt.memoryId === request.memoryId &&
-      receipt.pr === request.pr &&
-      receipt.head === request.exactHead &&
-      receipt.reviewRevision === request.reviewRevision,
-  );
+  const requestTimestamp = parseZonedTimestamp(request.requestedAt);
+  const candidates = receipts.filter((receipt) => receiptMatchesRequestIdentity(request, receipt));
   for (const receipt of candidates) {
     for (const reason of validateReceipt(receipt, nowMs)) reasons.add(reason);
   }
@@ -409,7 +370,7 @@ function analyzeRequest(
 
   const acceptedCandidates: ReviewReceipt[] = [];
   for (const receipt of crossFamilyReceipts) {
-    const receiptAt = parseExplicitZoneTimestamp(receipt.at);
+    const receiptAt = parseZonedTimestamp(receipt.at);
     if (receiptAt == null) {
       reasons.add("invalid_timestamp");
       continue;
@@ -539,7 +500,7 @@ export function analyzeReviewDispatch(input: {
   now: string;
   sla?: ReviewDispatchSla;
 }): ReviewDispatchResult {
-  const nowMs = parseExplicitZoneTimestamp(input.now);
+  const nowMs = parseZonedTimestamp(input.now);
   const sla = input.sla ?? DEFAULT_REVIEW_DISPATCH_SLA;
   const globalReasons = new Set<string>();
   const diagnostics = new Set<string>();

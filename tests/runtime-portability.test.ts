@@ -7,8 +7,8 @@ import {
   analyzeRuntimePortability,
   loadRuntimePortabilityDocs,
   type RuntimePortabilityDoc,
-  runtimePortabilityMessages,
 } from "../src/lint/runtime-portability.ts";
+import { runtimePortabilityMessages } from "../src/lint/runtime-portability-messages.ts";
 
 const validDocs: RuntimePortabilityDoc[] = [
   {

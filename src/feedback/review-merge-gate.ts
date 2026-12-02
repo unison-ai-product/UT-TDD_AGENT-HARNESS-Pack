@@ -86,6 +86,12 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+function errorCode(error: unknown): unknown {
+  return error !== null && typeof error === "object" && "code" in error
+    ? (error as { code?: unknown }).code
+    : undefined;
+}
+
 /**
  * Review requests/receipts are runtime evidence, not worktree-local source.
  * A linked worktree may receive the request while the merge command runs from
@@ -332,6 +338,33 @@ function buildMergedPreview(
   }
 }
 
+function attemptMerge(
+  ports: GhPrMergePorts,
+  pr: number,
+  headSha: string,
+): { ok: boolean; reason: string } {
+  try {
+    ports.mergePullRequest(pr, headSha);
+    return { ok: true, reason: "merge_ready" };
+  } catch (error) {
+    const failure = `gh_merge_failed:${errorMessage(error)}`;
+    if (!ports.reconcileMerge) return { ok: false, reason: failure };
+
+    try {
+      const reconciliation = ports.reconcileMerge(pr, headSha);
+      if (!reconciliation.ok) return { ok: false, reason: `${failure},${reconciliation.reason}` };
+    } catch (reconcileError) {
+      return { ok: false, reason: `${failure},reconcile_failed:${errorMessage(reconcileError)}` };
+    }
+
+    const reason =
+      errorCode(error) === "ETIMEDOUT"
+        ? "merge_reconciled_after_gh_timeout"
+        : "merge_reconciled_after_gh_failure";
+    return { ok: true, reason };
+  }
+}
+
 export function runPrMerge(input: {
   repoRoot: string;
   pr: number;
@@ -418,9 +451,8 @@ export function runPrMerge(input: {
     return deny(reason, { headSha: decision.headSha, verdict: decision.verdict });
   }
 
-  try {
-    input.ports.mergePullRequest(input.pr, decision.headSha);
-  } catch (error) {
+  const attempt = attemptMerge(input.ports, input.pr, decision.headSha);
+  if (!attempt.ok) {
     return makeResult({
       result: {
         ok: false,
@@ -428,7 +460,7 @@ export function runPrMerge(input: {
         headSha: decision.headSha,
         verdict: decision.verdict,
         decision: "merge_failed",
-        reason: `gh_merge_failed:${errorMessage(error)}`,
+        reason: attempt.reason,
       },
       repoRoot,
       timestamp,
@@ -443,7 +475,7 @@ export function runPrMerge(input: {
       headSha: decision.headSha,
       verdict: decision.verdict,
       decision: "merge",
-      reason: "merge_ready",
+      reason: attempt.reason,
     },
     repoRoot,
     timestamp,
@@ -451,5 +483,3 @@ export function runPrMerge(input: {
     ...(resultPreview === undefined ? {} : { preview: resultPreview }),
   });
 }
-
-export const reviewMergeReceiptPath = REVIEW_LOG_PATH;

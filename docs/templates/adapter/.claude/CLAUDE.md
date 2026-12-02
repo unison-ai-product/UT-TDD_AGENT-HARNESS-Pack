@@ -20,4 +20,11 @@ Consumer-owned Claude instructions can be added outside this managed block.
 - Give the full task specification up front; report findings with file and
   command evidence before summaries.
 
+## Guard hook timeouts
+
+- A guard hook (agent-guard / work-guard) that times out blocks the tool call because the machine is overloaded; the timeout is not a guard verdict.
+- Do not repeat the same tool call while the machine is overloaded. Each retry starts another Node process and adds load.
+- Check the load first: if `node -e "1"` takes more than 1 second, wait for the load to drop or stop unrelated heavy processes, then retry once.
+- If work-guard blocks a file that this session created after a recording hook timed out, confirm with `git status` and `git log` that the file is this session's own before asking the user for the foreign-edit override.
+
 <!-- UT-TDD:managed:end -->

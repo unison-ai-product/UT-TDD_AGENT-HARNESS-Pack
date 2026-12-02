@@ -41,10 +41,6 @@ export function resolveDesignRoot(repoRoot: string = process.cwd()): string {
   return resolveVModelRoots(repoRoot).designRoot;
 }
 
-export function resolveTestDesignRoot(repoRoot: string = process.cwd()): string {
-  return resolveVModelRoots(repoRoot).testDesignRoot;
-}
-
 function normalizedPath(path: string): string {
   return path.replaceAll("\\", "/").replace(/^\.\//, "");
 }

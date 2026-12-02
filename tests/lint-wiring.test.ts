@@ -88,6 +88,8 @@ describe("loadLintWiringInput (live repo regression fence)", () => {
     expect(r.unwired).toEqual([]);
     expect(r.staleDeferred).toEqual([]);
     expect(r.deferred).toEqual([
+      // #2067 FR-085 Green。是正前は check を登録しない (#2105 で登録して撤去する)。
+      "acceptance-human-step",
       "backfill-pairing",
       "forward-convergence",
       "scrum-reverse",
