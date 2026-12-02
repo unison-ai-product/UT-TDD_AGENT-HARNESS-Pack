@@ -36,6 +36,7 @@ import {
   resolveReleaseArtifacts,
 } from "../../src/setup/release-artifact-resolver.ts";
 import { materializeReleaseArtifacts } from "../../src/setup/release-materializer.ts";
+import { readCanaryProducerResult } from "./pack-canary-producer-result.ts";
 import { writeSyntheticPrivacyDenylist } from "./privacy-denylist-home.ts";
 import { removeTestTree } from "./temp-tree.ts";
 
@@ -53,6 +54,8 @@ export interface CanaryFixture {
   readonly releaseDir: string;
   readonly consumerRoot: string;
   readonly alternateCwd: string;
+  readonly sourceRevision: string;
+  readonly assetDigests: Readonly<Record<string, string>>;
   readonly anchor: string;
   readonly wrapper: string;
   readonly designTemplate: string;
@@ -104,9 +107,9 @@ function trackedPaths(): string[] {
     .filter(Boolean);
 }
 
-function materializeProducerRoot(root: string): void {
+function materializeProducerRoot(root: string, tag: string): void {
   const paths = trackedPaths();
-  const plan = buildCleanDistributionPlan({ paths, sourceTag: CANARY_FIXTURE_TAG });
+  const plan = buildCleanDistributionPlan({ paths, sourceTag: tag });
   if (!plan.ok) throw new Error(`clean distribution plan denied: ${JSON.stringify(plan)}`);
 
   for (const artifactPath of plan.artifactPaths) {
@@ -278,10 +281,15 @@ export function canarySkillsBaselineErrors(paths: readonly string[]): string[] {
 }
 
 /** Pre-installer fixture admission: exact tag and exact producer output names only. */
-export function selectExactCanaryAssets(tag: string, actualNames: readonly string[]): string[] {
-  if (tag !== CANARY_FIXTURE_TAG) throw new Error("canary_fixture_tag_mismatch");
+export function selectExactCanaryAssets(
+  tag: string,
+  actualNames: readonly string[],
+  expectedTag = CANARY_FIXTURE_TAG,
+): string[] {
+  if (tag !== expectedTag) throw new Error("canary_fixture_tag_mismatch");
   const names = [...actualNames].sort();
-  if (JSON.stringify(names) !== JSON.stringify(CANARY_ASSET_NAMES))
+  const expectedNames = Object.values(releaseArtifactFileNames(expectedTag)).sort();
+  if (JSON.stringify(names) !== JSON.stringify(expectedNames))
     throw new Error("consumer_runtime_asset_set_mismatch");
   return names;
 }
@@ -450,7 +458,7 @@ export function writeCanaryReviewEnvelope(input: {
   return envelopePath;
 }
 
-export async function createCanaryFixture(): Promise<CanaryFixture> {
+export async function createCanaryFixture(tag = CANARY_FIXTURE_TAG): Promise<CanaryFixture> {
   const root = mkdtempSync(join(tmpdir(), "ut-tdd-packcanary-pr1-"));
   try {
     const producerRoot = join(root, "producer");
@@ -460,7 +468,7 @@ export async function createCanaryFixture(): Promise<CanaryFixture> {
     for (const dir of [producerRoot, releaseDir, consumerRoot, alternateCwd])
       mkdirSync(dir, { recursive: true });
 
-    materializeProducerRoot(producerRoot);
+    materializeProducerRoot(producerRoot, tag);
     git(producerRoot, ["init", "--quiet"]);
     git(producerRoot, ["config", "user.email", "test@example.invalid"]);
     git(producerRoot, ["config", "user.name", "UT canary fixture"]);
@@ -471,52 +479,26 @@ export async function createCanaryFixture(): Promise<CanaryFixture> {
     await createReleaseManifest(producerRoot, artifactCommit);
     git(producerRoot, ["add", "--", "release/manifest.yaml"]);
     git(producerRoot, ["commit", "--quiet", "-m", "release manifest"]);
-    git(producerRoot, ["tag", CANARY_FIXTURE_TAG]);
+    git(producerRoot, ["tag", tag]);
 
     runNpmCi(producerRoot);
     const producerHome = writeSyntheticPrivacyDenylist(join(root, "producer-home"));
     const producer = runNode(
       producerRoot,
-      [
-        "src/cli.ts",
-        "distribution",
-        "package",
-        "--tag",
-        CANARY_FIXTURE_TAG,
-        "--out",
-        releaseDir,
-        "--json",
-      ],
+      ["src/cli.ts", "distribution", "package", "--tag", tag, "--out", releaseDir, "--json"],
       { ...isolatedCanaryEnv(root), HOME: producerHome, USERPROFILE: producerHome },
       undefined,
       // The real producer performs a second isolated npm ci from the tagged Git tree.
       // Keep a finite bound, but do not apply the short CLI bound to that nested build.
       300_000,
     );
-    if (producer.status !== 0)
-      throw new Error(
-        `distribution package failed: ${JSON.stringify({
-          status: producer.status,
-          signal: producer.signal,
-          error: producer.error
-            ? {
-                name: producer.error.name,
-                message: producer.error.message,
-                code: (producer.error as NodeJS.ErrnoException).code,
-              }
-            : null,
-          stdout: producer.stdout.slice(-4000),
-          stderr: producer.stderr.slice(-4000),
-        })}`,
-      );
-    const result = JSON.parse(producer.stdout) as { ok?: boolean; sourceRevision?: string };
-    if (!result.ok || result.sourceRevision !== artifactCommit)
-      throw new Error(`unexpected producer result: ${producer.stdout}`);
-    selectExactCanaryAssets(CANARY_FIXTURE_TAG, readdirSync(releaseDir));
-
-    const checksumBytes = readFileSync(join(releaseDir, `${CANARY_FIXTURE_TAG}.consumer.sha256`));
+    const result = readCanaryProducerResult(producer, artifactCommit);
+    selectExactCanaryAssets(result.tag, readdirSync(releaseDir), tag);
+    const names = releaseArtifactFileNames(tag);
+    const checksumBytes = readFileSync(join(releaseDir, names.consumerChecksum));
     const anchor = `sha256:${createHash("sha256").update(checksumBytes).digest("hex")}`;
-    const names = releaseArtifactFileNames(CANARY_FIXTURE_TAG);
+    if (result.consumerAnchorDigest !== anchor)
+      throw new Error("producer_consumer_anchor_mismatch");
     const wrapper = join(releaseDir, names.compiledEsm);
     const designTemplate = execFileSync(
       "tar",
@@ -533,7 +515,9 @@ export async function createCanaryFixture(): Promise<CanaryFixture> {
       releaseDir,
       consumerRoot,
       alternateCwd,
-      anchor,
+      sourceRevision: result.sourceRevision,
+      assetDigests: result.assetDigests,
+      anchor: result.consumerAnchorDigest,
       wrapper,
       designTemplate,
     };

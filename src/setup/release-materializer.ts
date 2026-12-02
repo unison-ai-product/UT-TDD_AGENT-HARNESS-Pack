@@ -8,7 +8,7 @@ import {
   buildCleanDistributionPlan,
   type CleanDistributionPlan,
   cleanDistributionArtifactPath,
-  cleanDistributionSourcePath,
+  cleanDistributionSourceResolver,
   transformCleanDistributionArtifact,
 } from "./distribution.ts";
 
@@ -135,9 +135,9 @@ export function materializeReleaseArtifacts(
 
   const buildPlan = dependencies.buildPlan ?? ((paths) => buildCleanDistributionPlan({ paths }));
   const artifactPath = dependencies.artifactPath ?? cleanDistributionArtifactPath;
-  const sourcePath = dependencies.sourcePath ?? cleanDistributionSourcePath;
   const transform = dependencies.transform ?? transformCleanDistributionArtifact;
   const sourcePaths = input.entries.map((entry) => entry.path);
+  const sourcePath = dependencies.sourcePath ?? cleanDistributionSourceResolver(sourcePaths);
   const plan = buildPlan(sourcePaths);
   if (!plan.ok) return { ok: false, error: "invalid_distribution_plan" };
   const authoringSet = validateAuthoringArtifactSet(plan.artifactPaths);

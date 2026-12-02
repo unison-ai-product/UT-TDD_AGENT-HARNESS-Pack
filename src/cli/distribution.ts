@@ -34,7 +34,6 @@ import {
   type ConsumerNodeRuntimeReadinessInput,
   type ConsumerRuntimeReleaseAdmissionInput,
   canonicalJson,
-  cleanDistributionSourcePath,
   DEFAULT_PACK_REPO,
   gitAddPathspecCommands,
   type PackAuthoringSmokeResult,
@@ -894,13 +893,12 @@ export function registerDistributionCommands(program: Command): void {
         };
         if (exportPlan.ok && secretScan.ok) {
           try {
-            for (const rel of exportPlan.artifactPaths) {
-              const sourceRel = cleanDistributionSourcePath(rel, sourcePaths);
+            for (const { sourcePath, artifactPath } of sync.copyPlan) {
               copyCleanDistributionArtifact({
                 sourceRoot: repoRoot,
-                sourcePath: sourceRel,
+                sourcePath,
                 targetRoot: outDir,
-                artifactPath: rel,
+                artifactPath,
               });
             }
           } catch (error) {

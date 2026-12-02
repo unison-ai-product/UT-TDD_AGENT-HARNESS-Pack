@@ -1,4 +1,5 @@
 import type { Command } from "commander";
+import { registerAutofixCommands } from "./autofix.ts";
 import { registerCodeSizeCommands } from "./code-size.ts";
 import { registerDocSplitCommands } from "./doc-split.ts";
 import { registerPrivacyScanCommands } from "./privacy-scan.ts";
@@ -8,4 +9,5 @@ export function registerLintGateCommands(program: Command): void {
   registerDocSplitCommands(program);
   registerPrivacyScanCommands(program);
   registerCodeSizeCommands(program);
+  registerAutofixCommands(program);
 }

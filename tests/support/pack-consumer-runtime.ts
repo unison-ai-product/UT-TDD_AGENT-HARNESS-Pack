@@ -24,7 +24,7 @@ import {
 import { digestConsumerRuntimeBytes } from "../../src/setup/consumer-node-runtime.ts";
 import {
   buildCleanDistributionPlan,
-  cleanDistributionSourcePath,
+  cleanDistributionSourceResolver,
   transformCleanDistributionArtifact,
 } from "../../src/setup/distribution.ts";
 import { derivePackPublicationAssets } from "../../src/setup/pack-publication-assets.ts";
@@ -80,8 +80,9 @@ export function createCleanPack(
   const sourcePaths = walk(sourceRoot);
   const plan = buildCleanDistributionPlan({ paths: sourcePaths, sourceTag: "v0.2.0-canary.1" });
   if (!plan.ok) throw new Error(JSON.stringify(plan));
+  const sourcePathOf = cleanDistributionSourceResolver(sourcePaths);
   for (const artifactPath of plan.artifactPaths) {
-    const sourcePath = cleanDistributionSourcePath(artifactPath, sourcePaths);
+    const sourcePath = sourcePathOf(artifactPath);
     const from = join(sourceRoot, sourcePath);
     const to = join(root, artifactPath);
     mkdirSync(dirname(to), { recursive: true });

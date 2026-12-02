@@ -14,7 +14,11 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { guardBootstrapHookArgs, hookTimeoutSeconds } from "../lint/project-hook.ts";
+import {
+  guardBootstrapHookArgs,
+  hookTimeoutSeconds,
+  previousGuardBootstrapHookArgs,
+} from "../lint/project-hook.ts";
 
 export const consumerClaudeSettingsPath = join(".claude", "settings.json");
 
@@ -46,7 +50,11 @@ const stockGuards = [
 const staleGuardTimeoutSeconds = 5;
 
 const migrations = stockGuards.flatMap(([id, matcher, legacyMessages, bootstrapMessages]) => {
-  const migrationFor = (statusMessage: string, shape: "legacy" | "bootstrap") => {
+  const migrationFor = (
+    statusMessage: string,
+    shape: "legacy" | "bootstrap",
+    bootstrapArgs: readonly string[] = guardBootstrapHookArgs(id),
+  ) => {
     const command = { type: "command", command: "node", statusMessage };
     const stale = { ...command, timeout: staleGuardTimeoutSeconds };
     return {
@@ -55,7 +63,7 @@ const migrations = stockGuards.flatMap(([id, matcher, legacyMessages, bootstrapM
         hooks: [
           shape === "legacy"
             ? { ...stale, args: [".ut-tdd/bin/ut-tdd.mjs", "hook", id], blockOnFailure: true }
-            : { ...stale, args: guardBootstrapHookArgs(id), onFailure: "block" },
+            : { ...stale, args: bootstrapArgs, onFailure: "block" },
         ],
       },
       next: {
@@ -64,7 +72,7 @@ const migrations = stockGuards.flatMap(([id, matcher, legacyMessages, bootstrapM
           {
             ...command,
             timeout: hookTimeoutSeconds(id),
-            args: guardBootstrapHookArgs(id),
+            args: shape === "legacy" ? guardBootstrapHookArgs(id) : bootstrapArgs,
             onFailure: "block",
           },
         ],
@@ -74,6 +82,10 @@ const migrations = stockGuards.flatMap(([id, matcher, legacyMessages, bootstrapM
   return [
     ...legacyMessages.map((message) => migrationFor(message, "legacy")),
     ...bootstrapMessages.map((message) => migrationFor(message, "bootstrap")),
+    // 公開済みの Pack (78 を透過する bootstrap) の設定は、args を保ったまま timeout だけを移す。
+    ...bootstrapMessages.map((message) =>
+      migrationFor(message, "bootstrap", previousGuardBootstrapHookArgs(id)),
+    ),
   ];
 });
 

@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
 import {
   chmodSync,
   copyFileSync,
@@ -20,6 +21,7 @@ import { tmpdir } from "node:os";
 export const CANARY_TAG = "v0.2.0-canary.2";
 export const AGENT_E2E_TAG = "v0.2.0-canary.7";
 const CANARY_ISSUE_NUMBER = 418;
+const CANARY_CONSUMER_ORIGIN = "https://github.com/example/canary-consumer.git";
 export const PACK_RELEASE_PREFIX =
   "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack/releases/tag/";
 export const SOURCE_ISSUE_PREFIX =
@@ -35,8 +37,23 @@ export const canaryAssetsForTag = (tag) => Object.freeze([
 ]);
 export const CANARY_ASSETS = canaryAssetsForTag(CANARY_TAG);
 
+/** Run the standalone public-read worker without forwarding credentials. */
+export function readPublicWorker(kind, value) {
+  const workerPath = fileURLToPath(new URL("./pack-canary-public-read.mjs", import.meta.url));
+  const result = spawnSync(process.execPath, [workerPath, "--public-read-worker", kind, String(value)], {
+    encoding: null, timeout: 180_000, maxBuffer: 2 * 1024 * 1024 * 1024, windowsHide: true,
+    env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, TEMP: process.env.TEMP, TMP: process.env.TMP },
+  });
+  if (result.error || result.status !== 0 || !result.stdout) throw new Error("public-read-failed");
+  return kind === "asset" ? result.stdout : JSON.parse(result.stdout.toString("utf8"));
+}
+
 const digestPattern = /^sha256:[a-f0-9]{64}$/;
 const commitPattern = /^[a-f0-9]{40}$/;
+const fixtureTag = "v0.0.0-canary.0";
+const isPublishedTag = (tag) => typeof tag === "string" && tag === tag.trim() &&
+  tag !== fixtureTag && /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)-canary\.(0|[1-9]\d*)$/.test(tag);
+const sourceCommentPattern = /^https:\/\/github\.com\/unison-ai-product\/UT-TDD_AGENT-HARNESS\/issues\/[1-9]\d*#issuecomment-[1-9]\d*$/;
 const objectWith = (value, keys) =>
   value !== null && typeof value === "object" && !Array.isArray(value) &&
   Object.keys(value).sort().join("\0") === [...keys].sort().join("\0");
@@ -85,26 +102,30 @@ export function parsePublishRecord(value, commentUrl, { expectedTag = CANARY_TAG
     verifyPair(value.assets[name], `assets.${name}`),
   ]));
   const consumerAnchorDigest = verifyPair(value.consumer_anchor_digest, "consumer_anchor_digest");
-  const issueCommentPrefix = expectedTag === AGENT_E2E_TAG
-    ? AGENT_E2E_SOURCE_ISSUE_PREFIX
-    : SOURCE_ISSUE_PREFIX;
-  if (typeof commentUrl !== "string" ||
-      !commentUrl.startsWith(issueCommentPrefix) ||
-      !/^\d+$/.test(commentUrl.slice(issueCommentPrefix.length)))
+  const prefix = expectedTag === AGENT_E2E_TAG ? AGENT_E2E_SOURCE_ISSUE_PREFIX
+    : expectedTag === CANARY_TAG || expectedTag === fixtureTag ? SOURCE_ISSUE_PREFIX : undefined;
+  if (typeof commentUrl !== "string" || commentUrl !== commentUrl.trim() ||
+      !sourceCommentPattern.test(commentUrl) || (prefix && !commentUrl.startsWith(prefix)))
     throw new Error("publish-record-comment-url-invalid");
   return { value, assetDigests, consumerAnchorDigest, commentUrl };
 }
 
-export function verifyReleaseDirectory(releaseDir, publishRecord) {
+function checkReleaseDirectory(releaseDir, assetNames) {
   const directory = realpathSync.native(resolve(releaseDir));
   const entries = readdirSync(directory).sort();
-  const assetNames = Object.keys(publishRecord.assetDigests).sort();
-  if (entries.join("\0") !== assetNames.join("\0"))
+  if (entries.join("\0") !== [...assetNames].sort().join("\0"))
     throw new Error("release-asset-set-not-exact");
+  for (const name of assetNames)
+    if (!lstatSync(join(directory, name)).isFile()) throw new Error(`release-asset-not-regular-file:${name}`);
+  return directory;
+}
+
+export function verifyReleaseDirectory(releaseDir, publishRecord) {
+  const assetNames = Object.keys(publishRecord.assetDigests).sort();
+  const directory = checkReleaseDirectory(releaseDir, assetNames);
   const actualDigests = {};
   for (const name of assetNames) {
     const path = join(directory, name);
-    if (!lstatSync(path).isFile()) throw new Error(`release-asset-not-regular-file:${name}`);
     const digest = `sha256:${createHash("sha256").update(readFileSync(path)).digest("hex")}`;
     if (digest !== publishRecord.assetDigests[name])
       throw new Error(`release-asset-digest-mismatch:${name}`);
@@ -114,7 +135,7 @@ export function verifyReleaseDirectory(releaseDir, publishRecord) {
 }
 
 export function buildInstallerInvocation(releaseDirectory, anchorDigest, tag = CANARY_TAG) {
-  if (tag !== CANARY_TAG && tag !== AGENT_E2E_TAG && tag !== "v0.0.0-canary.0")
+  if (!isPublishedTag(tag) && tag !== fixtureTag)
     throw new Error("acceptance-tag-not-canary-2-or-offline-fixture");
   const args = [
     join(releaseDirectory, `${tag}.ut-tdd.mjs`),
@@ -669,16 +690,28 @@ export function main(argv = process.argv.slice(2), deps = {}) {
   if (parsed.phase === "verify") return verifySmoke(parsed, { now, run });
   const args = parsed.values;
   const requestedTag = args["--tag"] ?? CANARY_TAG;
-  if (args["--tag"] && requestedTag !== CANARY_TAG && requestedTag !== AGENT_E2E_TAG)
+  if (!isPublishedTag(requestedTag))
     throw new Error("acceptance-tag-not-exact");
-  if (deps.fixtureTag && deps.fixtureTag !== "v0.0.0-canary.0")
+  if (deps.fixtureTag && deps.fixtureTag !== fixtureTag)
     throw new Error("fixture-tag-not-allowed");
   const tag = deps.fixtureTag ?? requestedTag;
   if (deps.fixtureTag && args["--tag"] && deps.fixtureTag !== args["--tag"])
     throw new Error("fixture-tag-not-allowed");
   const recordBytes = readFileSync(args["--record"]);
-  const record = parsePublishRecord(JSON.parse(recordBytes.toString("utf8")), args["--comment-url"], { expectedTag: tag });
-  const { directory, actualDigests } = verifyReleaseDirectory(args["--release-dir"], record);
+  const recordValue = JSON.parse(recordBytes.toString("utf8"));
+  let record, directory, actualDigests;
+  if (!args["--tag"] || deps.fixtureTag) {
+    record = parsePublishRecord(recordValue, args["--comment-url"], { expectedTag: tag });
+    ({ directory, actualDigests } = verifyReleaseDirectory(args["--release-dir"], record));
+  } else {
+    // The standalone AT-DIST-002 and clean-restart paths run after the source has been removed.
+    const { verifyPublishedInputs } = createRequire(import.meta.url)("./pack-canary-published-input.mjs");
+    ({ record, directory, actualDigests } = verifyPublishedInputs({
+      tag, commentUrl: args["--comment-url"], recordValue, releaseDir: args["--release-dir"],
+      assetNames: canaryAssetsForTag(tag), parseRecord: parsePublishRecord, checkReleaseDirectory,
+      readers: { publicRead: readPublicWorker, ...deps },
+    }));
+  }
   const consumerRoot = realpathSync.native(resolve(args["--consumer-root"]));
   if (!isInside(realpathSync.native(tmpdir()), consumerRoot))
     throw new Error("consumer-root-not-disposable-temp");
@@ -688,7 +721,7 @@ export function main(argv = process.argv.slice(2), deps = {}) {
   runProductGit(run, consumerRoot, ["init", "--quiet"]);
   runProductGit(run, consumerRoot, ["config", "user.email", "canary@example.invalid"]);
   runProductGit(run, consumerRoot, ["config", "user.name", "Canary acceptance"]);
-  runProductGit(run, consumerRoot, ["remote", "add", "origin", "https://github.com/example/canary-consumer.git"]);
+  runProductGit(run, consumerRoot, ["remote", "add", "origin", CANARY_CONSUMER_ORIGIN]);
   writeFileSync(join(consumerRoot, "README.md"), "# Isolated canary consumer\n", { flag: "wx" });
   runProductGit(run, consumerRoot, ["add", "--", "README.md"]);
   runProductGit(run, consumerRoot, ["commit", "--quiet", "-m", "canary consumer baseline"]);
@@ -798,8 +831,10 @@ export function verifyWrongAnchorDenial(
   }
 }
 
-function runProductGit(run, consumerRoot, args) {
-  const child = run("git", args, { cwd: consumerRoot, encoding: "utf8", windowsHide: true });
+function runProductGit(run, cwd, args, timeout) {
+  const child = run("git", args, {
+    cwd, encoding: "utf8", windowsHide: true, ...(timeout === undefined ? {} : { timeout }),
+  });
   if (child.error || child.status !== 0)
     throw new Error(`consumer-git-failed:${args[0]}:${child.error?.message ?? child.stderr ?? child.status}`);
   return (child.stdout ?? "").trim();
@@ -815,7 +850,7 @@ function verifySmoke(parsed, { now, run }) {
   if (parsed.removedPaths.length < 2) throw new Error("verify-requires-removed-source-and-release-paths");
   const args = parsed.values;
   const expectedTag = args["--tag"] ?? CANARY_TAG;
-  if (expectedTag !== CANARY_TAG && expectedTag !== AGENT_E2E_TAG)
+  if (!isPublishedTag(expectedTag))
     throw new Error("acceptance-tag-not-exact");
   const consumerRoot = realpathSync.native(resolve(args["--consumer-root"]));
   if (!isInside(realpathSync.native(tmpdir()), consumerRoot))
@@ -838,6 +873,7 @@ function verifySmoke(parsed, { now, run }) {
       !existsSync(active.bundle_path) || !existsSync(active.entry_path))
     throw new Error("consumer-runtime-activation-not-local");
   const auditRoot = mkdtempSync(join(tmpdir(), "ut-canary-audit-"));
+  const offlineOrigin = join(auditRoot, "offline-origin.git");
   const isolatedHome = join(auditRoot, "home");
   const binDir = join(auditRoot, "bin");
   mkdirSync(isolatedHome, { recursive: true });
@@ -866,6 +902,7 @@ function verifySmoke(parsed, { now, run }) {
     LOCALAPPDATA: join(auditRoot, "localappdata"),
     CODEX_HOME: join(auditRoot, "codex-home"),
     UT_TDD_SKIP_UPDATE_CHECK: "1",
+    GIT_ALLOW_PROTOCOL: "file",
     NODE_OPTIONS: `--import=${pathToFileURL(auditModule).href}`,
     UT_TDD_CANARY_ACCESS_LOG: accessLog,
     UT_TDD_CLAUDE_BIN: reviewProviders.claudeCommand,
@@ -875,11 +912,11 @@ function verifySmoke(parsed, { now, run }) {
     ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
   };
   const transcript = [];
-  const runCli = (label, cliArgs, { status = 0 } = {}) => {
+  const runCli = (label, cliArgs, { status = 0, envOverride = {} } = {}) => {
     const child = run(process.execPath, [wrapper, ...cliArgs], {
       cwd: alternateCwd,
       encoding: "utf8",
-      env,
+      env: { ...env, ...envOverride },
       windowsHide: true,
       timeout: 300_000,
       maxBuffer: 64 * 1024 * 1024,
@@ -891,6 +928,9 @@ function verifySmoke(parsed, { now, run }) {
     return { child, output };
   };
   try {
+    // Seed only this closed smoke with the exact installed consumer commit.
+    runProductGit(run, auditRoot, ["init", "--bare", "--quiet", offlineOrigin], 30_000);
+    runProductGit(run, offlineOrigin, ["fetch", "--no-tags", consumerRoot, `${evidence.consumer_head}:refs/heads/main`], 30_000);
     runCli("doctor-setup-smoke", ["doctor", "--setup-smoke"]);
     runCli("doctor-consumer-profile", ["doctor", "--profile", "consumer-setup-smoke"]);
     const authoringDocument = readFileSync(join(consumerRoot, "docs", "design", "canary-function-spec.md"));
@@ -942,7 +982,13 @@ function verifySmoke(parsed, { now, run }) {
         receipt.verdict !== "PASS" || !Array.isArray(receipt.blockingFindings) ||
         receipt.blockingFindings.length !== 0 || !existsSync(reviewProviders.claudeMarker))
       throw new Error("canary-review-receipt-invalid");
-    const merge = runCli("pr-merge-gate-closed-stub", ["pr", "merge", "--pr", "418", "--json"]);
+    const merge = runCli("pr-merge-gate-closed-stub", ["pr", "merge", "--pr", "418", "--json"], {
+      envOverride: {
+        GIT_CONFIG_COUNT: "1",
+        GIT_CONFIG_KEY_0: `url.${pathToFileURL(offlineOrigin).href}.insteadOf`,
+        GIT_CONFIG_VALUE_0: CANARY_CONSUMER_ORIGIN,
+      },
+    });
     const mergeDecision = JSON.parse(merge.child.stdout);
     if (mergeDecision.ok !== true || mergeDecision.decision !== "merge" ||
         mergeDecision.headSha !== evidence.consumer_head || mergeDecision.verdict !== "PASS" ||
@@ -1013,7 +1059,7 @@ function isInside(root, path) {
 
 /** Bind the restart proof to the exact installed consumer and removed Release directory. */
 export function verifyInstallEvidence(evidence, consumerRoot, removedPaths, expectedTag = CANARY_TAG) {
-  if (expectedTag !== CANARY_TAG && expectedTag !== AGENT_E2E_TAG)
+  if (!isPublishedTag(expectedTag))
     throw new Error("install-evidence-not-verifiable");
   if (evidence?.schema_version !== "ut-tdd.pack-canary-acceptance/v1" ||
       evidence.phase !== "installed-awaiting-clean-restart" || evidence.setup_exit_code !== 0 ||
@@ -1021,6 +1067,17 @@ export function verifyInstallEvidence(evidence, consumerRoot, removedPaths, expe
       typeof evidence.release_directory !== "string" || !isAbsolute(evidence.release_directory) ||
       typeof evidence.consumer_head !== "string" || !commitPattern.test(evidence.consumer_head))
     throw new Error("install-evidence-not-verifiable");
+  if (expectedTag !== CANARY_TAG && expectedTag !== AGENT_E2E_TAG) {
+    const names = canaryAssetsForTag(expectedTag);
+    const digests = evidence.asset_sha256;
+    if (evidence.release_url !== PACK_RELEASE_PREFIX + expectedTag ||
+        typeof evidence.source_publish_comment_url !== "string" ||
+        !sourceCommentPattern.test(evidence.source_publish_comment_url) ||
+        !digestPattern.test(evidence.publish_record_sha256) || !objectWith(digests, names) ||
+        names.some((name) => !digestPattern.test(digests[name])) ||
+        digests[`${expectedTag}.consumer.sha256`] !== evidence.consumer_anchor_digest)
+      throw new Error("install-evidence-not-verifiable");
+  }
   const removed = removedPaths.map((path) => resolve(path));
   if (!removed.includes(evidence.release_directory) || new Set(removed).size !== removed.length ||
       removed.some((path) => isInside(consumerRoot, path)))

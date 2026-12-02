@@ -1,7 +1,7 @@
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
-  cleanDistributionSourcePath,
+  cleanDistributionSourceResolver,
   transformCleanDistributionArtifact,
 } from "../../src/setup/distribution.ts";
 import { selectPackBuildInputs } from "../../src/setup/pack-build-inputs.ts";
@@ -17,8 +17,9 @@ export function copyPackFiles(
   sourcePaths: readonly string[],
   transformPackageJson = false,
 ): void {
+  const sourcePathOf = cleanDistributionSourceResolver(sourcePaths);
   for (const rel of artifactPaths) {
-    const from = join(sourceRoot, ...cleanDistributionSourcePath(rel, sourcePaths).split("/"));
+    const from = join(sourceRoot, ...sourcePathOf(rel).split("/"));
     const to = join(targetRoot, ...rel.split("/"));
     mkdirSync(dirname(to), { recursive: true });
     if (transformPackageJson && rel === "package.json")

@@ -3,8 +3,7 @@
  * 契約: docs/design/harness/L6-function-design/autofix-before-fail.md
  * test-design: docs/test-design/harness/L7-autofix-before-fail-test-design.md (§4 の Red 割り当て)
  *
- * `ut-tdd autofix` は未実装なので、全件 `it.fails` (期待 Red)。Green の PR で `it.fails` を `it`
- * に戻す。各 test は temp の git repo に対する黒箱の呼び出しで、最初の assert は
+ * Red の PR (#2090) では全件 `it.fails` (期待 Red) だった。Green の PR で `it` に戻した (test は弱めていない)。各 test は temp の git repo に対する黒箱の呼び出しで、最初の assert は
  * 「契約の JSON (`autofix-result.v1`) が全フィールドの型と path 昇順まで正しく返ること」である。
  * 未実装を「何も変えなかった」ことで通さない。実行された git の subcommand は `GIT_TRACE` で取り、
  * 禁止された操作 (add / commit / stash / checkout / reset ほか) が 0 回であることを確かめる。
@@ -64,8 +63,8 @@ function emptyResult(): AutofixResult {
   };
 }
 
-describe("issue #2074 Red: autofix before fail (FR-084 / AC-100)", () => {
-  it.fails("CANDIDATE-U-AUTOFIX-001 (AC-100 a): format-only file is fixed, check passes, file is shown", () => {
+describe("issue #2074: autofix before fail (FR-084 / AC-100)", { timeout: 240_000 }, () => {
+  it("CANDIDATE-U-AUTOFIX-001 (AC-100 a): format-only file is fixed, check passes, file is shown", () => {
     withRepo(({ dir, base }) => {
       const head = commit(dir, { "src/a.ts": UNFORMATTED });
       const { status, result } = runAutofix(dir, ["--base", base]);
@@ -78,7 +77,7 @@ describe("issue #2074 Red: autofix before fail (FR-084 / AC-100)", () => {
     });
   });
 
-  it.fails("CANDIDATE-U-AUTOFIX-002 (AC-100 a): only a missing final newline is added (class A)", () => {
+  it("CANDIDATE-U-AUTOFIX-002 (AC-100 a): only a missing final newline is added (class A)", () => {
     withRepo(({ dir, base }) => {
       const text = "line one   \n\n    indented\t\ntrailing  ";
       commit(dir, { "notes/a.txt": text });
@@ -89,7 +88,7 @@ describe("issue #2074 Red: autofix before fail (FR-084 / AC-100)", () => {
     });
   });
 
-  it.fails("CANDIDATE-U-AUTOFIX-003 (AC-100 a): rerun is pending without writing, and clean after commit", () => {
+  it("CANDIDATE-U-AUTOFIX-003 (AC-100 a): rerun is pending without writing, and clean after commit", () => {
     withRepo(({ dir, base }) => {
       commit(dir, { "src/a.ts": UNFORMATTED });
       expect(runAutofix(dir, ["--base", base]).status).toBe(10);
@@ -119,7 +118,7 @@ describe("issue #2074 Red: autofix before fail (FR-084 / AC-100)", () => {
     });
   });
 
-  it.fails("CANDIDATE-U-AUTOFIX-004 (AC-100 b): an unfixable violation alone fails, file untouched", () => {
+  it("CANDIDATE-U-AUTOFIX-004 (AC-100 b): an unfixable violation alone fails, file untouched", () => {
     withRepo(({ dir, base }) => {
       commit(dir, { "src/b.ts": FFFD });
       const { status, result } = runAutofix(dir, ["--base", base]);
@@ -131,7 +130,7 @@ describe("issue #2074 Red: autofix before fail (FR-084 / AC-100)", () => {
     });
   });
 
-  it.fails("CANDIDATE-U-AUTOFIX-005 (AC-100 b): only the unfixable file is reported as a failure", () => {
+  it("CANDIDATE-U-AUTOFIX-005 (AC-100 b): only the unfixable file is reported as a failure", () => {
     withRepo(({ dir, base }) => {
       commit(dir, { "src/a.ts": UNFORMATTED, "src/b.ts": FFFD });
       const { status, result } = runAutofix(dir, ["--base", base]);
@@ -142,7 +141,7 @@ describe("issue #2074 Red: autofix before fail (FR-084 / AC-100)", () => {
     });
   });
 
-  it.fails("CANDIDATE-U-AUTOFIX-007: a dirty file is not written and the push is still stopped", () => {
+  it("CANDIDATE-U-AUTOFIX-007: a dirty file is not written and the push is still stopped", () => {
     withRepo(({ dir, base }) => {
       commit(dir, { "src/a.ts": UNFORMATTED });
       const dirty = `${UNFORMATTED}// another runtime's uncommitted edit\n`;
@@ -155,7 +154,7 @@ describe("issue #2074 Red: autofix before fail (FR-084 / AC-100)", () => {
     });
   });
 
-  it.fails("CANDIDATE-U-AUTOFIX-015: never stages, commits, stashes, or touches unrelated files", () => {
+  it("CANDIDATE-U-AUTOFIX-015: never stages, commits, stashes, or touches unrelated files", () => {
     withRepo(({ dir, base }) => {
       const head = commit(dir, { "src/a.ts": UNFORMATTED, "keep.txt": "tracked\n" });
       write(dir, "keep.txt", "tracked, edited by someone else\n");
@@ -174,7 +173,7 @@ describe("issue #2074 Red: autofix before fail (FR-084 / AC-100)", () => {
     });
   });
 
-  it.fails("CANDIDATE-U-AUTOFIX-017: exit codes follow the priority order (black-box combinations)", () => {
+  it("CANDIDATE-U-AUTOFIX-017: exit codes follow the priority order (black-box combinations)", () => {
     withRepo(({ dir, base }) => {
       expect(runAutofix(dir, ["--base", base]).status).toBe(0);
       commit(dir, { "src/a.ts": UNFORMATTED });
@@ -203,7 +202,7 @@ describe("issue #2074 Red: autofix before fail (FR-084 / AC-100)", () => {
     });
   });
 
-  it.fails("CANDIDATE-U-AUTOFIX-017 (pure): exitCodeOf covers all ten combinations of the priority order", async () => {
+  it("CANDIDATE-U-AUTOFIX-017 (pure): exitCodeOf covers all ten combinations of the priority order", async () => {
     const spec = "../src/lint/autofix.ts";
     const mod = (await import(spec).catch(() => null)) as {
       exitCodeOf?: (result: AutofixResult) => number;
@@ -238,7 +237,7 @@ describe("issue #2074 Red: autofix before fail (FR-084 / AC-100)", () => {
     for (const [label, input, code] of table) expect(exitCodeOf(input), label).toBe(code);
   });
 
-  it.fails("CANDIDATE-U-AUTOFIX-028 (a): --check keeps a leftover backup, reports it, and leaves the exit code unchanged", () => {
+  it("CANDIDATE-U-AUTOFIX-028 (a): --check keeps a leftover backup, reports it, and leaves the exit code unchanged", () => {
     withRepo(({ dir, base }) => {
       withRepo((other) => {
         commit(dir, { "src/a.ts": UNFORMATTED });
@@ -280,7 +279,7 @@ describe("issue #2074 Red: autofix before fail (FR-084 / AC-100)", () => {
     });
   });
 
-  it.fails("CANDIDATE-U-AUTOFIX-028 (b): the next write run removes a matching backup and keeps a mismatching one", () => {
+  it("CANDIDATE-U-AUTOFIX-028 (b): the next write run removes a matching backup and keeps a mismatching one", () => {
     withRepo(({ dir, base }) => {
       withRepo((other) => {
         commit(dir, { "src/a.ts": UNFORMATTED });

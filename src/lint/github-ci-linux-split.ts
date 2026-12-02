@@ -26,6 +26,13 @@ const SOURCE_LINUX_JOB_IDS = [
   "harness-check-linux",
 ] as const;
 
+function canonicalPermissions(value: unknown): Record<string, unknown> | null {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b)),
+  );
+}
+
 const step = (name: string, fields: Record<string, unknown>) => ({ name, ...fields });
 const run = (name: string, command: string, condition?: string) =>
   step(name, { ...(condition ? { if: condition } : {}), run: command });
@@ -122,7 +129,8 @@ export interface SourceLinuxPolicyProblem {
     | "missing_runtime_leg"
     | "forbidden_lane_skip_step"
     | "forbidden_job_level_lane_skip"
-    | "malformed_workflow_shape";
+    | "malformed_workflow_shape"
+    | "missing_permission";
   detail: string;
 }
 
@@ -234,6 +242,24 @@ interface SourceLinuxPolicyInput {
   stepText: (step: Record<string, unknown>) => string;
 }
 
+/** 集約 job は GITHUB_TOKEN の権限を広げてはならない (job の permissions は workflow 全体の指定を置き換える)。 */
+function aggregatePermissionProblems(jobs: Record<string, unknown>): SourceLinuxPolicyProblem[] {
+  const aggregate = jobs["harness-check"];
+  const hasPermissions =
+    aggregate !== null &&
+    typeof aggregate === "object" &&
+    (aggregate as Record<string, unknown>).permissions !== undefined;
+  return hasPermissions
+    ? [
+        {
+          job: "harness-check",
+          reason: "missing_permission",
+          detail: "jobs.harness-check must not carry job-level permissions",
+        },
+      ]
+    : [];
+}
+
 export function sourceLinuxPolicyProblems(
   input: SourceLinuxPolicyInput,
 ): SourceLinuxPolicyProblem[] {
@@ -256,8 +282,18 @@ export function sourceLinuxPolicyProblems(
       rawJob !== null && typeof rawJob === "object" && !Array.isArray(rawJob)
         ? (rawJob as Record<string, unknown>)
         : null;
+    // harness-check-static だけが job の permissions を持つ。FR-081 の `roadmap check` が親 Issue の
+    // 存在を GITHUB_TOKEN で読むため `issues: read` を足す (PO 承認済み 2026-12-01)。他の権限は足さない。
     const expectedKeys =
-      name === "classify" ? ["runs-on", "outputs", "steps"] : ["runs-on", "needs", "steps"];
+      name === "classify"
+        ? ["runs-on", "outputs", "steps"]
+        : name === "harness-check-static"
+          ? ["runs-on", "needs", "permissions", "steps"]
+          : ["runs-on", "needs", "steps"];
+    const permissionsValid =
+      name !== "harness-check-static" ||
+      JSON.stringify(canonicalPermissions(job?.permissions)) ===
+        JSON.stringify({ contents: "read", issues: "read" });
     const steps = input.stepsOf(job);
     if (!job) {
       problems.push({ job: name, reason: "missing_runtime_leg", detail: `jobs.${name}` });
@@ -308,6 +344,7 @@ export function sourceLinuxPolicyProblems(
       job["runs-on"] !== "ubuntu-latest" ||
       !keysMatch ||
       !bindingValid ||
+      !permissionsValid ||
       steps.some((step) => !input.failClose(step));
     if (invalidJobShape) {
       problems.push({
@@ -337,5 +374,6 @@ export function sourceLinuxPolicyProblems(
     }
     if (name !== "classify") problems.push(...laneSkipProblems(name, steps, input));
   }
+  problems.push(...aggregatePermissionProblems(input.jobs));
   return problems;
 }

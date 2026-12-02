@@ -46,9 +46,16 @@ const PREFLIGHT_IDS = [
 // L7 §4.1 の固定値は origin/main de6da7e4d の値だが、契約 merge (#1663) の直後に #1662 (f2d9558e4) が
 // toolchain 2 profile へ claude-version-floor を足した。HEAD の値に合わせた literal を置く。
 // L7 §4.1 / L6 I4a の固定値の改訂は別の docs PR で行う (本 PR は docs に触れない)。
+// source-doc-lane の acceptance-human-step は、#2105 で L6 I4a と L7 §4.1 を改訂した文面に合わせた。
 // src/doctor/profiles.ts の定数から組み立てない。
 const SMALL_PROFILE_OUTPUT_IDS: Record<string, string[]> = {
-  "source-doc-lane": ["readability", "runtime-readability", "rule-drift", "secret-scan"],
+  "source-doc-lane": [
+    "readability",
+    "runtime-readability",
+    "rule-drift",
+    "secret-scan",
+    "acceptance-human-step",
+  ],
   "source-toolchain": ["toolchain-pin", "claude-version-floor"],
   "consumer-toolchain": ["toolchain-pin", "claude-version-floor"],
   "consumer-setup-smoke": [],

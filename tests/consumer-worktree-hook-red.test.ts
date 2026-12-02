@@ -152,7 +152,7 @@ describe("issue #1525 consumer worktree missing-runtime guard guidance", () => {
     expect(absent.stdout).toBe("");
   });
 
-  it("non-absent launcher deny remains the existing code-only exit 78 control", () => {
+  it("non-absent launcher deny blocks with exit 2 in the hook context and keeps the code-only diagnostic", () => {
     const fixture = createHookFixture();
     const pointerPath = join(
       fixture.worktreeRoot,
@@ -172,7 +172,8 @@ describe("issue #1525 consumer worktree missing-runtime guard guidance", () => {
       tool_input: { subagent_type: "general-purpose", model: "claude-sonnet-5-5" },
     });
 
-    expect(result.status).toBe(78);
+    // hook の文脈では launcher の 78 を exit 2 (block) に写す (#2152、#2069 のコメント 7297884950)。
+    expect(result.status).toBe(2);
     expect(result.stderr.trim()).toBe("consumer_runtime_resolution_denied");
     expect(result.stderr).not.toContain("setup --worktree");
     expect(result.stdout).toBe("");

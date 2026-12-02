@@ -17,10 +17,10 @@ import {
   loadSecretScanArtifactsForPaths,
   secretScanMessages,
 } from "../lint/secret-scan.ts";
+import { cleanDistributionSourceResolver } from "../setup/distribution.ts";
 import {
   buildPackSyncPlan,
   type CleanDistributionPlan,
-  cleanDistributionSourcePath,
   type PackSyncPlan,
   projectTrackedTeamBlob,
   type TrackedGitBlob,
@@ -65,8 +65,8 @@ export function runDistributionSecretScan(input: {
   sourcePaths: readonly string[];
   artifactPaths: readonly string[];
 }): ReturnType<typeof analyzeSecretScan> {
-  const sourceArtifactPaths = input.artifactPaths.map((rel) =>
-    cleanDistributionSourcePath(rel, input.sourcePaths),
+  const sourceArtifactPaths = input.artifactPaths.map(
+    cleanDistributionSourceResolver(input.sourcePaths),
   );
   const artifacts = loadSecretScanArtifactsForPaths(input.repoRoot, sourceArtifactPaths).filter(
     (artifact) => artifact.path !== ".ut-tdd/teams/example-review-team.yaml",
@@ -131,8 +131,9 @@ export interface PackPrivacySource {
 export function scanPack(source: PackPrivacySource): PrivacyScanResult {
   const artifacts: { path: string; text: string }[] = [];
   try {
+    const sourcePathOf = cleanDistributionSourceResolver(source.sourcePaths);
     for (const path of source.exportPlan.artifactPaths) {
-      const sourcePath = cleanDistributionSourcePath(path, source.sourcePaths);
+      const sourcePath = sourcePathOf(path);
       const team = sourcePath === TEAM_SOURCE ? readTrackedTeamBlob(source.sourceRoot) : null;
       if (team !== null && !team.ok) throw new Error("team projection unavailable");
       const bytes =
