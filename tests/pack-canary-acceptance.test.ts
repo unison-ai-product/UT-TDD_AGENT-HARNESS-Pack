@@ -1221,7 +1221,7 @@ describe("manual canary acceptance publish-record boundary", () => {
     ).toThrow("install-evidence-not-verifiable");
   });
 
-  it("U-ST-PACKCANARY-015: accepts exact canary.7 for the agent lane and canary.2 for the standard lane", () => {
+  it("U-ST-PACKCANARY-015: builds the selected canary invocation and preserves the standard lane", () => {
     const anchor = sha("canary.7 anchor");
     expect(CANARY_TAG).toBe("v0.2.0-canary.2");
     expect(AGENT_E2E_TAG).toBe("v0.2.0-canary.7");
@@ -1244,10 +1244,7 @@ describe("manual canary acceptance publish-record boundary", () => {
       anchor,
     ]);
     for (const tag of [
-      "v0.2.0-canary.5",
-      "v0.2.0-canary.4",
-      "v0.2.0-canary.3",
-      "v0.2.0-canary.6",
+      "v0.2.0-canary.01",
       "v0.1.4",
       "latest",
       "v0.2.0-canary.7-preview",

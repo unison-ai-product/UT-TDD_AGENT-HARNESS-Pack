@@ -19,7 +19,7 @@ const PROJECT_DIR = ["$", "{CLAUDE_PROJECT_DIR}"].join("");
 const SOURCE_CLI = `${PROJECT_DIR}/src/cli.ts`;
 
 describe("issue #2117 precondition: static fixture soundness (independent of the implementation)", () => {
-  it("the implementation module, when present, loads (a load failure must not hide behind it.fails)", async () => {
+  it("the implementation module, when present, loads (a load failure must be visible)", async () => {
     expect(["absent", "loaded"]).toContain(await moduleLoadState(MODULE_PATH, loadModule));
   });
 
@@ -46,12 +46,12 @@ describe("issue #2117 precondition: static fixture soundness (independent of the
 });
 
 describe("issue #2117 Red: static resolution (RELDEV-001, 006)", () => {
-  it.fails("CANDIDATE-U-RELDEV-001: the generated Claude and Codex configs resolve to the launcher only", async () => {
+  it("CANDIDATE-U-RELDEV-001: the generated Claude and Codex configs resolve to the launcher only", async () => {
     expect(await assertStatic([CLAUDE, CODEX])).toEqual([]);
   });
 
-  it.fails("CANDIDATE-U-RELDEV-001: one source-wired command among the generated ones is reported (not only a representative)", async () => {
-    const last = mutateHook(CLAUDE, "subagent-stop", (entry) => {
+  it("CANDIDATE-U-RELDEV-001: one source-wired command among the generated ones is reported (not only a representative)", async () => {
+    const last = mutateHook(CLAUDE, "agent-slots:", (entry) => {
       entry.args = [SOURCE_CLI, "hook", "subagent-stop"];
     });
     const findings = await assertStatic([last, CODEX]);
@@ -60,7 +60,7 @@ describe("issue #2117 Red: static resolution (RELDEV-001, 006)", () => {
     expect(findings[0]?.command).toContain("src/cli.ts");
   });
 
-  it.fails("CANDIDATE-U-RELDEV-001: a development-code path passed as an argument next to the launcher is reported", async () => {
+  it("CANDIDATE-U-RELDEV-001: a development-code path passed as an argument next to the launcher is reported", async () => {
     const withArg = mutateHook(CLAUDE, "session-log: session start", (entry) => {
       entry.args = [...(entry.args ?? []), SOURCE_CLI];
     });
@@ -69,7 +69,7 @@ describe("issue #2117 Red: static resolution (RELDEV-001, 006)", () => {
     expect(findings[0]?.path).toBe(".claude/settings.json");
   });
 
-  it.fails("CANDIDATE-U-RELDEV-001: a Codex command that runs .claude/hooks/*.ts directly is reported", async () => {
+  it("CANDIDATE-U-RELDEV-001: a Codex command that runs .claude/hooks/*.ts directly is reported", async () => {
     const codex = mutateHook(CODEX, "work-guard", (entry) => {
       entry.command = "node .claude/hooks/work-guard.ts";
     });
@@ -79,7 +79,7 @@ describe("issue #2117 Red: static resolution (RELDEV-001, 006)", () => {
     expect(findings[0]?.command).toContain(".claude/hooks/work-guard.ts");
   });
 
-  it.fails("CANDIDATE-U-RELDEV-001: a command with no development path but another entry point is reported", async () => {
+  it("CANDIDATE-U-RELDEV-001: a command with no development path but another entry point is reported", async () => {
     const claude = mutateHook(CLAUDE, "session-log: session start", (entry) => {
       entry.args = ["-e", "process.exit(0)"];
     });
@@ -93,7 +93,7 @@ describe("issue #2117 Red: static resolution (RELDEV-001, 006)", () => {
     ]);
   });
 
-  it.fails("CANDIDATE-U-RELDEV-006: the verdict does not depend on where the development code lives", async () => {
+  it("CANDIDATE-U-RELDEV-006: the verdict does not depend on where the development code lives", async () => {
     // 設定は src/ の path に依存しないので、置き場が変わっても結果は同じ (空)。
     expect(await assertStatic([CLAUDE, CODEX])).toEqual([]);
     const moved = mutateHook(CLAUDE, "work-guard", (entry) => {

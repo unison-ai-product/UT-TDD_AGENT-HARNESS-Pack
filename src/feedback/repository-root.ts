@@ -1,16 +1,21 @@
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { GIT_TIMEOUT_MS, isGitTimeout } from "./pr-merge-progress.ts";
 
 function gitToplevel(candidate: string): string | null {
   try {
     const output = execFileSync("git", ["-C", candidate, "rev-parse", "--show-toplevel"], {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
+      windowsHide: true,
+      timeout: GIT_TIMEOUT_MS.local,
     });
     const value = String(output).trim();
     return value ? resolve(value) : null;
-  } catch {
+  } catch (error) {
+    // 時間切れは「Git root なし」と区別し、fail-close の reason に残す (#2191)。
+    if (isGitTimeout(error)) throw new Error("git_timeout:rev_parse");
     return null;
   }
 }

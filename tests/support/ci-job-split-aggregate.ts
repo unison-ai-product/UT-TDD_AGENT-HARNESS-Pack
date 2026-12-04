@@ -31,7 +31,7 @@ function aggregateRun(parsed: Workflow): string {
   return step.run;
 }
 
-const bashExecutable = (() => {
+export const bashExecutable = (() => {
   if (process.platform !== "win32") return "bash";
   const execPath = execFileSync("git", ["--exec-path"], { encoding: "utf8" }).trim();
   const root = resolve(execPath, "..", "..", "..");

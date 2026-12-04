@@ -1,3 +1,4 @@
+import { acceptanceHumanStepLintResult } from "../lint/acceptance-human-step.ts";
 import { checkAdvisoryGateAging } from "../lint/advisory-strict-gate-aging.ts";
 import { checkCodeSize } from "../lint/code-size-inputs.ts";
 import { checkDocSplit } from "../lint/doc-split-inputs.ts";
@@ -248,6 +249,7 @@ export function buildDoctorCheckDefinitionGroups(
         full("code-size", () => checkCodeSize(deps.repoRoot)),
         full("l7-completion", () => checkL7Completion(deps.repoRoot)),
         full("roadmap", () => checkRoadmap(deps.repoRoot)),
+        full("acceptance-human-step", () => acceptanceHumanStepLintResult(deps.repoRoot)),
       ],
     },
     {

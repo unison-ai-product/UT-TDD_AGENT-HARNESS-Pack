@@ -49,7 +49,7 @@ import {
 afterAll(cleanupTempRoots);
 
 describe("Issue #2084 Red: 現在地・CI の配線・実 file・宣言 ID の収集 (AC-097)", () => {
-  it.fails("CANDIDATE-U-RMAP-009: 検査も現在地も command を実行しない", async () => {
+  it("CANDIDATE-U-RMAP-009: 検査も現在地も command を実行しない", async () => {
     const root = tmpRoot("rmap-009-");
     mkdirSync(join(root, "scripts"));
     writeFileSync(
@@ -79,7 +79,7 @@ describe("Issue #2084 Red: 現在地・CI の配線・実 file・宣言 ID の�
     expect(existsSync(join(root, "marker.txt"))).toBe(false);
   });
 
-  it.fails("CANDIDATE-U-RMAP-010: 現在地は sub-issue から導き、書くのは cache だけ", async () => {
+  it("CANDIDATE-U-RMAP-010: 現在地は sub-issue から導き、書くのは cache だけ", async () => {
     const root = tmpRoot("rmap-010-");
     const text = JSON.stringify(base(), null, 2);
     expect(text).not.toContain("3001");
@@ -102,7 +102,7 @@ describe("Issue #2084 Red: 現在地・CI の配線・実 file・宣言 ID の�
     expectOnlyCacheAdded(root, before);
   });
 
-  it.fails("CANDIDATE-U-RMAP-011: CI の static job が roadmap check を --offline なしで呼ぶ", () => {
+  it("CANDIDATE-U-RMAP-011: CI の static job が roadmap check を --offline なしで呼ぶ", () => {
     const job = workflow().jobs["harness-check-static"];
     const runs = job.steps
       .map((s) => String(s.run ?? ""))
@@ -112,7 +112,7 @@ describe("Issue #2084 Red: 現在地・CI の配線・実 file・宣言 ID の�
     expect(job.permissions).toEqual({ contents: "read", issues: "read" });
   });
 
-  it.fails("CANDIDATE-U-RMAP-013: 実 file が検査を通り、README の現在地は参照に置き換わる", async () => {
+  it("CANDIDATE-U-RMAP-013: 実 file が検査を通り、README の現在地は参照に置き換わる", async () => {
     expect(existsSync(join(snapshotRoot, ROADMAP_PATH))).toBe(true);
     const io: Io = { readText: (p) => readFileSync(join(snapshotRoot, p), "utf8") };
     const loaded = (await fn("loadRoadmap"))(ROADMAP_PATH, io);
@@ -135,16 +135,29 @@ describe("Issue #2084 Red: 現在地・CI の配線・実 file・宣言 ID の�
       expect([s.id, exits.length > 0]).toEqual([s.id, true]);
       for (const c of exits) {
         expect([s.id, c.kind]).toEqual([s.id, "oracle"]);
-        expect([s.id, c.id]).toEqual([s.id, expect.stringMatching(/^UTV4-AC-[0-9]{3}$/)]);
+        // 契約の改訂 (#2084 r1): exit は catalog.oracleIds に宣言された ID (UTV4-AC-NNN・AT-* を含む)。
         expect([s.id, ids.has(c.id as string)]).toEqual([s.id, true]);
       }
     }
+    // 工程の完了条件を表す出口 (L6 §3 の末尾の表)。README が名指しする出口を固定する。
+    const exitIds = (id: string) =>
+      (stages(roadmap).find((s) => s.id === id)?.exit as { id?: string }[] | undefined)?.map(
+        (c) => c.id,
+      );
+    expect(exitIds("S01")).toEqual(["AT-RMAP-S01-001"]);
+    expect(exitIds("S04")).toEqual([
+      "UTV4-AC-079",
+      "UTV4-AC-082",
+      "UTV4-AC-083",
+      "AT-RMAP-S04-001",
+    ]);
+    expect(exitIds("S11")).toEqual(["AT-RMAP-S11-001"]);
     const readme = snapshotFile("docs/governance/candidates/v4-roadmap/README.md");
     expect(readme).not.toMatch(/^#+ .*現在地/m);
     expect(readme).toContain("roadmap status");
   });
 
-  it.fails("CANDIDATE-U-RMAP-014: CI での失敗が握りつぶされず、終了符号が非 0 になる", async () => {
+  it("CANDIDATE-U-RMAP-014: CI での失敗が握りつぶされず、終了符号が非 0 になる", async () => {
     const wf = workflow();
     const job = wf.jobs["harness-check-static"];
     expect(job["continue-on-error"]).toBeUndefined();
@@ -206,7 +219,7 @@ describe("Issue #2084 Red: 現在地・CI の配線・実 file・宣言 ID の�
     expect((await exitOf(base(), { offline: true })).exitCode).toBe(4);
   });
 
-  it.fails("CANDIDATE-U-RMAP-015: GitHub を読めない status は保存結果を stale で出す", async () => {
+  it("CANDIDATE-U-RMAP-015: GitHub を読めない status は保存結果を stale で出す", async () => {
     const root = tmpRoot("rmap-015-");
     seedTracked(root, JSON.stringify(base(), null, 2));
     const before = contentsOf(root);
@@ -236,16 +249,32 @@ describe("Issue #2084 Red: 現在地・CI の配線・実 file・宣言 ID の�
     expectOnlyCacheAdded(root, before);
   });
 
-  it.fails("CANDIDATE-U-RMAP-016: 宣言された検査 ID を repo の文書から集める", async () => {
+  it("CANDIDATE-U-RMAP-016: 宣言された検査 ID を repo の文書から集める", async () => {
     const docs = declarationDocs();
     const ids = (await fn("collectDeclaredCheckIds"))(docs);
     for (const id of [
       "UTV4-AC-097",
-      "AT-CANARY-UPGRADE-001",
+      "AT-CANARY-UPGRADE-005",
+      "AT-RMAP-S01-001",
+      "AT-RMAP-S04-001",
+      "AT-RMAP-S11-001",
       "U-RTUPD-001",
       "CANDIDATE-U-RMAP-001",
     ])
       expect(ids.has(id)).toBe(true);
+    // AT-*・CANDIDATE-*・UTV4-AC-NNN は表の先頭のセルで宣言したものだけを集める。
+    // 箇条書き・本文・表の 2 列目以降での言及は宣言ではない (3 種それぞれ)。
+    const undeclared = ["AT-FAKE-001", "CANDIDATE-U-FAKE-001", "UTV4-AC-999"];
+    const mention = (id: string) =>
+      `- \`${id}\` 箇条書き\n本文で ${id} に触れる\n| x | \`${id}\` |\n`;
+    const mentioned = (await fn("collectDeclaredCheckIds"))([
+      { path: "x.md", text: undeclared.map(mention).join("") },
+    ]);
+    for (const id of undeclared) expect([id, mentioned.has(id)]).toEqual([id, false]);
+    const declared = (await fn("collectDeclaredCheckIds"))([
+      { path: "y.md", text: undeclared.map((id) => `| \`${id}\` | 宣言 |\n`).join("") },
+    ]);
+    for (const id of undeclared) expect([id, declared.has(id)]).toEqual([id, true]);
     // oracle-test-trace.ts の ORACLE_ID と同じ規則 (literal のコピー。二重定義は実装側で解消する)。
     const oracle = "(?<![A-Z0-9-])(?:U|IT|ST|P|M)-[A-Z0-9]+(?:-[A-Z0-9]+)*-[0-9]{2,3}(?![A-Z0-9-])";
     const expected = new Set(docs.flatMap((d) => d.text.match(new RegExp(oracle, "g")) ?? []));

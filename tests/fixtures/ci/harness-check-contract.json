@@ -13,6 +13,7 @@
       {"check_id":"doctor-full","command":"node src/cli.ts doctor --result-file \"$UT_TDD_DOCTOR_RESULT_FILE\"","condition":true,"env":{"UT_TDD_DOCTOR_RESULT_FILE":"${{ runner.temp }}/ut-tdd-doctor-result.json"},"shell":"","continue_on_error":false},
       {"check_id":"vitest-full","command":"npm run test","condition":true,"env":{"UT_TDD_DOCTOR_RESULT_FILE":"${{ runner.temp }}/ut-tdd-doctor-result.json","UT_TDD_DOCTOR_RESULT_ROOT":"${{ github.workspace }}","PAIR_RETIREMENT_EVENT_NAME":"${{ github.event_name }}","PAIR_RETIREMENT_BASE_SHA":"${{ github.event.pull_request.base.sha }}","PAIR_RETIREMENT_HEAD_SHA":"${{ github.event.pull_request.head.sha }}"},"shell":"","continue_on_error":false},
       {"check_id":"lint","command":"npm run lint","condition":true,"env":{},"shell":"","continue_on_error":false},
+      {"check_id":"roadmap-check","command":"node src/cli.ts roadmap check","condition":true,"env":{"GH_TOKEN":"${{ github.token }}"},"shell":"","continue_on_error":false},
       {"check_id":"audit-quality-full","command":"node src/cli.ts audit quality --include-tests --limit 20","condition":true,"env":{},"shell":"","continue_on_error":false},
       {"check_id":"job-summary","command":"node src/cli.ts github summary >> \"$GITHUB_STEP_SUMMARY\"","condition":true,"env":{},"shell":"","continue_on_error":false}
     ],
@@ -27,6 +28,7 @@
       {"check_id":"doctor-full","command":"node src/cli.ts doctor --result-file \"$UT_TDD_DOCTOR_RESULT_FILE\"","condition":true,"env":{"UT_TDD_DOCTOR_RESULT_FILE":"${{ runner.temp }}/ut-tdd-doctor-result.json"},"shell":"","continue_on_error":false},
       {"check_id":"vitest-full","command":"npm run test","condition":true,"env":{"UT_TDD_DOCTOR_RESULT_FILE":"${{ runner.temp }}/ut-tdd-doctor-result.json","UT_TDD_DOCTOR_RESULT_ROOT":"${{ github.workspace }}","PAIR_RETIREMENT_EVENT_NAME":"${{ github.event_name }}","PAIR_RETIREMENT_BASE_SHA":"${{ github.event.pull_request.base.sha }}","PAIR_RETIREMENT_HEAD_SHA":"${{ github.event.pull_request.head.sha }}"},"shell":"","continue_on_error":false},
       {"check_id":"lint","command":"npm run lint","condition":true,"env":{},"shell":"","continue_on_error":false},
+      {"check_id":"roadmap-check","command":"node src/cli.ts roadmap check","condition":true,"env":{"GH_TOKEN":"${{ github.token }}"},"shell":"","continue_on_error":false},
       {"check_id":"audit-quality-full","command":"node src/cli.ts audit quality --include-tests --limit 20","condition":true,"env":{},"shell":"","continue_on_error":false},
       {"check_id":"job-summary","command":"node src/cli.ts github summary >> \"$GITHUB_STEP_SUMMARY\"","condition":true,"env":{},"shell":"","continue_on_error":false}
     ]
@@ -43,6 +45,7 @@
       {"check_id":"doc-lane-checks","command":"npm run test:doc-lane","condition":true,"env":{},"shell":"","continue_on_error":false},
       {"check_id":"doc-lane-source-doctor","command":"node src/cli.ts doctor --profile source-doc-lane","condition":true,"env":{},"shell":"","continue_on_error":false},
       {"check_id":"lint","command":"npm run lint","condition":true,"env":{},"shell":"","continue_on_error":false},
+      {"check_id":"roadmap-check","command":"node src/cli.ts roadmap check","condition":true,"env":{"GH_TOKEN":"${{ github.token }}"},"shell":"","continue_on_error":false},
       {"check_id":"job-summary","command":"node src/cli.ts github summary >> \"$GITHUB_STEP_SUMMARY\"","condition":true,"env":{},"shell":"","continue_on_error":false}
     ],
     "push": [
@@ -54,6 +57,7 @@
       {"check_id":"doc-lane-checks","command":"npm run test:doc-lane","condition":true,"env":{},"shell":"","continue_on_error":false},
       {"check_id":"doc-lane-source-doctor","command":"node src/cli.ts doctor --profile source-doc-lane","condition":true,"env":{},"shell":"","continue_on_error":false},
       {"check_id":"lint","command":"npm run lint","condition":true,"env":{},"shell":"","continue_on_error":false},
+      {"check_id":"roadmap-check","command":"node src/cli.ts roadmap check","condition":true,"env":{"GH_TOKEN":"${{ github.token }}"},"shell":"","continue_on_error":false},
       {"check_id":"job-summary","command":"node src/cli.ts github summary >> \"$GITHUB_STEP_SUMMARY\"","condition":true,"env":{},"shell":"","continue_on_error":false}
     ]
   }

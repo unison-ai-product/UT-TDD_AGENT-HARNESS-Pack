@@ -5,9 +5,9 @@
  */
 import { cpSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { cleanDistributionSourceResolver } from "../setup/distribution.ts";
 import {
   type CleanDistributionPlan,
-  cleanDistributionSourcePath,
   type PackAuthoringSmokeResult,
   runPackAuthoringSmoke,
   transformCleanDistributionArtifact,
@@ -79,8 +79,9 @@ export function applyPackSync(input: {
   }
   if (pruneError !== null) return { prunedPaths, pruneError, copyError, authoringSmoke };
   try {
+    const sourcePathOf = cleanDistributionSourceResolver(input.sourcePaths);
     for (const rel of input.exportPlan.artifactPaths) {
-      const sourcePath = cleanDistributionSourcePath(rel, input.sourcePaths);
+      const sourcePath = sourcePathOf(rel);
       copyCleanDistributionArtifact({
         sourceRoot: input.repoRoot,
         sourcePath,

@@ -116,6 +116,7 @@ export const FULL_DOCTOR_OUTPUT_IDS = [
   "forward-freeze-contracts",
   "refactor-qa-release-contracts",
   "roadmap",
+  "acceptance-human-step",
   "impl-plan-trace",
   "oracle-test-trace",
   "tracked-canonical",
@@ -157,6 +158,7 @@ export const SOURCE_DOC_LANE_OUTPUT_IDS = [
   "runtime-readability",
   "rule-drift",
   "secret-scan",
+  "acceptance-human-step",
 ] as const;
 
 export const DOCTOR_RUN_PROFILES = {

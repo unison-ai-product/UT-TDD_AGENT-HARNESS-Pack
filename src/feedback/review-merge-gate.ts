@@ -3,6 +3,7 @@ import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from
 import { join, resolve } from "node:path";
 import { checkBaselineConflictWithPreview } from "./baseline-conflict.ts";
 import type { BaselinePreview } from "./baseline-preview.ts";
+import { emitMergeProgress, GIT_TIMEOUT_MS, isGitTimeout } from "./pr-merge-progress.ts";
 import { resolveRepositoryRoot } from "./repository-root.ts";
 import {
   analyzeReviewDispatch,
@@ -119,11 +120,14 @@ function reviewInputRoots(repoRoot: string): string[] {
     const output = execFileSync("git", ["-C", repoRoot, "worktree", "list", "--porcelain"], {
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"],
+      windowsHide: true,
+      timeout: GIT_TIMEOUT_MS.local,
     });
     for (const line of String(output).split(/\r?\n/)) {
       if (line.startsWith("worktree ")) add(line.slice("worktree ".length));
     }
-  } catch {
+  } catch (error) {
+    if (isGitTimeout(error)) throw new Error("git_timeout:worktree_list");
     throw new Error("review_input_worktree_enumeration_failed");
   }
   return [...roots.values()].sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
@@ -398,6 +402,7 @@ export function runPrMerge(input: {
     return deny("invalid_pr");
   }
 
+  emitMergeProgress("facts", `pr=#${input.pr}`);
   let facts: MergeGateFacts;
   try {
     facts = input.ports.getPullRequest(input.pr);
@@ -405,6 +410,7 @@ export function runPrMerge(input: {
     return deny(`gh_fetch_failed:${errorMessage(error)}`);
   }
 
+  emitMergeProgress("review-inputs");
   let decision: MergeGateDecision;
   try {
     const reviewInputs = loadReviewInputs(repoRoot);
@@ -423,6 +429,7 @@ export function runPrMerge(input: {
     });
   }
 
+  emitMergeProgress("baseline", `head=${decision.headSha}`);
   const baselineCheck = input.ports.checkBaselineConflict
     ? { reason: input.ports.checkBaselineConflict(repoRoot, decision.headSha), preview: null }
     : checkBaselineConflictWithPreview(repoRoot, decision.headSha, { pr: input.pr });
@@ -451,6 +458,7 @@ export function runPrMerge(input: {
     return deny(reason, { headSha: decision.headSha, verdict: decision.verdict });
   }
 
+  emitMergeProgress("merge", `pr=#${input.pr}`);
   const attempt = attemptMerge(input.ports, input.pr, decision.headSha);
   if (!attempt.ok) {
     return makeResult({
@@ -467,6 +475,7 @@ export function runPrMerge(input: {
       authorizedEntry: decision.authorizedEntry,
     });
   }
+  emitMergeProgress("post-merge");
   const resultPreview = buildMergedPreview(baselineCheck.preview, input.ports, input.pr);
   return makeResult({
     result: {

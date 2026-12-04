@@ -93,6 +93,17 @@ export interface ChangeLaneClassificationResult extends ChangeLaneClassification
 export function runChangeLaneClassification(
   input: RunChangeLaneClassificationInput,
 ): ChangeLaneClassificationResult {
+  // L6 ci-unit-selection §10.2: lane の判定は pull_request にだけ適用する。それ以外の event
+  // (push to main、workflow_dispatch、schedule、merge queue) は diff の範囲に依らず full に固定する。
+  if (input.eventName !== "pull_request") {
+    return {
+      lane: "full",
+      reason: `non-pull_request-event:${input.eventName} (full fixed)`,
+      fileCount: 0,
+      range: null,
+      rangeReason: `non-pull_request-event:${input.eventName}`,
+    };
+  }
   const { range, reason: rangeReason } = resolveChangeDiffRange(input);
   if (!range) {
     return {

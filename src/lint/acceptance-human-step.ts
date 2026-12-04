@@ -10,6 +10,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { LintResult } from "./lint-result.ts";
 
 export interface AcceptanceDoc {
   path: string;
@@ -332,4 +333,17 @@ function buildResolver(repoRoot: string): VerifierResolver {
 
 export function checkAcceptanceHumanStep(repoRoot: string): AcceptanceHumanStepResult {
   return analyzeAcceptanceHumanSteps(readDocs(repoRoot, /^L12-.*\.md$/), buildResolver(repoRoot));
+}
+
+/** doctor の check `acceptance-human-step` の結果 (違反を 1 件ずつ path・行・rule つきで返す)。 */
+export function acceptanceHumanStepLintResult(repoRoot: string): LintResult {
+  const result = checkAcceptanceHumanStep(repoRoot);
+  if (result.ok) return { ok: true, messages: ["acceptance-human-step — ok"] };
+  return {
+    ok: false,
+    messages: result.violations.map(
+      (v) =>
+        `acceptance-human-step — violation: ${v.path}:${v.line} ${v.rule}: ${v.text.slice(0, 160)}`,
+    ),
+  };
 }

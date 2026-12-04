@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "../github/gh-command.ts";
+import { GIT_TIMEOUT_MS, rethrowGitTimeout } from "./pr-merge-progress.ts";
 import type { PrObservation } from "./review-dispatch.ts";
 
 export interface MergeGateFacts extends PrObservation {
@@ -201,18 +202,27 @@ function readGhMergeCommitTree(pr: number, runGh: ExecFileSync): string {
   if (typeof mergeCommitSha !== "string" || !/^[0-9a-f]{40,64}$/i.test(mergeCommitSha)) {
     throw new Error("merge_commit_sha_unavailable");
   }
-  runGh("git", ["fetch", "origin", mergeCommitSha], {
-    encoding: "utf8",
-    windowsHide: true,
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  const treeSha = String(
-    runGh("git", ["rev-parse", `${mergeCommitSha}^{tree}`], {
+  // merge は完了済みなので、ここの git が遅くても結果は MERGED のまま残す。timeout は例外で返し、
+  // 呼び出し側 (buildMergedPreview) が postMergeTreeError に記録する (Issue #2191)。
+  let treeSha: string;
+  try {
+    runGh("git", ["fetch", "origin", mergeCommitSha], {
       encoding: "utf8",
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"],
-    }),
-  ).trim();
+      timeout: GIT_TIMEOUT_MS.fetch,
+    });
+    treeSha = String(
+      runGh("git", ["rev-parse", `${mergeCommitSha}^{tree}`], {
+        encoding: "utf8",
+        windowsHide: true,
+        stdio: ["ignore", "pipe", "pipe"],
+        timeout: GIT_TIMEOUT_MS.local,
+      }),
+    ).trim();
+  } catch (error) {
+    return rethrowGitTimeout(error, "post_merge_fetch");
+  }
   if (!/^[0-9a-f]{40,64}$/i.test(treeSha)) throw new Error("merge_commit_tree_sha_invalid");
   return treeSha;
 }

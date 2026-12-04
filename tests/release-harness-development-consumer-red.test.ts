@@ -189,7 +189,7 @@ describe("issue #2117: a disposable consumer with real release assets (RELDEV-00
   });
 
   describe("Red: dynamic resolution with sentinels (RELDEV-002, 004, 006)", () => {
-    it.fails(
+    it(
       "CANDIDATE-U-RELDEV-001: the consumer's generated configs resolve to the launcher only",
       async () => {
         const configs = [".claude/settings.json", ".codex/hooks.json"].map((path) => ({
@@ -201,7 +201,7 @@ describe("issue #2117: a disposable consumer with real release assets (RELDEV-00
       HEAVY_TEST_MS,
     );
 
-    it.fails(
+    it(
       "CANDIDATE-U-RELDEV-002: verdicts match the independent measurement, with real effects and no sentinel loaded",
       async () => {
         const expected = measure(root, probeSpecs(root, "reldev-expected"));
@@ -222,7 +222,7 @@ describe("issue #2117: a disposable consumer with real release assets (RELDEV-00
       HEAVY_TEST_MS,
     );
 
-    it.fails(
+    it(
       "CANDIDATE-U-RELDEV-002: the negative control ran in the probe and left its own marker on disk",
       async () => {
         const result = await probe(root, probeSpecs(root, "reldev-control-probe"));
@@ -235,7 +235,7 @@ describe("issue #2117: a disposable consumer with real release assets (RELDEV-00
       HEAVY_TEST_MS,
     );
 
-    it.fails(
+    it(
       "CANDIDATE-U-RELDEV-004: each verdict's evidence records the generation_id that the active bundle names",
       async () => {
         const spy = makeSpy(consumer.caseRoot, "004");
@@ -256,7 +256,7 @@ describe("issue #2117: a disposable consumer with real release assets (RELDEV-00
       HEAVY_TEST_MS,
     );
 
-    it.fails(
+    it(
       "CANDIDATE-U-RELDEV-006: moving the development code to a registry path leaves the verdicts and the static result unchanged",
       async () => {
         const spy = makeSpy(consumer.caseRoot, "006");
@@ -348,26 +348,6 @@ describe("issue #2117: a disposable consumer with real release assets (RELDEV-00
       );
 
       it(
-        `known gap (flips in Green): ${guard.id} registration passes the launcher's 78 through, so the Claude host does not block`,
-        () => {
-          try {
-            const run = withFile(POINTER_REL, "{}", () =>
-              runGeneratedClaudeHook(root, guard.id, guard.payload()),
-            );
-            expect(run.status).toBe(78);
-            expect(run.stderr).toContain("consumer_runtime_resolution_denied");
-            if (guard.id === "work-guard") {
-              expect(claudeHostEdit(root, run.status)).toBe("executed");
-              expect(readText(root, PROTECTED_REL)).not.toBe(PROTECTED_BYTES);
-            }
-          } finally {
-            restoreProtected(root);
-          }
-        },
-        HEAVY_TEST_MS,
-      );
-
-      it.fails(
         `CANDIDATE-U-RELDEV-005 (b): ${guard.id} blocks with exit 2 (not 78) when active.json lacks required fields`,
         () => {
           try {

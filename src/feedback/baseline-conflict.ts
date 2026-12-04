@@ -14,6 +14,7 @@ import {
   type PreviewGate,
   recomputeBaselinePreview,
 } from "./baseline-preview.ts";
+import { emitMergeProgress, GIT_TIMEOUT_MS, rethrowGitTimeout } from "./pr-merge-progress.ts";
 
 export interface BaselineGate {
   name: string;
@@ -64,12 +65,22 @@ export function evaluateBaselineConflict(
   return { conflicts };
 }
 
-function git(repoRoot: string, args: readonly string[]): string {
-  return execFileSync("git", ["-C", repoRoot, ...args], {
-    encoding: "utf8",
-    windowsHide: true,
-    stdio: ["ignore", "pipe", "pipe"],
-  }).trim();
+interface GitLimit {
+  step: string;
+  timeout?: number;
+}
+
+function git(repoRoot: string, args: readonly string[], limit: GitLimit): string {
+  try {
+    return execFileSync("git", ["-C", repoRoot, ...args], {
+      encoding: "utf8",
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "pipe"],
+      timeout: limit.timeout ?? GIT_TIMEOUT_MS.local,
+    }).trim();
+  } catch (error) {
+    return rethrowGitTimeout(error, limit.step);
+  }
 }
 
 export interface BaselineConflictCheckResult {
@@ -88,17 +99,18 @@ function conflictReason(conflicts: readonly BaselineConflict[]): string {
 
 /** `git diff -M --name-status -z` の出力から、rename の旧 path と新 path を含む path 一覧を得る。 */
 function changedPaths(repoRoot: string, from: string, to: string): string[] {
-  const tokens = execFileSync(
-    "git",
-    ["-C", repoRoot, "diff", "-M", "--name-status", "-z", from, to],
-    {
+  let output: string;
+  try {
+    output = execFileSync("git", ["-C", repoRoot, "diff", "-M", "--name-status", "-z", from, to], {
       encoding: "utf8",
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"],
-    },
-  )
-    .split("\0")
-    .filter((token) => token !== "");
+      timeout: GIT_TIMEOUT_MS.local,
+    });
+  } catch (error) {
+    return rethrowGitTimeout(error, "diff");
+  }
+  const tokens = output.split("\0").filter((token) => token !== "");
   const paths: string[] = [];
   for (let i = 0; i < tokens.length; ) {
     const count = /^[RC]/.test(tokens[i]) ? 2 : 1;
@@ -128,9 +140,13 @@ export function checkBaselineConflictWithPreview(
 ): BaselineConflictCheckResult {
   const { gates = BASELINE_GATES, pr = 0 } = options;
   try {
-    git(repoRoot, ["fetch", "-q", "origin", "+refs/heads/main:refs/remotes/origin/main"]);
-    const mainSha = git(repoRoot, ["rev-parse", "origin/main^{commit}"]);
-    const mergeBase = git(repoRoot, ["merge-base", headSha, mainSha]);
+    emitMergeProgress("fetch", "origin/main");
+    git(repoRoot, ["fetch", "-q", "origin", "+refs/heads/main:refs/remotes/origin/main"], {
+      step: "fetch",
+      timeout: GIT_TIMEOUT_MS.fetch,
+    });
+    const mainSha = git(repoRoot, ["rev-parse", "origin/main^{commit}"], { step: "rev_parse" });
+    const mergeBase = git(repoRoot, ["merge-base", headSha, mainSha], { step: "merge_base" });
     const { conflicts } = evaluateBaselineConflict(
       changedPaths(repoRoot, mergeBase, headSha),
       changedPaths(repoRoot, mergeBase, mainSha),

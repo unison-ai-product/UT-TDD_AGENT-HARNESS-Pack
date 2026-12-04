@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { LEGACY_SOURCE_REPO } from "./personal-path.ts";
+import { ALLOWED_NODE_SCRIPTS } from "./runtime-portability-script-policy.ts";
 import { normalizePath } from "./shared.ts";
 
 export interface RuntimePortabilityDoc {
@@ -27,35 +28,21 @@ const ALLOWED_SCRIPT_WRAPPERS = new Set([
   "scripts/ut-tdd.ps1",
   "scripts/run-vitest-snapshot.ts",
 ]);
-const WINDOWS_CI_SHARD_SCRIPTS = ["aggregate", "evidence", "partition", "measurement"];
-const ALLOWED_NODE_SCRIPT_ENTRYPOINTS = new Set([
-  "scripts/build-node.mjs",
-  "scripts/node-generation-ci.mjs",
-  "scripts/node-generation-ci-aggregate.mjs",
-  "scripts/oracle-baseline-ratchet.mjs",
-  "scripts/pack-canary-acceptance.mjs",
-  "scripts/at-canary-upgrade-005b.mjs",
-  ...WINDOWS_CI_SHARD_SCRIPTS.map((check) => `scripts/windows-ci-shard-${check}.mjs`),
-]);
 const VITEST_ENTRYPOINT = /\b(?:vitest\s+run|scripts[\\/]run-vitest-snapshot\.ts)\b/;
 
 function usesVitestEntrypoint(
   script: string | undefined,
   scripts: Record<string, string> | undefined,
 ): boolean {
+  // The source npm alias is allowed only when its target invokes the snapshot runner.
   return (
     VITEST_ENTRYPOINT.test(script ?? "") ||
-    // PLAN-L7-462 step 2: source の `test` は npm run 経由の間接参照
-    // (test:vitest-snapshot が runner を指すことが条件)。Pack artifact の `test` は
-    // `bun run test:pack` で、test:pack が runner を直接指すため上の直接一致で足りる。
     (script === "npm run test:vitest-snapshot" &&
       VITEST_ENTRYPOINT.test(scripts?.["test:vitest-snapshot"] ?? ""))
   );
 }
 // git client-side hook entrypoints (PLAN-L7-260 §4, PLAN-L7-424 Step 2 が想定する置き場)。
-// `scripts/` へ core logic を持ち込ませない gate の本旨は、検出ロジックを src/lint/secret-scan.ts
-// に置き続けさせる下記の narrow 制約 (git-hook-entrypoint-not-thin / git-hook-scanner-not-reusing-core)
-// で維持する。
+// Core scanner logic stays in src/lint/secret-scan.ts, enforced by the two narrow git-hook rules below.
 const ALLOWED_GIT_HOOK_ENTRYPOINTS = new Set([
   "scripts/git-hooks/pre-push",
   "scripts/git-hooks/secret-scan-diff.ts",
@@ -376,7 +363,7 @@ function analyzeRuntimeDoc(doc: RuntimePortabilityDoc): RuntimePortabilityViolat
   if (
     path.startsWith("scripts/") &&
     !ALLOWED_SCRIPT_WRAPPERS.has(path) &&
-    !ALLOWED_NODE_SCRIPT_ENTRYPOINTS.has(path) &&
+    !ALLOWED_NODE_SCRIPTS.has(path) &&
     !ALLOWED_GIT_HOOK_ENTRYPOINTS.has(path)
   ) {
     violations.push({
@@ -384,7 +371,7 @@ function analyzeRuntimeDoc(doc: RuntimePortabilityDoc): RuntimePortabilityViolat
       line: 1,
       rule: "script-wrapper-unapproved",
       message:
-        "Only approved Node build and CI entrypoints, thin ut-tdd POSIX/PowerShell wrappers, and tracked git-hooks entrypoints are allowed under scripts/.",
+        "Only approved Node build/CI and Pack acceptance scripts, thin ut-tdd POSIX/PowerShell wrappers, and tracked git-hooks entrypoints are allowed under scripts/.",
     });
   }
   if (path === GIT_HOOK_DISPATCHER_PATH) {

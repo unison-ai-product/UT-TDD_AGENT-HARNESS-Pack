@@ -185,13 +185,28 @@ export function wrapperHookArgs(id: RequiredProjectHookId): readonly string[] {
  * Record/session hooks intentionally continue to invoke the launcher directly.
  */
 export const MISSING_RUNTIME_GUARD_BOOTSTRAP =
-  'const fs=require("node:fs"),path=require("node:path"),cp=require("node:child_process");let root;try{root=fs.realpathSync.native(process.env.CLAUDE_PROJECT_DIR||cp.execFileSync("git",["rev-parse","--show-toplevel"],{encoding:"utf8",windowsHide:true}).trim())}catch{root=path.resolve(process.cwd())}const launcher=path.resolve(root,".ut-tdd","bin","ut-tdd.mjs");if(fs.existsSync(launcher)){const result=cp.spawnSync(process.execPath,[launcher,...process.argv.slice(2)],{cwd:root,stdio:"inherit",windowsHide:true});if(result.error){console.error("consumer_runtime_resolution_denied");process.exit(78)}process.exit(result.status??1)}let mainLauncher="<main worktree>/.ut-tdd/bin/ut-tdd.mjs";let mainExplanation=" (resolve <main worktree> from git rev-parse --git-common-dir)";try{const common=path.resolve(root,cp.execFileSync("git",["rev-parse","--git-common-dir"],{cwd:root,encoding:"utf8",windowsHide:true}).trim());mainLauncher=path.join(path.dirname(common),".ut-tdd","bin","ut-tdd.mjs");mainExplanation=""}catch{}const q=String.fromCharCode(34);console.error("consumer_runtime_absent: runtime is missing from this worktree. Run: node "+q+mainLauncher+q+" setup --worktree "+q+root+q+mainExplanation);process.exit(2)';
+  'const fs=require("node:fs"),path=require("node:path"),cp=require("node:child_process");let root;try{root=fs.realpathSync.native(process.env.CLAUDE_PROJECT_DIR||cp.execFileSync("git",["rev-parse","--show-toplevel"],{encoding:"utf8",windowsHide:true}).trim())}catch{root=path.resolve(process.cwd())}const launcher=path.resolve(root,".ut-tdd","bin","ut-tdd.mjs");if(fs.existsSync(launcher)){const result=cp.spawnSync(process.execPath,[launcher,...process.argv.slice(2)],{cwd:root,stdio:"inherit",windowsHide:true});if(result.error){console.error("consumer_runtime_resolution_denied");process.exit(2)}const code=result.status??1;process.exit(code===78?2:code)}let mainLauncher="<main worktree>/.ut-tdd/bin/ut-tdd.mjs";let mainExplanation=" (resolve <main worktree> from git rev-parse --git-common-dir)";try{const common=path.resolve(root,cp.execFileSync("git",["rev-parse","--git-common-dir"],{cwd:root,encoding:"utf8",windowsHide:true}).trim());mainLauncher=path.join(path.dirname(common),".ut-tdd","bin","ut-tdd.mjs");mainExplanation=""}catch{}const q=String.fromCharCode(34);console.error("consumer_runtime_absent: runtime is missing from this worktree. Run: node "+q+mainLauncher+q+" setup --worktree "+q+root+q+mainExplanation);process.exit(2)';
+
+/**
+ * 公開済みの Pack (canary.8 以降) が生成した guard の bootstrap。launcher の終了符号 78 を透過していた
+ * (#2152 より前)。consumer の既存の設定を認識する移行 (consumer-claude-guard-migration) が、
+ * 現行の bootstrap と並べて受理する。
+ */
+export const PREVIOUS_GUARD_BOOTSTRAP = MISSING_RUNTIME_GUARD_BOOTSTRAP.replace(
+  "process.exit(2)}const code=result.status??1;process.exit(code===78?2:code)}",
+  "process.exit(78)}process.exit(result.status??1)}",
+);
 
 export type ProjectGuardHookId = "agent-guard" | "work-guard";
 
 /** Claude-only argv used for the two blocking guards; Codex keeps wrapperHookArgs. */
 export function guardBootstrapHookArgs(id: ProjectGuardHookId): readonly string[] {
   return ["-e", MISSING_RUNTIME_GUARD_BOOTSTRAP, ...wrapperHookArgs(id)];
+}
+
+/** 公開済みの Pack が生成した bootstrap 形式の args (移行が既存の設定を認識するためだけに使う)。 */
+export function previousGuardBootstrapHookArgs(id: ProjectGuardHookId): readonly string[] {
+  return ["-e", PREVIOUS_GUARD_BOOTSTRAP, ...wrapperHookArgs(id)];
 }
 
 const LEGACY_RUNTIME_NAME = ["he", "lix"].join("");

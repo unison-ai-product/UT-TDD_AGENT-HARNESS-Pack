@@ -258,23 +258,16 @@ describe("Issue #2067 Red: 受入文書の検査 (AC-101 (c))", () => {
     expect(result.violations).toEqual([]);
   });
 
-  // 006/007 は Green の PR でも it.fails のまま残す。既存の L12 受入文書 (旧形式の AT 表) が契約に落ちるため、
-  // 是正の前に check を登録しない (L6 §7.4 の 4)。是正と登録は #2067 の sub-issue で行い、そこで it に戻す。
-  it.fails("CANDIDATE-U-HFACC-006: 実 repo の L12 の受入文書は全件通る (登録の門)", async () => {
+  // 006 は L7 の改訂 (#2105) どおり、HEAD の snapshot を root として checkAcceptanceHumanStep を呼ぶ。
+  // L12 の全件を、同じ root の resolver (test・oracle・CI job の実在と引用) で解決する。
+  it("CANDIDATE-U-HFACC-006: 実 repo の L12 の受入文書は全件通る (登録の門)", async () => {
     const dir = join(snapshotRoot, "docs/test-design/harness");
-    const docs = readdirSync(dir)
-      .filter((name) => /^L12-.*\.md$/.test(name))
-      .sort()
-      .map((name) => ({
-        path: `docs/test-design/harness/${name}`,
-        text: readFileSync(join(dir, name), "utf8"),
-      }));
-    expect(docs.length).toBeGreaterThan(0);
-    const result = await analyze(docs);
+    expect(readdirSync(dir).filter((name) => /^L12-.*\.md$/.test(name)).length).toBeGreaterThan(0);
+    const result = await check(snapshotRoot);
     expect(result.violations).toEqual([]);
   });
 
-  it.fails("CANDIDATE-U-HFACC-007: group と profile への登録、glob での対象範囲", async () => {
+  it("CANDIDATE-U-HFACC-007: group と profile への登録、glob での対象範囲", async () => {
     const groups = readFileSync(
       join(snapshotRoot, "src/doctor/check-definition-groups.ts"),
       "utf8",

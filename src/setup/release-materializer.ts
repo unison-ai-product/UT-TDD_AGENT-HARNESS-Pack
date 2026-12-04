@@ -8,7 +8,7 @@ import {
   buildCleanDistributionPlan,
   type CleanDistributionPlan,
   cleanDistributionArtifactPath,
-  cleanDistributionSourcePath,
+  cleanDistributionSourceResolver,
   transformCleanDistributionArtifact,
 } from "./distribution.ts";
 
@@ -45,6 +45,8 @@ export interface ReleaseMaterializerDependencies {
 }
 
 const CONTROL_MANIFEST = "release/manifest.yaml";
+const PACK_RELEASE_ACCEPTANCE_SOURCE = "docs/templates/github/common/pack-release-acceptance.yml";
+const PACK_RELEASE_ACCEPTANCE_DESTINATION = ".github/workflows/release-acceptance.yml";
 const MODES = new Set<ReleaseEntryMode>(["100644", "100755", "120000"]);
 const decoder = new TextDecoder("utf-8", { fatal: true });
 const encoder = new TextEncoder();
@@ -131,13 +133,14 @@ export function materializeReleaseArtifacts(
   input: { readonly materializerVersion: unknown; readonly entries: readonly ReleaseSourceEntry[] },
   dependencies: ReleaseMaterializerDependencies = {},
 ): ReleaseMaterializationResult {
-  if (input.materializerVersion !== "1") return { ok: false, error: "unavailable" };
+  const version = input.materializerVersion;
+  if (version !== "1" && version !== "2") return { ok: false, error: "unavailable" };
 
   const buildPlan = dependencies.buildPlan ?? ((paths) => buildCleanDistributionPlan({ paths }));
   const artifactPath = dependencies.artifactPath ?? cleanDistributionArtifactPath;
-  const sourcePath = dependencies.sourcePath ?? cleanDistributionSourcePath;
   const transform = dependencies.transform ?? transformCleanDistributionArtifact;
   const sourcePaths = input.entries.map((entry) => entry.path);
+  const sourcePath = dependencies.sourcePath ?? cleanDistributionSourceResolver(sourcePaths);
   const plan = buildPlan(sourcePaths);
   if (!plan.ok) return { ok: false, error: "invalid_distribution_plan" };
   const authoringSet = validateAuthoringArtifactSet(plan.artifactPaths);
@@ -187,6 +190,13 @@ export function materializeReleaseArtifacts(
       } catch {
         return { ok: false, error: "invalid_artifact" };
       }
+    }
+    if (
+      version === "2" &&
+      (source.path === PACK_RELEASE_ACCEPTANCE_SOURCE ||
+        destination === PACK_RELEASE_ACCEPTANCE_DESTINATION)
+    ) {
+      continue;
     }
     output.push(immutableEntry(destination, source.mode, content));
   }
