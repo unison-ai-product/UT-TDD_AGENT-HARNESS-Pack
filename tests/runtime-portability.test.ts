@@ -58,6 +58,23 @@ describe("runtime-portability lint", () => {
     expect(runtimePortabilityMessages(result)[0]).toContain("OK");
   });
 
+  it("admits only the approved standalone Pack scripts", () => {
+    const paths = [
+      "scripts/hosted-pack-build.mjs",
+      "scripts/pack-canary-public-read.mjs",
+      "scripts/pack-canary-publish-comment.mjs",
+      "scripts/pack-canary-published-input.mjs",
+    ];
+    const unknown = "scripts/pack-canary-unapproved.mjs";
+    const result = analyzeRuntimePortability([
+      ...validDocs,
+      ...[...paths, unknown].map((path) => ({ path, text: "export {};" })),
+    ]);
+    expect(
+      result.violations.filter((violation) => violation.rule === "script-wrapper-unapproved"),
+    ).toEqual([expect.objectContaining({ path: unknown })]);
+  });
+
   it("U-RPORT-002: rejects Python/Bash runtime files and shell-specific core dispatch", () => {
     const result = analyzeRuntimePortability([
       ...validDocs,

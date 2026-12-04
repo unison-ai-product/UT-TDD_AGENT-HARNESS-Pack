@@ -124,20 +124,85 @@ export function harnessAggregateSteps(requiredCommand: string): readonly object[
   ];
 }
 
+// canary.13 (#2072、L6 ci-unit-selection §10.1): 軽量 2 単位の結果がそろってから重い単位を起動する
+// (needs 方式の fail-fast、権限変更なし)。重い単位は、この needs と if の組だけを任意で持てる。
+export const FAIL_FAST_NEEDS = ["harness-check-pr-discipline", "harness-check-static"] as const;
+const lightSuccess =
+  "needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success'";
+const notPullRequestOrLightSuccess = `github.event_name != 'pull_request' || (${lightSuccess})`;
+export const FAIL_FAST_IF = githubExpression(`always() && (${notPullRequestOrLightSuccess})`);
+export const FAIL_FAST_IF_CLASSIFY = githubExpression(
+  `always() && needs.classify.result == 'success' && (${notPullRequestOrLightSuccess})`,
+);
+
+const SUMMARY_RUN = [
+  'if [ "$EVENT_NAME" = "pull_request" ] && { [ "$LIGHT_PR_DISCIPLINE" = "failure" ] || [ "$LIGHT_STATIC" = "failure" ]; }; then',
+  '  echo "軽量単位の失敗による cancel: 重い単位 (linux / windows / node-generation) は起動していない。重い単位自身の flaky ではない。" >> "$GITHUB_STEP_SUMMARY"',
+  "fi",
+  "",
+].join("\n");
+
+/** 集約 job の末尾に任意で置ける、fail-fast の summary・選択案の記録 (shadow)・結果の受け入れの 3 step。 */
+export function harnessSelectionSteps(): readonly object[] {
+  const always = githubExpression("always()");
+  const needsJson = { NEEDS_JSON: githubExpression("toJSON(needs)") };
+  return [
+    {
+      name: "summary (lightweight unit failure)",
+      if: always,
+      env: {
+        EVENT_NAME: githubExpression("github.event_name"),
+        LIGHT_PR_DISCIPLINE: githubExpression("needs.harness-check-pr-discipline.result"),
+        LIGHT_STATIC: githubExpression("needs.harness-check-static.result"),
+      },
+      run: SUMMARY_RUN,
+    },
+    {
+      name: "record unit selection (shadow, never enabled)",
+      if: always,
+      env: needsJson,
+      run: 'node scripts/ci-unit-selection.mjs --shadow --out "$RUNNER_TEMP/unit-selection-record.json"',
+    },
+    {
+      name: "admit unit results (exact head, run, attempt)",
+      if: always,
+      env: needsJson,
+      run: "node scripts/ci-unit-selection.mjs --admit",
+    },
+  ];
+}
+
 const WINDOWS_SHARD_STRATEGY = JSON.stringify({
   "fail-fast": false,
   matrix: { shard: WINDOWS_SHARD_IDS },
 });
 
-/** runtime leg の job キー集合と strategy の違反。strategy は harness-check-windows だけが持つ。 */
+/**
+ * runtime leg の job キー集合と strategy の違反。strategy は harness-check-windows だけが持つ。
+ * fail-fast の `needs` と `if` は、組で正準の値のときだけ任意で持てる。
+ */
 export function runtimeLegShapeProblems(name: string, leg: object): string[] {
   const sharded = name === "harness-check-windows";
-  const expected = sharded ? ["runs-on", "steps", "strategy"] : ["runs-on", "steps"];
+  const failFast = "needs" in leg || "if" in leg;
+  const expected = [
+    "runs-on",
+    "steps",
+    ...(sharded ? ["strategy"] : []),
+    ...(failFast ? ["if", "needs"] : []),
+  ].sort();
   const actual = Object.keys(leg).sort();
   const problems: string[] = [];
   if (actual.length !== expected.length || actual.some((key, i) => key !== expected[i]))
     problems.push(
       `jobs.${name} must contain only ${sharded ? "runs-on, strategy and steps" : "runs-on and steps"}`,
+    );
+  if (
+    failFast &&
+    ((leg as { if?: unknown }).if !== FAIL_FAST_IF ||
+      JSON.stringify((leg as { needs?: unknown }).needs) !== JSON.stringify(FAIL_FAST_NEEDS))
+  )
+    problems.push(
+      `jobs.${name} fail-fast needs must be ${FAIL_FAST_NEEDS.join(",")} with the canonical if`,
     );
   if (
     sharded &&

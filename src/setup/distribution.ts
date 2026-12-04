@@ -202,29 +202,30 @@ export function cleanDistributionArtifactPath(
   return p;
 }
 
-export function cleanDistributionSourcePath(
+export const cleanDistributionSourcePath = (
   artifactPath: string,
   sourcePaths: Iterable<string>,
   inventory: readonly AuthoringTemplateInventoryEntry[] = AUTHORING_TEMPLATE_INVENTORY,
-): string {
-  const artifact = normalizeDistributionPath(artifactPath);
-  if (artifact === ".github/workflows/harness-check.yml") {
-    return "docs/templates/github/common/pack-harness-check.yml";
-  }
+): string => cleanDistributionSourceResolver(sourcePaths, inventory)(artifactPath);
+
+/** Same resolution as cleanDistributionSourcePath; normalizes the source set once per loop (#1956). */
+export function cleanDistributionSourceResolver(
+  sourcePaths: Iterable<string>,
+  inventory: readonly AuthoringTemplateInventoryEntry[] = AUTHORING_TEMPLATE_INVENTORY,
+): (artifactPath: string) => string {
   const sources = new Set([...sourcePaths].map(normalizeDistributionPath));
-  const authoring = authoringSourcePath(artifact, inventory);
-  if (authoring !== null) {
+  return (artifactPath) => {
+    const artifact = normalizeDistributionPath(artifactPath);
+    if (artifact === ".github/workflows/harness-check.yml")
+      return "docs/templates/github/common/pack-harness-check.yml";
+    const authoring = authoringSourcePath(artifact, inventory);
     // The destination itself is the only valid source once the artifact is already in a
     // clean Pack checkout. In a source checkout, the explicit source path is required.
+    if (authoring !== null) return sources.has(artifact) ? artifact : authoring;
     if (sources.has(artifact)) return artifact;
-    return authoring;
-  }
-  if (sources.has(artifact)) return artifact;
-  if (artifact.startsWith("skills/")) {
     const legacy = `docs/skills/${artifact.slice("skills/".length)}`;
-    if (sources.has(legacy)) return legacy;
-  }
-  return artifact;
+    return artifact.startsWith("skills/") && sources.has(legacy) ? legacy : artifact;
+  };
 }
 
 // Clean Pack excludes source-only governance docs, so its default `test` script
@@ -507,9 +508,9 @@ export function buildPackSyncPlan(input: {
   branch?: string;
 }): PackSyncPlan {
   const branch = input.branch ?? "main";
-  const sourcePathSet = new Set(input.sourcePaths.map(normalizeDistributionPath));
+  const sourcePathOf = cleanDistributionSourceResolver(input.sourcePaths);
   const copyPlan = input.exportPlan.artifactPaths.map((artifactPath) => ({
-    sourcePath: cleanDistributionSourcePath(artifactPath, sourcePathSet),
+    sourcePath: sourcePathOf(artifactPath),
     artifactPath,
   }));
   return {

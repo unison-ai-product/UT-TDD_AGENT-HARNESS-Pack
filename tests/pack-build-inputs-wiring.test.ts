@@ -20,7 +20,7 @@ import {
 } from "../src/schema/release-manifest.ts";
 import {
   buildCleanDistributionPlan,
-  cleanDistributionSourcePath,
+  cleanDistributionSourceResolver,
   transformCleanDistributionArtifact,
 } from "../src/setup/distribution.ts";
 import {
@@ -83,8 +83,9 @@ function commitSeed(root: string): void {
   const sourcePaths = git(authorRoot, ["ls-files"]).split(/\r?\n/).filter(Boolean);
   const plan = buildCleanDistributionPlan({ paths: sourcePaths, sourceTag: TAG });
   seedArtifactPaths = [...plan.artifactPaths].sort();
+  const sourcePathOf = cleanDistributionSourceResolver(sourcePaths);
   for (const rel of plan.artifactPaths) {
-    const from = join(authorRoot, cleanDistributionSourcePath(rel, sourcePaths));
+    const from = join(authorRoot, sourcePathOf(rel));
     const to = join(root, rel);
     mkdirSync(dirname(to), { recursive: true });
     if (rel === "package.json") {

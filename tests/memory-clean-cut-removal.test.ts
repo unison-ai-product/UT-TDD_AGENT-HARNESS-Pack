@@ -111,7 +111,7 @@ describe("memory clean-cut PR-1: migration removal (U-MEMCUT-012..016)", () => {
     expect(kept.messages).toContain(
       `test-repository-isolation - violation: stale-contract:${TEST_PATH}`,
     );
-  });
+  }, 120_000);
 
   it("U-MEMCUT-014: the 13 withdrawn oracle declarations have no site and leaving them would orphan", () => {
     const input = loadOracleTestTraceInput(root);

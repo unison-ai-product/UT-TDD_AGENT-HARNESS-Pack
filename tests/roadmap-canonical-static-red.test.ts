@@ -88,7 +88,7 @@ describe("Issue #2084 Red: ロードマップの正本の静的検査と終了�
     expect(["absent", "loaded"]).toContain(await moduleLoadState(MODULE_PATH, loadModule));
   });
 
-  it.fails("CANDIDATE-U-RMAP-001: 依存の循環と自己参照は RM-CYCLE", async () => {
+  it("CANDIDATE-U-RMAP-001: 依存の循環と自己参照は RM-CYCLE", async () => {
     const check = await fn("checkRoadmap");
     const cyclic = with_(cycle);
     const found = check(cyclic, catalog()).filter((v) => v.code === "RM-CYCLE");
@@ -103,7 +103,7 @@ describe("Issue #2084 Red: ロードマップの正本の静的検査と終了�
     expect((await exitOf(selfRef)).exitCode).toBe(1);
   });
 
-  it.fails("CANDIDATE-U-RMAP-002: 出口が文章だけ・空・文章を包んだだけは違反", async () => {
+  it("CANDIDATE-U-RMAP-002: 出口が文章だけ・空・文章を包んだだけは違反", async () => {
     expect((await staticCodes(base())).codes).toEqual([]);
     for (const [label, input, code] of CASES_002) {
       expect([label, uniq((await staticCodes(input)).codes)]).toEqual([label, [code]]);
@@ -111,14 +111,14 @@ describe("Issue #2084 Red: ロードマップの正本の静的検査と終了�
     }
   });
 
-  it.fails("CANDIDATE-U-RMAP-003: 存在しない検査 ID は違反、台帳外でも宣言された ID は通る", async () => {
+  it("CANDIDATE-U-RMAP-003: 存在しない検査 ID は違反、台帳外でも宣言された ID は通る", async () => {
     const unknown = with_(setExit([{ kind: "oracle", id: "UTV4-AC-999" }]));
     expect((await staticCodes(unknown)).codes).toEqual(["RM-COND-UNKNOWN-ORACLE"]);
     expect((await exitOf(unknown)).exitCode).toBe(1);
     expect((await staticCodes(base())).codes).toEqual([]);
   });
 
-  it.fails("CANDIDATE-U-RMAP-004: 存在しない・PR・重複する親 Issue は違反", async () => {
+  it("CANDIDATE-U-RMAP-004: 存在しない・PR・重複する親 Issue は違反", async () => {
     const verify = await fn("verifyParents");
     for (const parent of [9999, 2069]) {
       const r = with_(setParent(1, parent));
@@ -142,7 +142,7 @@ describe("Issue #2084 Red: ロードマップの正本の静的検査と終了�
     expect(await verify(base(), resolver())).toEqual({ kind: "checked", violations: [] });
   });
 
-  it.fails("CANDIDATE-U-RMAP-005: Issue の割り当ての混入は違反、版の番号は許す", async () => {
+  it("CANDIDATE-U-RMAP-005: Issue の割り当ての混入は違反、版の番号は許す", async () => {
     for (const [label, input] of EMBEDDED_005) {
       const got = await staticCodes(input);
       expect([label, got.phase, uniq(got.codes)]).toEqual([label, "check", ["RM-ASSIGN-EMBEDDED"]]);
@@ -176,7 +176,7 @@ describe("Issue #2084 Red: ロードマップの正本の静的検査と終了�
       expect([label, (await exitOf(input)).exitCode]).toEqual([label, 1]);
   });
 
-  it.fails("CANDIDATE-U-RMAP-006: 正しい正本は pass する", async () => {
+  it("CANDIDATE-U-RMAP-006: 正しい正本は pass する", async () => {
     const loaded = (await fn("loadRoadmap"))(ROADMAP_PATH, ioOf(base()));
     expect(loaded.kind).toBe("ok");
     const roadmap = (loaded as { roadmap: Json }).roadmap;
@@ -188,7 +188,7 @@ describe("Issue #2084 Red: ロードマップの正本の静的検査と終了�
     expect((await exitOf(base())).exitCode).toBe(0);
   });
 
-  it.fails("CANDIDATE-U-RMAP-007: 親 Issue を確認できないときは違反と区別して非 0", async () => {
+  it("CANDIDATE-U-RMAP-007: 親 Issue を確認できないときは違反と区別して非 0", async () => {
     const down = with_(setParent(1, 7777));
     expect(await (await fn("verifyParents"))(down, resolver())).toEqual({
       kind: "unavailable",
@@ -203,7 +203,7 @@ describe("Issue #2084 Red: ロードマップの正本の静的検査と終了�
     expect((await exitOf(base(), { io: missing })).exitCode).toBe(3);
   });
 
-  it.fails("CANDIDATE-U-RMAP-008: 同じ入力は同じ順序で同じ違反を返す", async () => {
+  it("CANDIDATE-U-RMAP-008: 同じ入力は同じ順序で同じ違反を返す", async () => {
     const multi = with_((r) => {
       cycle(r);
       stages(r)[1].exit = [];
@@ -225,7 +225,7 @@ describe("Issue #2084 Red: ロードマップの正本の静的検査と終了�
     }
   });
 
-  it.fails("CANDIDATE-U-RMAP-012: 工程 id の重複と未定義の依存は違反", async () => {
+  it("CANDIDATE-U-RMAP-012: 工程 id の重複と未定義の依存は違反", async () => {
     const dupId = with_((r) => {
       stages(r).push(structuredClone(stages(r)[1]));
     });

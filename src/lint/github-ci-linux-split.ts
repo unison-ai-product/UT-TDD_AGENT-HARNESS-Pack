@@ -1,7 +1,10 @@
 import {
+  FAIL_FAST_IF_CLASSIFY,
+  FAIL_FAST_NEEDS,
   githubExpression,
   harnessAggregateSteps,
   harnessLaneEvidenceSteps,
+  harnessSelectionSteps,
   LINUX_FULL_REGRESSION_ENV,
 } from "./github-ci-windows-shard.ts";
 
@@ -25,6 +28,13 @@ const SOURCE_LINUX_JOB_IDS = [
   "harness-check-static",
   "harness-check-linux",
 ] as const;
+
+function canonicalPermissions(value: unknown): Record<string, unknown> | null {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return null;
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b)),
+  );
+}
 
 const step = (name: string, fields: Record<string, unknown>) => ({ name, ...fields });
 const run = (name: string, command: string, condition?: string) =>
@@ -90,6 +100,10 @@ fi`,
         "node src/cli.ts audit quality --include-tests --limit 20",
         FULL,
       ),
+      step("roadmap check (FR-081)", {
+        env: { GH_TOKEN: githubExpression("github.token") },
+        run: "node src/cli.ts roadmap check",
+      }),
     ],
     "harness-check-linux": [
       ...common,
@@ -122,7 +136,8 @@ export interface SourceLinuxPolicyProblem {
     | "missing_runtime_leg"
     | "forbidden_lane_skip_step"
     | "forbidden_job_level_lane_skip"
-    | "malformed_workflow_shape";
+    | "malformed_workflow_shape"
+    | "missing_permission";
   detail: string;
 }
 
@@ -154,6 +169,19 @@ export function sourceAggregateSteps(): object[] {
     (step as { name?: string }).name === "require harness and Node generation success"
       ? { ...step, env: { ...AGGREGATE_RESULT_ENV, ...AGGREGATE_LANE_ENV } }
       : step,
+  );
+}
+
+/** 集約 job の step の正しい列: 正準の列か、その末尾に fail-fast の summary・選択案の記録・結果の受け入れ (canary.13、#2072) を足した列。 */
+export function sourceAggregateStepsMatch(
+  steps: unknown,
+  canonical: (value: unknown) => unknown,
+  failClose: (value: unknown) => unknown,
+): boolean {
+  const base = sourceAggregateSteps();
+  return [base, [...base, ...harnessSelectionSteps()]].some(
+    (expected) =>
+      JSON.stringify(canonical(failClose(steps))) === JSON.stringify(canonical(expected)),
   );
 }
 
@@ -234,6 +262,24 @@ interface SourceLinuxPolicyInput {
   stepText: (step: Record<string, unknown>) => string;
 }
 
+/** 集約 job は GITHUB_TOKEN の権限を広げてはならない (job の permissions は workflow 全体の指定を置き換える)。 */
+function aggregatePermissionProblems(jobs: Record<string, unknown>): SourceLinuxPolicyProblem[] {
+  const aggregate = jobs["harness-check"];
+  const hasPermissions =
+    aggregate !== null &&
+    typeof aggregate === "object" &&
+    (aggregate as Record<string, unknown>).permissions !== undefined;
+  return hasPermissions
+    ? [
+        {
+          job: "harness-check",
+          reason: "missing_permission",
+          detail: "jobs.harness-check must not carry job-level permissions",
+        },
+      ]
+    : [];
+}
+
 export function sourceLinuxPolicyProblems(
   input: SourceLinuxPolicyInput,
 ): SourceLinuxPolicyProblem[] {
@@ -256,8 +302,22 @@ export function sourceLinuxPolicyProblems(
       rawJob !== null && typeof rawJob === "object" && !Array.isArray(rawJob)
         ? (rawJob as Record<string, unknown>)
         : null;
+    // harness-check-static だけが job の permissions を持つ。FR-081 の `roadmap check` が親 Issue の
+    // 存在を GITHUB_TOKEN で読むため `issues: read` を足す (PO 承認済み 2026-12-01)。他の権限は足さない。
+    // harness-check-linux だけが、fail-fast の needs と if を組で任意に持てる (L6 ci-unit-selection §10.1)。
+    const failFast = name === "harness-check-linux" && job?.if === FAIL_FAST_IF_CLASSIFY;
     const expectedKeys =
-      name === "classify" ? ["runs-on", "outputs", "steps"] : ["runs-on", "needs", "steps"];
+      name === "classify"
+        ? ["runs-on", "outputs", "steps"]
+        : name === "harness-check-static"
+          ? ["runs-on", "needs", "permissions", "steps"]
+          : failFast
+            ? ["runs-on", "needs", "steps", "if"]
+            : ["runs-on", "needs", "steps"];
+    const permissionsValid =
+      name !== "harness-check-static" ||
+      JSON.stringify(canonicalPermissions(job?.permissions)) ===
+        JSON.stringify({ contents: "read", issues: "read" });
     const steps = input.stepsOf(job);
     if (!job) {
       problems.push({ job: name, reason: "missing_runtime_leg", detail: `jobs.${name}` });
@@ -273,7 +333,7 @@ export function sourceLinuxPolicyProblems(
         detail: `jobs.${name}.steps must be an array of mappings`,
       });
     }
-    if (job.if !== undefined) {
+    if (job.if !== undefined && !failFast) {
       problems.push({
         job: name,
         reason: "forbidden_job_level_lane_skip",
@@ -300,7 +360,9 @@ export function sourceLinuxPolicyProblems(
         ? !!outputs &&
           Object.keys(outputs).length === 1 &&
           outputs.lane === ["$", "{{ steps.classify.outputs.lane }}"].join("")
-        : needs?.length === 1 && needs[0] === "classify";
+        : failFast
+          ? JSON.stringify(needs) === JSON.stringify(["classify", ...FAIL_FAST_NEEDS])
+          : needs?.length === 1 && needs[0] === "classify";
     const manifestMatches =
       JSON.stringify(input.semantic(steps)) ===
       JSON.stringify(input.semantic(input.manifests[name]));
@@ -308,6 +370,7 @@ export function sourceLinuxPolicyProblems(
       job["runs-on"] !== "ubuntu-latest" ||
       !keysMatch ||
       !bindingValid ||
+      !permissionsValid ||
       steps.some((step) => !input.failClose(step));
     if (invalidJobShape) {
       problems.push({
@@ -337,5 +400,6 @@ export function sourceLinuxPolicyProblems(
     }
     if (name !== "classify") problems.push(...laneSkipProblems(name, steps, input));
   }
+  problems.push(...aggregatePermissionProblems(input.jobs));
   return problems;
 }

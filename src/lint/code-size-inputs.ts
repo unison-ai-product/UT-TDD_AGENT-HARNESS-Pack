@@ -4,9 +4,9 @@
  * 読み取りだけを行い、harness.db にも `.ut-tdd/` にも書かない。読めない入力は fail-close の finding にする。
  */
 
-import { execFileSync } from "node:child_process";
 import { type Dirent, existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { boundedGit } from "./bounded-git.ts";
 import {
   analyzeCodeSize,
   CODE_SIZE_BASELINE_PATH,
@@ -23,30 +23,17 @@ import {
 
 const SOURCE_ROOTS = ["src", "tests"] as const;
 
-function git(repoRoot: string, args: readonly string[]): string | null {
-  try {
-    return execFileSync("git", ["-C", repoRoot, ...args], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-      windowsHide: true,
-      maxBuffer: 64 * 1024 * 1024,
-    });
-  } catch {
-    return null;
-  }
-}
-
 /** `git merge-base HEAD origin/main` の commit id。解決できなければ null。 */
 function mergeBaseCommit(repoRoot: string): string | null {
-  return git(repoRoot, ["merge-base", "HEAD", "origin/main"])?.trim() || null;
+  return boundedGit(repoRoot, ["merge-base", "HEAD", "origin/main"], "merge_base")?.trim() || null;
 }
 
 /** merge-base の commit にある path の内容。無ければ "absent"、git が失敗したら null。 */
 function showAtCommit(repoRoot: string, commit: string, path: string): string | "absent" | null {
-  const listed = git(repoRoot, ["ls-tree", "--name-only", commit, "--", path]);
+  const listed = boundedGit(repoRoot, ["ls-tree", "--name-only", commit, "--", path], "ls_tree");
   if (listed === null) return null;
   if (listed.trim() === "") return "absent";
-  return git(repoRoot, ["show", `${commit}:${path}`]);
+  return boundedGit(repoRoot, ["show", `${commit}:${path}`], "show");
 }
 
 export function loadCodeSizeSources(repoRoot: string): {
@@ -117,7 +104,7 @@ export function loadRenamedCodeFiles(
 ): { kind: "found"; renames: CodeRename[] } | { kind: "unreadable" } {
   const commit = mergeBaseCommit(repoRoot);
   if (commit === null) return { kind: "unreadable" };
-  const output = git(repoRoot, ["diff", "-M", "--name-status", "-z", commit]);
+  const output = boundedGit(repoRoot, ["diff", "-M", "--name-status", "-z", commit], "diff");
   if (output === null) return { kind: "unreadable" };
   const fields = output.split("\0");
   const renames: CodeRename[] = [];

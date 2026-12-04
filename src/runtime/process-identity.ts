@@ -1,0 +1,90 @@
+// 単一の pid の identity (process の開始時刻) の観測 (issue #1665)。
+// 契約: docs/design/harness/L6-function-design/snapshot-runner-lock.md §11 の前提と §14 の 4。
+// 同じ process に対して、生きている間ずっと同じ startToken を返す (正規化した値)。
+// Windows は CIM の CreationDate、Linux は /proc/<pid>/stat の starttime、その他は `ps -o lstart=`。
+// timeout は 15 秒 (設計 §14 の 4)、再試行しない。観測できないときは "query_failed"、process が無いときは null。
+
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import type { ProcessObservation } from "./snapshot-runner-lock.ts";
+
+const TIMEOUT_MS = 15_000;
+
+/** /proc/<pid>/stat の starttime (22 番目の値)。comm に空白や括弧が入っても最後の ')' から数える。 */
+export function linuxStartTimeFromStat(stat: string): string | null {
+  const close = stat.lastIndexOf(")");
+  if (close < 0) return null;
+  const fields = stat
+    .slice(close + 2)
+    .trim()
+    .split(/\s+/);
+  // fields[0] は state (3 番目の値)。starttime は 22 番目なので fields[19]。
+  const value = fields[19];
+  return value !== undefined && /^[0-9]+$/.test(value) ? value : null;
+}
+
+export type ReadText = (path: string) => string;
+const readText: ReadText = (path) => readFileSync(path, "utf8");
+
+/**
+ * Linux の identity。startToken は boot_id と starttime から作る。boot_id が読めない・空のときは
+ * 観測の失敗 (query_failed) にする。空文字で代用すると、同じ生存 process の token が読めたときと
+ * 読めないときで変わり、他者が K3 で stale と誤判定する (PR #2182 r1 の FLAG)。
+ */
+export function observeLinuxIdentity(pid: number, read: ReadText = readText): ProcessObservation {
+  let stat: string;
+  try {
+    stat = read(`/proc/${pid}/stat`);
+  } catch (error) {
+    return (error as { code?: string }).code === "ENOENT" ? null : "query_failed";
+  }
+  const start = linuxStartTimeFromStat(stat);
+  if (start === null) return "query_failed";
+  let boot: string;
+  try {
+    boot = read("/proc/sys/kernel/random/boot_id").trim();
+  } catch {
+    return "query_failed";
+  }
+  if (boot === "") return "query_failed";
+  return { pid, startToken: `linux:${boot}:${start}` };
+}
+
+function observeWindows(pid: number): ProcessObservation {
+  const script =
+    `$p = Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}' -ErrorAction Stop; ` +
+    "if ($null -eq $p) { 'NONE' } else { $p.CreationDate.ToUniversalTime().ToString('o') }";
+  const result = spawnSync(
+    "powershell.exe",
+    ["-NoProfile", "-NonInteractive", "-Command", script],
+    { encoding: "utf8", timeout: TIMEOUT_MS, windowsHide: true },
+  );
+  if (result.error || result.status !== 0) return "query_failed";
+  const out = result.stdout.trim();
+  if (out === "NONE") return null;
+  if (!/^\d{4}-\d{2}-\d{2}T/.test(out)) return "query_failed";
+  return { pid, startToken: `win32:${out}` };
+}
+
+function observePs(pid: number): ProcessObservation {
+  const result = spawnSync("ps", ["-o", "lstart=", "-p", String(pid)], {
+    encoding: "utf8",
+    timeout: TIMEOUT_MS,
+    env: { ...process.env, LC_ALL: "C" },
+  });
+  if (result.error) return "query_failed";
+  const out = result.stdout.trim().replace(/\s+/g, " ");
+  if (result.status !== 0) return out === "" ? null : "query_failed";
+  if (out === "") return null;
+  return { pid, startToken: `ps:${out}` };
+}
+
+export function observeProcessIdentity(
+  pid: number,
+  platform: NodeJS.Platform = process.platform,
+): ProcessObservation {
+  if (!Number.isInteger(pid) || pid <= 0) return null;
+  if (platform === "win32") return observeWindows(pid);
+  if (platform === "linux") return observeLinuxIdentity(pid);
+  return observePs(pid);
+}

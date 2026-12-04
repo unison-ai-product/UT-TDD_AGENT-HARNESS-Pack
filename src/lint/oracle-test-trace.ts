@@ -29,7 +29,7 @@ const EMBEDDED_ORACLE_BASELINE = bundled
   : null;
 
 export type { OracleCitationSite } from "./oracle-test-citation.ts";
-export { collectOracleCitationSites, ORACLE_ID_DUPLICATE_BASELINE };
+export { collectOracleCitationSites, ORACLE_ID, ORACLE_ID_DUPLICATE_BASELINE };
 
 /**
  * oracle ID パターン (`U-RELGRAPH-001` / `ST-DATA-01` / `U-RVGHA-D3C-001` 等)。

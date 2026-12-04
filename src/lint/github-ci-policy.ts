@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
 import {
-  sourceAggregateSteps,
+  sourceAggregateStepsMatch,
   sourceLinuxPolicyProblems,
   sourceLinuxStepManifests,
   sourceRequiredSteps,
@@ -11,6 +11,7 @@ import {
 export { REQUIRED_AGGREGATE_COMMAND } from "./github-ci-linux-split.ts";
 
 import {
+  FAIL_FAST_IF,
   githubExpression,
   harnessLaneEvidenceSteps,
   runtimeLegShapeProblems,
@@ -467,7 +468,7 @@ function checkLaneSkipSafety(input: {
     const name = RUNTIME_LEGS[index];
     for (const detail of runtimeLegShapeProblems(name, leg))
       pushViolation({ ...input, reason: "missing_runtime_leg", detail });
-    if (leg.if !== undefined) {
+    if (leg.if !== undefined && leg.if !== FAIL_FAST_IF) {
       pushViolation({
         violations: input.violations,
         doc: input.doc,
@@ -700,8 +701,7 @@ function checkRuntimeAggregate(input: {
       Array.isArray(aggregate.steps) && aggregate.steps.every(workflowStep) ? aggregate.steps : [];
     const failCloseDisabled =
       ![undefined, false].includes(aggregate["continue-on-error"] as undefined | false) ||
-      JSON.stringify(canonicalSemantic(sourceFailCloseSemantic(aggregateSteps))) !==
-        JSON.stringify(canonicalSemantic(sourceAggregateSteps()));
+      !sourceAggregateStepsMatch(aggregateSteps, canonicalSemantic, sourceFailCloseSemantic);
     for (const leg of failCloseDisabled ? AGGREGATE_LEGS : []) {
       pushViolation({
         violations: input.violations,

@@ -62,10 +62,19 @@ function registeredHook(options: HookHostOptions): RegisteredHook {
   };
 }
 
+/**
+ * Windows の taskkill /T /F を待つ上限。負荷時の Windows では tree の列挙と終了に 2.5〜3.5 秒かかった
+ * (#2177 r1 の実測: 打ち切りの run の所要 5568〜6535ms、外側の上限 3000ms)。上限が無いと後始末が無制限に延びる。
+ */
+export const TASKKILL_TIMEOUT_MS = 5000;
+
 /** process tree ごと終了させる。Windows は taskkill、POSIX は process group。 */
 export function killProcessTree(pid: number): void {
   if (process.platform === "win32") {
-    spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], { windowsHide: true });
+    spawnSync("taskkill", ["/PID", String(pid), "/T", "/F"], {
+      windowsHide: true,
+      timeout: TASKKILL_TIMEOUT_MS,
+    });
     return;
   }
   try {
@@ -79,7 +88,8 @@ export function killProcessTree(pid: number): void {
   }
 }
 
-async function waitForGroupGone(pid: number | undefined): Promise<void> {
+/** POSIX で、process group (detached で起動した子とその孫) が消えるまで短く待つ。Windows は taskkill /T が同期で終える。 */
+export async function waitForGroupGone(pid: number | undefined): Promise<void> {
   if (pid === undefined || process.platform === "win32") return;
   for (let i = 0; i < 25; i++) {
     try {

@@ -262,11 +262,73 @@ describe("U-RELMAN-011 versioned release materializer", () => {
     1,
     "v1",
     " 1",
-    "2",
+    " 2",
   ])("version token %jはfallbackせずunavailable", (materializerVersion) => {
     expect(materializeReleaseArtifacts({ materializerVersion, entries: fixture() })).toEqual({
       ok: false,
       error: "unavailable",
+    });
+  });
+
+  describe("CANDIDATE-U-RELMAT2-002 exact workflow projection", () => {
+    const sourceTemplate = "docs/templates/github/common/pack-release-acceptance.yml";
+    const workflowDestination = ".github/workflows/release-acceptance.yml";
+    const rows = [
+      { source: sourceTemplate, destination: "docs/source-template-control.yml" },
+      { source: "docs/other-workflow.yml", destination: workflowDestination },
+    ];
+
+    function project(
+      version: string,
+      selected: typeof rows,
+      mode: ReleaseSourceEntry["mode"] = "100644",
+    ) {
+      const entries = fixture(
+        selected.map(({ source }) => ({ path: source, mode, content: bytes(source) })),
+      );
+      const sources = new Map(selected.map(({ source, destination }) => [destination, source]));
+      const destinations = new Map(
+        selected.map(({ source, destination }) => [source, destination]),
+      );
+      return materializeReleaseArtifacts(
+        { materializerVersion: version, entries },
+        {
+          buildPlan: () => {
+            const plan = buildCleanDistributionPlan({ paths: required });
+            return { ...plan, artifactPaths: [...plan.artifactPaths, ...sources.keys()] };
+          },
+          sourcePath: (path, paths) =>
+            sources.get(path) ?? cleanDistributionSourcePath(path, paths),
+          artifactPath: (path) => destinations.get(path) ?? cleanDistributionArtifactPath(path),
+        },
+      );
+    }
+
+    const cases = [
+      ["source path", rows.slice(0, 1)],
+      ["destination path", rows.slice(1)],
+      ["both paths", rows],
+    ] as const;
+
+    it.each(cases)("%s は projection 前に選択される", (_, selected) => {
+      const result = project("1", selected);
+      if (!result.ok) throw new Error(result.error);
+      expect(result.entries.map(({ path }) => path)).toEqual(
+        expect.arrayContaining(selected.map(({ destination }) => destination)),
+      );
+    });
+
+    it.each(cases)("%s の選択候補の不正な mode を除外前に拒否する", (_, selected) => {
+      expect(project("2", selected, "100600" as ReleaseSourceEntry["mode"])).toEqual({
+        ok: false,
+        error: "invalid_artifact",
+      });
+    });
+
+    it.each(cases)("%s の候補だけを除外する", (_, selected) => {
+      const result = project("2", selected);
+      if (!result.ok) throw new Error(result.error);
+      expect(result).toEqual(ok());
     });
   });
 

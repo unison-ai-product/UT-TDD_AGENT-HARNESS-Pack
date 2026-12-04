@@ -2,10 +2,17 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
-import { guardBootstrapHookArgs, hookTimeoutSeconds } from "../src/lint/project-hook.ts";
+import { checkSetupSmoke } from "../src/doctor/setup-smoke.ts";
+import {
+  guardBootstrapHookArgs,
+  hookTimeoutSeconds,
+  previousGuardBootstrapHookArgs,
+} from "../src/lint/project-hook.ts";
 import { migrateCanary7ClaudeGuards } from "../src/setup/consumer-claude-guard-migration.ts";
-
 import canary10Fixture from "./fixtures/consumer-claude-settings-canary10-real.json" with {
+  type: "json",
+};
+import canary11Fixture from "./fixtures/consumer-claude-settings-canary11-real.json" with {
   type: "json",
 };
 
@@ -99,26 +106,92 @@ it("CANDIDATE-U-GUARDTIMEOUT-004: a guard with an extra user field is not rewrit
 const canary10Settings = `${JSON.stringify(canary10Fixture, null, 2)}
 `;
 
-type RealSettings = { hooks: Record<string, Array<{ hooks: Array<{ timeout: number }> }>> };
+type RealHook = { timeout: number; args: string[]; [key: string]: unknown };
+type RealSettingsFull = { hooks: { PreToolUse: Array<{ hooks: RealHook[] }> } };
 
-it("CANDIDATE-U-GUARDTIMEOUT-005: the real canary.10 settings move both stock guards and nothing else", () => {
+function writeSettings(text: string): { root: string; path: string } {
   const root = mkdtempSync(join(tmpdir(), "ut-tdd-guard-timeout-"));
   roots.push(root);
   mkdirSync(join(root, ".claude"));
   const path = join(root, ".claude", "settings.json");
-  writeFileSync(path, canary10Settings);
+  writeFileSync(path, text);
+  return { root, path };
+}
+
+function guardHooks(settings: unknown): [RealHook, RealHook] {
+  const [agentGuard, workGuard] = (settings as RealSettingsFull).hooks.PreToolUse;
+  const agentHook = agentGuard?.hooks[0];
+  const workHook = workGuard?.hooks[0];
+  if (agentHook === undefined || workHook === undefined) throw new Error("fixture shape");
+  return [agentHook, workHook];
+}
+
+// A Pack-generated settings file must become the current registration: the guards move to the
+// current bootstrap and the budget, and nothing else in the file changes.
+function expectMigratesToCurrent(text: string, fromTimeout: number): void {
+  const { root, path } = writeSettings(text);
+  const [agentBefore, workBefore] = guardHooks(JSON.parse(text));
+  expect([agentBefore.timeout, workBefore.timeout]).toEqual([fromTimeout, fromTimeout]);
+  expect(agentBefore.args).toEqual([...previousGuardBootstrapHookArgs("agent-guard")]);
+  expect(workBefore.args).toEqual([...previousGuardBootstrapHookArgs("work-guard")]);
   expect(migrateCanary7ClaudeGuards(root)).toBe(true);
 
-  const expected = JSON.parse(canary10Settings) as RealSettings;
-  const [agentGuard, workGuard] = expected.hooks.PreToolUse;
-  if (agentGuard === undefined || workGuard === undefined) throw new Error("fixture shape");
-  const agentHook = agentGuard.hooks[0];
-  const workHook = workGuard.hooks[0];
-  if (agentHook === undefined || workHook === undefined) throw new Error("fixture shape");
-  expect([agentHook.timeout, workHook.timeout]).toEqual([5, 5]);
+  const expected = JSON.parse(text) as unknown;
+  const [agentHook, workHook] = guardHooks(expected);
   agentHook.timeout = hookTimeoutSeconds("agent-guard");
+  agentHook.args = [...guardBootstrapHookArgs("agent-guard")];
   workHook.timeout = hookTimeoutSeconds("work-guard");
+  workHook.args = [...guardBootstrapHookArgs("work-guard")];
   expect(JSON.parse(readFileSync(path, "utf8"))).toEqual(expected);
+  expect(migrateCanary7ClaudeGuards(root)).toBe(false);
+}
+
+it("CANDIDATE-U-GUARDTIMEOUT-005: the real canary.10 settings move both stock guards to the current registration and nothing else", () => {
+  expectMigratesToCurrent(canary10Settings, 5);
+});
+
+const canary11Settings = `${JSON.stringify(canary11Fixture, null, 2)}
+`;
+
+function claudeHookFindings(text: string): string[] {
+  const result = checkSetupSmoke({
+    repoRoot: "/consumer",
+    readText: (path) => (path.endsWith("settings.json") ? text : null),
+  });
+  return result.messages.filter((message) => message.includes("missing claude-hook:"));
+}
+
+it("CANDIDATE-U-GUARDTIMEOUT-007: the real canary.11 settings (timeout 60, previous bootstrap) move to the current registration and setup-smoke accepts them", () => {
+  expect(claudeHookFindings(canary11Settings).length).toBeGreaterThan(0);
+  expectMigratesToCurrent(canary11Settings, 60);
+  const migrated = writeSettings(canary11Settings);
+  migrateCanary7ClaudeGuards(migrated.root);
+  expect(claudeHookFindings(readFileSync(migrated.path, "utf8"))).toEqual([]);
+});
+
+it("CANDIDATE-U-GUARDTIMEOUT-008: a guard whose bootstrap the user edited is not rewritten while the other stock guard is", () => {
+  const edited = JSON.parse(canary11Settings) as RealSettingsFull;
+  const [agentHook] = guardHooks(edited);
+  agentHook.args = [agentHook.args[0] ?? "-e", `${agentHook.args[1]};`, ...agentHook.args.slice(2)];
+  const text = `${JSON.stringify(edited, null, 2)}
+`;
+  const { root, path } = writeSettings(text);
+  expect(migrateCanary7ClaudeGuards(root)).toBe(true);
+  const [agentAfter, workAfter] = guardHooks(JSON.parse(readFileSync(path, "utf8")));
+  expect(agentAfter).toEqual(agentHook);
+  expect(workAfter.args).toEqual([...guardBootstrapHookArgs("work-guard")]);
+});
+
+it("CANDIDATE-U-GUARDTIMEOUT-009: a user-set timeout on the previous bootstrap keeps the whole entry", () => {
+  const custom = JSON.parse(canary11Settings) as RealSettingsFull;
+  const [agentHook, workHook] = guardHooks(custom);
+  agentHook.timeout = 17;
+  workHook.timeout = 17;
+  const text = `${JSON.stringify(custom, null, 2)}
+`;
+  const { root, path } = writeSettings(text);
+  expect(migrateCanary7ClaudeGuards(root)).toBe(false);
+  expect(readFileSync(path, "utf8")).toBe(text);
 });
 
 it("CANDIDATE-U-GUARDTIMEOUT-006: the legacy canary.7 argv shape with the canary.8+ message is not a published form and is kept", () => {
@@ -138,4 +211,17 @@ it("CANDIDATE-U-GUARDTIMEOUT-006: the legacy canary.7 argv shape with the canary
   const { root, path, raw } = setup([mixed]);
   expect(migrateCanary7ClaudeGuards(root)).toBe(false);
   expect(readFileSync(path, "utf8")).toBe(raw);
+});
+
+it("CANDIDATE-U-GUARDTIMEOUT-010: the canary.7 agent-guard message on the previous bootstrap at 60 is not a published form and is kept", () => {
+  const mixed = JSON.parse(canary11Settings) as RealSettingsFull;
+  const [agentHook] = guardHooks(mixed);
+  agentHook.statusMessage = "agent-guard: subagent allowlist/model enforcement";
+  const text = `${JSON.stringify(mixed, null, 2)}
+`;
+  const { root, path } = writeSettings(text);
+  expect(migrateCanary7ClaudeGuards(root)).toBe(true);
+  const [agentAfter, workAfter] = guardHooks(JSON.parse(readFileSync(path, "utf8")));
+  expect(agentAfter).toEqual(agentHook);
+  expect(workAfter.args).toEqual([...guardBootstrapHookArgs("work-guard")]);
 });

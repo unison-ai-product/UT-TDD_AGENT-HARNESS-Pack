@@ -12,7 +12,7 @@ export interface RepositoryReadContract {
 }
 
 const CONTRACT_ROWS = `
-agent-guard-delegation-boundary:1 workflow-model-guard:1
+agent-guard-delegation-boundary:1 workflow-model-guard:1 e4-guard-consumer-observation-red:1
 asset-catalog:2 asset-drift:1 backfill-pairing:1 cited-command-existence:1 claude-version-floor:1 cli-surface:1 cli:1
 advisory-strict-gate-aging:4
 codex-hook-adapter:5 codex-hook-failure:1 coding-rules:1 context-doc-router:2 cycle-p4-verification:3 db-currency:1 db-projection-coverage:1 db-projection-ingestion:3
@@ -46,7 +46,7 @@ disposition/git-authoring-provenance:3 disposition/projection:6 disposition/trac
   pack-consumer-runtime-release:3 release-consumer-vmodel-template:1
   release-consumer-setup-artifacts:1
   pack-internal-canary-boundary:1 support/pack-internal-canary.ts:1
-  pack-build-inputs-wiring:2 pack-canary-acceptance:2 at-canary-upgrade-005b:1 pack-canary-issue-design:1 claude-version-doctor-fence:2 claude-version-probe:1 pack-publication-audit-wiring:1
+  pack-build-inputs-wiring:2 pack-canary-acceptance:2 at-canary-upgrade-005b:1 pack-canary-issue-design:1 claude-version-doctor-fence:2 claude-version-probe:1 pack-publication-audit-wiring:1 autofix-write-hook:1
   `;
 
 const repositoryReadContracts: Record<string, RepositoryReadContract> = Object.fromEntries(
@@ -101,9 +101,9 @@ repositoryReadContracts["tests/design-root.test.ts"] = {
   reason: "missing consumer roots preserve the immutable HEAD gate definition fallback bytes",
 };
 
-const HEAD_SNAPSHOT_ROWS = `
-github-pr-trace.test.ts:1 model-id-ssot-drift.test.ts:1 model-id-ssot.test.ts:1 consumer-ci-workflow-red.test.ts:1 consumer-g3-trace-red.test.ts:1 gate-run-coverage-stat-retirement.test.ts:1 gate-run-bootstrap-hook-budget.test.ts:1 consumer-doctor-cli-test-budget.test.ts:1 pack-sessionstart-timeout.test.ts:2 hook-timeout-budget.test.ts:1 consumer-generated-instructions-red.test.ts:1 acceptance-human-step-red.test.ts:1 support/roadmap-next-red-harness.ts:1 support/human-free-acceptance-fixtures.ts:2 support/roadmap-canonical-fixtures.ts:1
-doctor-source-preflight-profile.test.ts:2 setup-project-identity-bootstrap.test.ts:2 plan-mechanism-retirement.test.ts:1 sub-doc-schema-integrity.test.ts:3 disposition/issue-only-projection.test.ts:1 zero-trust-download-integration.test.ts:2 plan-mechanism-retirement-acceptance.test.ts:1 gh-command-source-inventory.test.ts:1
+const HEAD_SNAPSHOT_ROWS = `hosted-pack-source-trailer-preflight-red.test.ts:1 hosted-pack-source-preflight-trial.test.ts:1 e4-guard-source-observation-red.test.ts:1 support/e4-guard-observation.ts:1
+github-pr-trace.test.ts:1 model-id-ssot-drift.test.ts:1 model-id-ssot.test.ts:1 consumer-ci-workflow-red.test.ts:1 consumer-g3-trace-red.test.ts:1 gate-run-coverage-stat-retirement.test.ts:1 gate-run-bootstrap-hook-budget.test.ts:1 consumer-doctor-cli-test-budget.test.ts:1 pack-sessionstart-timeout.test.ts:2 hook-timeout-budget.test.ts:1 github-ci-static-permissions.test.ts:1 consumer-generated-instructions-red.test.ts:1 acceptance-human-step-red.test.ts:1 support/derived-regeneration-fixture.ts:2 support/roadmap-next-red-harness.ts:1 support/human-free-acceptance-fixtures.ts:2 support/roadmap-canonical-fixtures.ts:1
+doctor-source-preflight-profile.test.ts:2 setup-project-identity-bootstrap.test.ts:2 plan-mechanism-retirement.test.ts:1 sub-doc-schema-integrity.test.ts:3 disposition/issue-only-projection.test.ts:1 zero-trust-download-integration.test.ts:2 plan-mechanism-retirement-acceptance.test.ts:1 gh-command-source-inventory.test.ts:1 support/hosted-pack-direct-entry.ts:1 at-canary-upgrade-005.test.ts:1 at-canary-upgrade-005-readback-red.test.ts:1 release-upgrade-ci-red.test.ts:1
 `;
 
 for (const [name, calls] of HEAD_SNAPSHOT_ROWS.trim()

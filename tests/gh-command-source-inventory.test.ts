@@ -23,6 +23,7 @@ const expectedLaunches = [
   "src/feedback/review-merge-github.ts:createGhPrMergePorts.mergePullRequest",
   "src/feedback/review-merge-github.ts:reconcileGhMerge",
   "src/feedback/review-merge-github.ts:reconcileGhMerge",
+  "src/handover/stall-inputs.ts:ghApi",
 ] as const;
 
 const staticSites = [

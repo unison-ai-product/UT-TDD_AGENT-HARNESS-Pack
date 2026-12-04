@@ -47,7 +47,7 @@ collect_commits() {
     else
       git rev-list "${remote_sha}..${local_sha}" 2>/dev/null || true
     fi
-  done | awk 'NF && !seen[$0]++'
+  done <<<"$PUSH_LINES" | awk 'NF && !seen[$0]++'
 }
 
 # push される commit 群それぞれについて、その commit で変更された (Added/Copied/Modified/
@@ -67,20 +67,36 @@ collect_pushed_entries() {
 }
 
 main() {
+  # stdin は 1 度だけ読み、secret 検査と autofix (FR-084) の両方へ同じ内容を渡す。
+  PUSH_LINES="$(cat)"
+
   local entries=""
   entries="$(collect_pushed_entries)"
 
-  if [[ -z "$entries" ]]; then
-    exit 0
+  local status=0
+  if [[ -n "$entries" ]]; then
+    (
+      cd "$repo_root"
+      printf '%s
+' "$entries" | node "${hook_dir}/secret-scan-diff.ts"
+    ) || status=$?
   fi
 
-  local status=0
-  (
-    cd "$repo_root"
-    printf '%s\n' "$entries" | node "${hook_dir}/secret-scan-diff.ts"
-  ) || status=$?
+  # 落とす前の自動修正。secret 検査の結果にかかわらず実行し、終了コードは合成する。
+  # 修正は working tree にだけ書く (stage / commit はしない)。直した file があれば push を止める。
+  local autofix_status=0
+  if [[ -f "$repo_root/src/cli.ts" ]]; then
+    (
+      cd "$repo_root"
+      printf '%s
+' "$PUSH_LINES" | node "$repo_root/src/cli.ts" autofix --pre-push
+    ) || autofix_status=$?
+  fi
 
-  exit "$status"
+  if [[ "$status" -ne 0 ]]; then
+    exit "$status"
+  fi
+  exit "$autofix_status"
 }
 
 main "$@"

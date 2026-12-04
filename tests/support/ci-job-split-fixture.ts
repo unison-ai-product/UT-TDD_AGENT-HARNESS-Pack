@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
+import { FAIL_FAST_IF, FAIL_FAST_IF_CLASSIFY } from "../../src/lint/github-ci-windows-shard.ts";
 import { workspaceRead } from "./workspace-roots.ts";
 
 export type ManifestEntry = {
@@ -75,6 +76,7 @@ export const expectedJobByStep: Record<string, string> = {
   "doc lane source doctor": "harness-check-static",
   "lint (biome)": "harness-check-static",
   "audit quality (gate findings)": "harness-check-static",
+  "roadmap check (FR-081)": "harness-check-static",
   "job summary (UT-TDD projection)": "harness-check-linux",
 };
 
@@ -94,6 +96,7 @@ const checkIds: Record<string, string> = {
   "doc lane source doctor": "doc-lane-source-doctor",
   "lint (biome)": "lint",
   "audit quality (gate findings)": "audit-quality-full",
+  "roadmap check (FR-081)": "roadmap-check",
   "job summary (UT-TDD projection)": "job-summary",
 };
 const preparationSteps = new Set([
@@ -121,6 +124,13 @@ function conditionRuns(
     .replace(/^\$\{\{\s*|\s*\}\}$/g, "")
     .trim();
   if (expression === "always()") return true;
+  // fail-fast (L6 ci-unit-selection §10.1): 実行計画は、軽量 2 単位が success の run を前提にする
+  if (
+    [FAIL_FAST_IF, FAIL_FAST_IF_CLASSIFY].some(
+      (c) => c.replace(/^\$\{\{\s*|\s*\}\}$/g, "").trim() === expression,
+    )
+  )
+    return true;
   if (expression === "github.event_name == 'pull_request'") return event === "pull_request";
   if (expression === 'github.event_name == "pull_request"') return event === "pull_request";
   const laneMatch = expression.match(

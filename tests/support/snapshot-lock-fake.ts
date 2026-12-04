@@ -265,7 +265,10 @@ export function makeLockHarness(o: LockHarnessOptions = {}) {
     env: {},
     maxWaitMs: o.maxWaitMs ?? 0,
   };
-  return { fs, deps, options, lines, observed, classifyCalls: () => classifyCalls };
+  const advance = (ms: number): void => {
+    nowMs += ms;
+  };
+  return { fs, deps, options, lines, observed, advance, classifyCalls: () => classifyCalls };
 }
 
 /** 行の種類 (`snapshot-lock: <kind> ...` の kind)。文面は解析せず、kind と key=value だけを見る。 */

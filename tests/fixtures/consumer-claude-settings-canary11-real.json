@@ -1,0 +1,97 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Agent|Task",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["-e","const fs=require(\"node:fs\"),path=require(\"node:path\"),cp=require(\"node:child_process\");let root;try{root=fs.realpathSync.native(process.env.CLAUDE_PROJECT_DIR||cp.execFileSync(\"git\",[\"rev-parse\",\"--show-toplevel\"],{encoding:\"utf8\",windowsHide:true}).trim())}catch{root=path.resolve(process.cwd())}const launcher=path.resolve(root,\".ut-tdd\",\"bin\",\"ut-tdd.mjs\");if(fs.existsSync(launcher)){const result=cp.spawnSync(process.execPath,[launcher,...process.argv.slice(2)],{cwd:root,stdio:\"inherit\",windowsHide:true});if(result.error){console.error(\"consumer_runtime_resolution_denied\");process.exit(78)}process.exit(result.status??1)}let mainLauncher=\"<main worktree>/.ut-tdd/bin/ut-tdd.mjs\";let mainExplanation=\" (resolve <main worktree> from git rev-parse --git-common-dir)\";try{const common=path.resolve(root,cp.execFileSync(\"git\",[\"rev-parse\",\"--git-common-dir\"],{cwd:root,encoding:\"utf8\",windowsHide:true}).trim());mainLauncher=path.join(path.dirname(common),\".ut-tdd\",\"bin\",\"ut-tdd.mjs\");mainExplanation=\"\"}catch{}const q=String.fromCharCode(34);console.error(\"consumer_runtime_absent: runtime is missing from this worktree. Run: node \"+q+mainLauncher+q+\" setup --worktree \"+q+root+q+mainExplanation);process.exit(2)",".ut-tdd/bin/ut-tdd.mjs","hook","agent-guard"],
+            "timeout": 60,
+            "onFailure": "block",
+            "statusMessage": "agent-guard: generic subagent type and model check"
+          }
+        ]
+      },
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["-e","const fs=require(\"node:fs\"),path=require(\"node:path\"),cp=require(\"node:child_process\");let root;try{root=fs.realpathSync.native(process.env.CLAUDE_PROJECT_DIR||cp.execFileSync(\"git\",[\"rev-parse\",\"--show-toplevel\"],{encoding:\"utf8\",windowsHide:true}).trim())}catch{root=path.resolve(process.cwd())}const launcher=path.resolve(root,\".ut-tdd\",\"bin\",\"ut-tdd.mjs\");if(fs.existsSync(launcher)){const result=cp.spawnSync(process.execPath,[launcher,...process.argv.slice(2)],{cwd:root,stdio:\"inherit\",windowsHide:true});if(result.error){console.error(\"consumer_runtime_resolution_denied\");process.exit(78)}process.exit(result.status??1)}let mainLauncher=\"<main worktree>/.ut-tdd/bin/ut-tdd.mjs\";let mainExplanation=\" (resolve <main worktree> from git rev-parse --git-common-dir)\";try{const common=path.resolve(root,cp.execFileSync(\"git\",[\"rev-parse\",\"--git-common-dir\"],{cwd:root,encoding:\"utf8\",windowsHide:true}).trim());mainLauncher=path.join(path.dirname(common),\".ut-tdd\",\"bin\",\"ut-tdd.mjs\");mainExplanation=\"\"}catch{}const q=String.fromCharCode(34);console.error(\"consumer_runtime_absent: runtime is missing from this worktree. Run: node \"+q+mainLauncher+q+\" setup --worktree \"+q+root+q+mainExplanation);process.exit(2)",".ut-tdd/bin/ut-tdd.mjs","hook","work-guard"],
+            "timeout": 60,
+            "onFailure": "block",
+            "statusMessage": "work-guard: foreign edit protection"
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [".ut-tdd/bin/ut-tdd.mjs","session","start"],
+            "timeout": 60,
+            "statusMessage": "session-log: session start (fail-open)"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit|Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [".ut-tdd/bin/ut-tdd.mjs","hook","post-tool-use"],
+            "timeout": 60,
+            "statusMessage": "session-log: post tool use (fail-open)"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [".ut-tdd/bin/ut-tdd.mjs","session","summary"],
+            "timeout": 60,
+            "statusMessage": "session-log: work digest summary (fail-open)"
+          }
+        ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [".ut-tdd/bin/ut-tdd.mjs","hook","claude-memory-wake"],
+            "timeout": 930,
+            "asyncRewake": true,
+            "statusMessage": "HARNESS memory: Claude宛て通知を待機"
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": [".ut-tdd/bin/ut-tdd.mjs","hook","subagent-stop"],
+            "timeout": 5,
+            "statusMessage": "agent-slots: release oldest guard slot (fail-open)"
+          }
+        ]
+      }
+    ]
+  }
+}

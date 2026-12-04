@@ -110,8 +110,8 @@ describe("Issue #2067 Red: hook の timeout の実行器 (AC-101 (b))", () => {
     expect(b.elapsedMs - a.elapsedMs).toBeGreaterThanOrEqual(500);
   });
 
-  // 凍結 L7 の 016 の「どちらも lock が残らない」は、実 work-guard と git status を起動する 014 の
-  // fixture (canary.11 #1909 の Green に依存) が要るため、ここでは登録しない (未検証)。
+  // 凍結 L7 の 016 の「どちらも lock が残らない」は、実 work-guard と git status を起動する 014 と同じ
+  // fixture で tests/hook-host-runner-lock.test.ts が検査する (#2106)。
   it("CANDIDATE-U-HFACC-016: 判定は onFailure から導く", async () => {
     const blocking = fixtureRepo({ timeout: 2, onFailure: "block" });
     const open = fixtureRepo({ timeout: 2 });

@@ -34,6 +34,7 @@ import { registerGuardrailCommands } from "./cli/guardrail.ts";
 import { registerIssueCommands } from "./cli/issue.ts";
 import { registerLintGateCommands } from "./cli/lint-gates.ts";
 import { registerPrMergeCommands } from "./cli/pr-merge.ts";
+import { registerReapCommands } from "./cli/reap.ts";
 import { registerLiveReviewCommands } from "./cli/review-live.ts";
 import { contextSuggest } from "./context/doc-router.ts";
 import {
@@ -2032,8 +2033,7 @@ automation
   });
 
 registerGuardrailCommands(program);
-registerLintGateCommands(program);
-registerIssueCommands(program);
+for (const r of [registerLintGateCommands, registerIssueCommands, registerReapCommands]) r(program);
 
 const trouble = program.command("trouble").description("trouble taxonomy events");
 trouble
