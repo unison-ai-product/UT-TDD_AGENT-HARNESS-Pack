@@ -20,7 +20,7 @@ import {
 } from "./support/roadmap-next-red-harness.ts";
 
 describe("issue #2111 Red: roadmap next 純粋関数 (続き)", () => {
-  it.fails("CANDIDATE-U-RMNEXT-010 (AC-098 j): an empty queue prints one line without numbers", async () => {
+  it("CANDIDATE-U-RMNEXT-010 (AC-098 j): an empty queue prints one line without numbers", async () => {
     const r = await run(makeInput(emptyQueueSpecs()));
     expect(r.result.outcome).toBe("none");
     expect(lines(r.text.stdout)).toEqual([NONE_LINE]);
@@ -45,7 +45,7 @@ describe("issue #2111 Red: roadmap next 純粋関数 (続き)", () => {
     expect(reasons[131]).toBeUndefined();
   });
 
-  it.fails("CANDIDATE-U-RMNEXT-011: orphans are listed with a reason and never selected", async () => {
+  it("CANDIDATE-U-RMNEXT-011: orphans are listed with a reason and never selected", async () => {
     const specs: IssueSpec[] = [
       spec(201, { stage: null, parent: null, priority: "priority:P0" }),
       spec(202, { stage: null, parent: 888, priority: "priority:P0" }),
@@ -76,7 +76,7 @@ describe("issue #2111 Red: roadmap next 純粋関数 (続き)", () => {
     expect((await run(makeInput(specs))).result.selected?.number).toBe(299);
   });
 
-  it.fails("CANDIDATE-U-RMNEXT-012: containers are never candidates; their leaf descendants are", async () => {
+  it("CANDIDATE-U-RMNEXT-012: containers are never candidates; their leaf descendants are", async () => {
     const r = await run(
       makeInput([
         spec(900, { subIssueTotal: 2 }),
@@ -91,7 +91,7 @@ describe("issue #2111 Red: roadmap next 純粋関数 (続き)", () => {
     expect(r.result.candidates).toEqual([204, 206]);
   });
 
-  it.fails("CANDIDATE-U-RMNEXT-013: lane comes from the issue label, not the stage lane", async () => {
+  it("CANDIDATE-U-RMNEXT-013: lane comes from the issue label, not the stage lane", async () => {
     const specs = [
       spec(210, { priority: "priority:P1" }),
       spec(211, { stage: "S03", priority: "priority:P0" }),
@@ -107,7 +107,7 @@ describe("issue #2111 Red: roadmap next 純粋関数 (続き)", () => {
     expect(codex.result.excluded).toContainEqual({ number: 210, reason: "other-lane" });
   });
 
-  it.fails("CANDIDATE-U-RMNEXT-014: priority labels are exact; none sorts last", async () => {
+  it("CANDIDATE-U-RMNEXT-014: priority labels are exact; none sorts last", async () => {
     const r = await run(
       makeInput([
         spec(1, { createdAt: "2026-11-01T00:00:00Z" }),
@@ -135,7 +135,7 @@ describe("issue #2111 Red: roadmap next 純粋関数 (続き)", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-RMNEXT-015: an unreadable createdAt is excluded, a date-only value is a candidate", async () => {
+  it("CANDIDATE-U-RMNEXT-015: an unreadable createdAt is excluded, a date-only value is a candidate", async () => {
     const r = await run(
       makeInput([
         spec(1, { createdAt: "" }),
@@ -149,7 +149,7 @@ describe("issue #2111 Red: roadmap next 純粋関数 (続き)", () => {
     expect(r.result.candidates).toEqual([3, 4]);
   });
 
-  it.fails("CANDIDATE-U-RMNEXT-017: stdout carries only the selection; warnings go to stderr", async () => {
+  it("CANDIDATE-U-RMNEXT-017: stdout carries only the selection; warnings go to stderr", async () => {
     const r = await run(
       makeInput(
         [spec(102, { priority: "priority:P0" }), spec(201, { stage: null, parent: null })],
@@ -177,7 +177,7 @@ describe("issue #2111 Red: roadmap next 純粋関数 (続き)", () => {
     expect(parsed.stalls).toEqual(["stall: #50 12d", "stall: #51 9d"]);
   });
 
-  it.fails("CANDIDATE-U-RMNEXT-018: decidedBy is the first key that differs between the top two", async () => {
+  it("CANDIDATE-U-RMNEXT-018: decidedBy is the first key that differs between the top two", async () => {
     const only = await run(makeInput([spec(1)]));
     expect(only.result.selected?.decidedBy).toBe("only-candidate");
     expect(only.result.selected?.runnerUp).toBeNull();
@@ -209,7 +209,7 @@ describe("issue #2111 Red: roadmap next 純粋関数 (続き)", () => {
     expect(three.result.candidates).toEqual([1, 2, 3]);
   });
 
-  it.fails("CANDIDATE-U-RMNEXT-019: every open issue is exactly one of candidate or excluded, over all fixtures", async () => {
+  it("CANDIDATE-U-RMNEXT-019: every open issue is exactly one of candidate or excluded, over all fixtures", async () => {
     const orphanSpecs: IssueSpec[] = [
       spec(201, { stage: null, parent: null }),
       spec(202, { stage: null, parent: 888 }),
@@ -300,7 +300,7 @@ describe("issue #2111 Red: roadmap next 純粋関数 (続き)", () => {
       expect(new Set(excluded).size).toBe(excluded.length);
     }
   });
-  it.fails("CANDIDATE-U-RMNEXT-022: stalls are printed as given, or one fixed line when unavailable", async () => {
+  it("CANDIDATE-U-RMNEXT-022: stalls are printed as given, or one fixed line when unavailable", async () => {
     const specs = [spec(102, { priority: "priority:P0" })];
     const given = await run(makeInput(specs), {
       fetchedAt: "2026-11-30T23:00:00Z",
@@ -320,7 +320,7 @@ describe("issue #2111 Red: roadmap next 純粋関数 (続き)", () => {
     expect(missing.text.stdout).toBe(given.text.stdout);
   });
 
-  it.fails("CANDIDATE-U-RMNEXT-023: stage membership comes from members and parent_issue, with the lexicographically first stage winning", async () => {
+  it("CANDIDATE-U-RMNEXT-023: stage membership comes from members and parent_issue, with the lexicographically first stage winning", async () => {
     const own = await run(
       makeInput([spec(910, { stage: null, parent: null })], {
         entryStatus: { S01: "met", S02: "met", S03: "met", S04: "unmet" },
@@ -344,7 +344,7 @@ describe("issue #2111 Red: roadmap next 純粋関数 (続き)", () => {
     }
     expect((await run(both)).result).toEqual((await run(reversedStages)).result);
   });
-  it.fails("CANDIDATE-U-RMNEXT-025: --json schema and key order per outcome", async () => {
+  it("CANDIDATE-U-RMNEXT-025: --json schema and key order per outcome", async () => {
     const keys = [
       "schema_version",
       "outcome",

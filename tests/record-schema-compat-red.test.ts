@@ -22,7 +22,7 @@ function cloneRegistry(registry: SchemaRegistry): SchemaRegistry {
 
 describe("Issue #2098 Red: record schema compatibility, candidates 001–005", () => {
   describe("U-RECSCHEMA-001", () => {
-    it.fails("accepts every readable revision without transforming the record", async () => {
+    it("accepts every readable revision without transforming the record", async () => {
       const { readRecord } = await requireRecordSchemaModule();
       const registry = makeRegistry();
       for (const revision of [1, 2]) {
@@ -40,7 +40,7 @@ describe("Issue #2098 Red: record schema compatibility, candidates 001–005", (
   });
 
   describe("U-RECSCHEMA-002", () => {
-    it.fails("returns only a typed finding for unreadable old and new revisions", async () => {
+    it("returns only a typed finding for unreadable old and new revisions", async () => {
       const { readRecord } = await requireRecordSchemaModule();
       const registry = makeRegistry();
       const oldOnly = cloneRegistry(registry);
@@ -74,7 +74,7 @@ describe("Issue #2098 Red: record schema compatibility, candidates 001–005", (
   });
 
   describe("U-RECSCHEMA-003", () => {
-    it.fails("distinguishes missing envelope, invalid revision, ID mismatch, and unknown family", async () => {
+    it("distinguishes missing envelope, invalid revision, ID mismatch, and unknown family", async () => {
       const { readRecord } = await requireRecordSchemaModule();
       const registry = makeRegistry();
       const missingSchemaId = { schema_revision: 2, verdict: "PASS" };
@@ -111,7 +111,7 @@ describe("Issue #2098 Red: record schema compatibility, candidates 001–005", (
   });
 
   describe("U-RECSCHEMA-004", () => {
-    it.fails("reports only the primary read violation and fails closed on an invalid registry", async () => {
+    it("reports only the primary read violation and fails closed on an invalid registry", async () => {
       const { readRecord } = await requireRecordSchemaModule();
       const registry = makeRegistry();
       const mismatch = readRecord({
@@ -156,7 +156,7 @@ describe("Issue #2098 Red: record schema compatibility, candidates 001–005", (
   });
 
   describe("U-RECSCHEMA-005", () => {
-    it.fails("read results are deterministic across calls and registry family ordering", async () => {
+    it("read results are deterministic across calls and registry family ordering", async () => {
       const { readRecord } = await requireRecordSchemaModule();
       const registry = makeRegistry();
       const raw = makeRecord(3);

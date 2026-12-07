@@ -318,7 +318,7 @@ describe("consumer registered guard observation", () => {
   }, 120_000);
 
   for (const test of cases) {
-    it.fails(`CANDIDATE-U-HFACC-020: consumer ${test.name} records the real completed invocation`, () => {
+    it(`CANDIDATE-U-HFACC-020: consumer ${test.name} records the real completed invocation`, () => {
       expect(observed.get(test.name)?.count).toBe(1);
     });
     it(`CANDIDATE-U-HFACC-020: any consumer ${test.name} receipt is valid`, () => {

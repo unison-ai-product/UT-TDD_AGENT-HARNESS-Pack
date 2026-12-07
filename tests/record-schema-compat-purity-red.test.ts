@@ -55,8 +55,8 @@ function impurityReferences(source: string): string[] {
 }
 
 describe("record schema compatibility source boundary", () => {
-  it("Red reason: the implementation is absent from the execution snapshot", async () => {
-    expect(await loadRecordSchemaModule()).toBeNull();
+  it("the compatibility implementation is available in the execution snapshot", async () => {
+    expect(await loadRecordSchemaModule()).not.toBeNull();
     expect(makeRegistry().families).toHaveLength(2);
     expect(makeRecord(1)).toHaveProperty("schema_revision", 1);
   });
@@ -84,7 +84,7 @@ describe("record schema compatibility source boundary", () => {
   });
 
   describe("U-RECSCHEMA-023", () => {
-    it.fails("compatibility decisions use pure inputs", async () => {
+    it("compatibility decisions use pure inputs", async () => {
       await requireRecordSchemaModule();
       expect(impurityReferences(readRecordSchemaSource())).toEqual([]);
     });

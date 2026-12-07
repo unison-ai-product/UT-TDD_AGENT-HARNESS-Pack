@@ -59,7 +59,7 @@ const allowRollback = {
 
 describe("record schema upgrade and rollback decisions", () => {
   describe("U-RECSCHEMA-018", () => {
-    it.fails("a newer unreadable record blocks all rollback", async () => {
+    it("a newer unreadable record blocks all rollback", async () => {
       const { startRollback } = await requireRecordSchemaModule();
       const gate = { proceed: vi.fn() };
 
@@ -89,7 +89,7 @@ describe("record schema upgrade and rollback decisions", () => {
   });
 
   describe("U-RECSCHEMA-019", () => {
-    it.fails("readable rollback scope is allowed and sorted", async () => {
+    it("readable rollback scope is allowed and sorted", async () => {
       const { startRollback } = await requireRecordSchemaModule();
       const gate = { proceed: vi.fn() };
 
@@ -125,7 +125,7 @@ describe("record schema upgrade and rollback decisions", () => {
   });
 
   describe("U-RECSCHEMA-020", () => {
-    it.fails("rollback trusts only matching intact readable backups", async () => {
+    it("rollback trusts only matching intact readable backups", async () => {
       const { startRollback } = await requireRecordSchemaModule();
       const target = makeRegistry();
       const expectedBlocked = (reason: string) => ({
@@ -195,7 +195,7 @@ describe("record schema upgrade and rollback decisions", () => {
   });
 
   describe("U-RECSCHEMA-021", () => {
-    it.fails("rollback is all-or-nothing but reports recoverable scope", async () => {
+    it("rollback is all-or-nothing but reports recoverable scope", async () => {
       const { startRollback } = await requireRecordSchemaModule();
       const gate = { proceed: vi.fn() };
 
@@ -225,7 +225,7 @@ describe("record schema upgrade and rollback decisions", () => {
   });
 
   describe("U-RECSCHEMA-022", () => {
-    it.fails("rollback classifies missing families, inventory and versions", async () => {
+    it("rollback classifies missing families, inventory and versions", async () => {
       const { startRollback } = await requireRecordSchemaModule();
       const target = makeRegistry();
 

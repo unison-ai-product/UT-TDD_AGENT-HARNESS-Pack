@@ -1,14 +1,14 @@
 # v0.2.0-canary.14 リリースノート (下書き)
 
-> 状態: **下書き (準備段階)**。`<TBD:...>` は、リハーサル (pack-release-runbook.md §2〜§6) の実施後に埋める値です。公開は、PO 決定 (#530 の 2026-12-04 control コメント、#2220) の条件をすべて満たしてからです。まだ公開していません。構成は `canary11-release-note-draft.md` に合わせています (版ごとに 1 ファイル)。
+> 状態: **下書き (準備段階)**。公開する SHA (7b940008) の受入 (pack-release-runbook.md §2〜§6) の実測値を、#2220 のコメントから記入しました。公開は、PO 決定 (#530 の 2026-12-04 control コメント、#2220) の条件をすべて満たしてからです。まだ公開していません。構成は `canary11-release-note-draft.md` に合わせています (版ごとに 1 ファイル)。
 
 - tag: `v0.2.0-canary.14` (prerelease。`latest` は変えません)
-- 主題: guard 登録の移行修正と、canary.12 / 13 / 14 の主題の一部 (積み上げ式。canary.12 と canary.13 は公開していません)
-- 固定した source の SHA: `<TBD:source-sha>`
-- C1 (Pack の commit) の SHA: `<TBD:c1-sha>`
-- C2 (`release/` の manifest) の SHA: `<TBD:c2-sha>`
-- 直前の Pack main の SHA (`c2-manifest --previous`): `<TBD:pack-main-sha>`
-- ビルド入力の件数: `<TBD:build-input-count>` 件 (`pack-release-runbook.md` §4.1 の照合で、全件 `ok` であったこと)
+- 主題: guard 登録の移行修正と、canary.12 / 13 / 14 の主題の一部 (積み上げ式。canary.12 と canary.13 は公開しなかった版で、欠番です)
+- 固定した source の SHA: 7b9400087131b194ade1bbb22e91e141089c0093
+- C1 (Pack の commit) の SHA: 83ec08a3bc0408241aa7ebbd7a84a1c493f99b2c
+- C2 (`release/` の manifest) の SHA: a303742f81408bd52cea82081df2bc6af46f34f9
+- 直前の Pack main の SHA (`c2-manifest --previous`): 6e20b95bcb4b90023e44935af0ab6dd8459d2add
+- ビルド入力の件数: 52 件 (`pack-release-runbook.md` §4.1 の照合で、全件 `ok` であったこと)
 
 ## 公開の条件 (PO 決定 2026-12-04、#530 / #2220)
 
@@ -50,7 +50,7 @@ canary.11 の予行では、その場の版上げの後も、既存の環境の 
 ### 落とす前の自動修正 (FR-084 / AC-100、#2074)
 
 - `ut-tdd autofix` を実装しました。整形だけの違いを自動で直し、直せない違反だけを fail にします。実装 (Green): #2110 (merge commit: `ea6575bcf`)。
-- **CI 側 (`autofix --check --base`、L7 020(b)) の step は、`.github/workflows` に配線されていません (2026-12-04 時点)。** 配線する PR (#2074) が公開する head に merge されれば AC-100 は合格、されなければ部分合格 (純関数・CLI・pre-push までは合格で、CI の step は canary.15) です。`<TBD:ac100-ci-wiring>`: 公開前に確定して記入。
+- **CI 側 (`autofix --check --base`、L7 020(b)) の step は、`.github/workflows` に配線されていません (2026-12-04 時点)。** 配線する PR (#2224) は、公開する head (7b940008) に入りません。canary.14 では AC-100 を**部分合格**とします (純関数・CLI・pre-push までは合格で、CI の step (#2224) は canary.15 に回します)。
 
 ### CI の分割 (FR-064 / AC-077 の G1、#2072 / #2178)
 
@@ -102,19 +102,19 @@ canary.11 は、main root でのその場の版上げに対応しています。
 
 3. `node .ut-tdd/bin/ut-tdd.mjs doctor --setup-smoke` が `OK (checked=23, failed=0)` になることを確かめます。
 
-launcher は書き換えません。canary.11 の launcher はそのまま使えます (`<TBD:launcher-check>`: リハーサルで launcher の bytes が変わらないことを確かめた結果を記入)。
+launcher は書き換えません。canary.11 の launcher はそのまま使えます (公開する SHA の受入で、`.ut-tdd/bin/ut-tdd.mjs` の sha256 は更新の前後で同じ であることを確かめました)。
 
 ### リハーサルの結果 (#2220 のコメント)
 
-**リハーサル**として、canary.11 の環境を `d2ec070f4` からの pack でその場で上げ、`doctor --setup-smoke` が 23/23、005B が PASS でした。**公開する SHA での再実測は未実施です** (公開の条件 1 は、公開する SHA の pack で改めて満たす必要があります)。下の表は、公開する SHA での実測を記入する欄です。
+**リハーサル**として、canary.11 の環境を `d2ec070f4` からの pack でその場で上げ、`doctor --setup-smoke` が 23/23、005B が PASS でした。その後、**公開する SHA (7b940008) の pack で同じ受入を再実測し**、公開の条件 1 と 2 を満たしました (#2220 の最新コメント。証跡は `C:/dev/ut-c14-work-20261204/pub-7b940008/`)。下の表は、その実測値です。
 
 | 項目 | 結果 |
 |---|---|
-| `doctor --setup-smoke` (canary.11 から in-place) | `<TBD:setup-smoke-11-to-14>` (23/23 が条件。22/23 以下なら公開しない) |
-| `.claude/settings.json` の差分 | `<TBD:settings-diff>` (guard 登録の移行だけであること) |
-| 005B (in-place で上げた consumer) | `<TBD:005b-inplace>` |
-| 公開する head の harness-check | `<TBD:harness-check-head>` (Green が条件) |
-| 旧 pointer への戻し | `<TBD:rollback-check>` |
+| `doctor --setup-smoke` (canary.11 から in-place) | **23/23** (`checked=23, failed=0`)。rollback 後も 23/23 (23/23 が条件。22/23 以下なら公開しない) |
+| `.claude/settings.json` の差分 | PreToolUse の 2 hook (agent-guard / work-guard) の inline resolver の更新だけ。hook は 7 本のまま。rollback 後の settings は、更新前と `cmp` で一致 (guard 登録の移行だけであること) |
+| 005B (in-place で上げた consumer) | ok (trials 16 件。forced timeout を全 guard で観測) |
+| 公開する head の harness-check | main の harness-check は 7b940008 で **success** (Green が条件) |
+| 旧 pointer への戻し | 旧 pointer に戻した後も `status` が動き、setup-smoke 23/23 |
 
 ## 戻す手順 (rollback)
 
@@ -145,10 +145,10 @@ launcher は書き換えません。canary.11 の launcher はそのまま使え
 
 | asset | sha256 |
 |---|---|
-| `v0.2.0-canary.14.tar.gz` | `<TBD:sha-tar.gz>` |
-| `v0.2.0-canary.14.tar.gz.sha256` | `<TBD:sha-tar.gz.sha256>` |
-| `v0.2.0-canary.14.ut-tdd.mjs` | `<TBD:sha-ut-tdd.mjs>` |
-| `v0.2.0-canary.14.consumer-runtime.json` | `<TBD:sha-consumer-runtime.json>` |
-| `v0.2.0-canary.14.consumer.sha256` | `<TBD:sha-consumer.sha256>` |
+| `v0.2.0-canary.14.tar.gz` | `6354b9477f31b67bacdb5e0505941191c14b8154dfbf6ac8a8166ab293edf82b` |
+| `v0.2.0-canary.14.tar.gz.sha256` | `f61ab8407947ad7f0ad8d0d0ac3c0b397870a8582d88734d886b2e8e3d630e72` |
+| `v0.2.0-canary.14.ut-tdd.mjs` | `3a695ee91f2a57ba3b59aa4e333a21feaeb9d5bd49ff2ac5c65334c2e6e32a3e` |
+| `v0.2.0-canary.14.consumer-runtime.json` | `8690d7ee9e27996b3210af45500a0bcde42ddb26d14fb1941e1e43ddecbf85ab` |
+| `v0.2.0-canary.14.consumer.sha256` | `13303317072cd59efddada051cbdeb16aae19d0a89237eb2d475aed3726796b9` |
 
-consumer anchor (`sha256:...`): `<TBD:consumer-anchor>` (`package` の JSON の `consumerAnchorDigest`。`sha256:` を付けた形で `--expected-consumer-digest` に渡す。`consumer.sha256` の sha256 と同じ値)
+consumer anchor (`sha256:...`): `sha256:13303317072cd59efddada051cbdeb16aae19d0a89237eb2d475aed3726796b9` (`package` の JSON の `consumerAnchorDigest`。`sha256:` を付けた形で `--expected-consumer-digest` に渡す。`consumer.sha256` の sha256 と同じ値)

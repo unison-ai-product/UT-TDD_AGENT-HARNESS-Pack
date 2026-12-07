@@ -1,7 +1,9 @@
 /** Post-publication E4 phase engine. The caller verifies the published inputs first. */
+import { readFileSync } from "node:fs";
 import { posix, win32 } from "node:path";
 import { pathToFileURL } from "node:url";
 import { evaluateE4ToolObservations } from "../src/acceptance/e4-tool-observations.ts";
+import { createStartReservation, phaseManifestFailure, readPhaseReceipts, reservePhaseEvidence, validateEvidenceRoot } from "../src/acceptance/e4-phase-evidence.ts";
 
 const PHASES = ["before", "cold", "warm1", "warm2"];
 const SHA256 = /^[a-f0-9]{64}$/;
@@ -64,6 +66,8 @@ function processFailures(phase, host, request, previousEnd) {
   if (
     !Number.isFinite(observed.startedAt) ||
     !Number.isFinite(observed.endedAt) ||
+    observed.startedAt < 0 ||
+    observed.endedAt < 0 ||
     observed.endedAt < observed.startedAt ||
     observed.startedAt < previousEnd
   ) {
@@ -127,6 +131,7 @@ function observePhase(host, request, options, previousEnd) {
     stdout: typeof host.stdout === "string" ? host.stdout : "",
     hookEvents,
     targets: options.targets,
+    physicalReadback: options.evidenceRoot !== undefined,
     os: options.os,
   });
   const paths = options.os === "win32" ? win32 : posix;
@@ -137,7 +142,9 @@ function observePhase(host, request, options, previousEnd) {
     ...lockFailures(phase, host, lockPath, paths),
   ];
   if (host.sessionId !== tools.sessionId || tools.sessionId !== options.sessionId)
-    failures.push(`session_id_changed:${phase}`);
+    failures.push(
+      options.evidenceRoot === undefined ? `session_id_changed:${phase}` : `e4_session_mismatch:${phase}`,
+    );
   if (!matchesIdentity(host.identity, phase === "before" ? options.baseline : options.target))
     failures.push(`runtime_identity_mismatch:${phase}`);
   if (
@@ -217,11 +224,49 @@ async function runPhase(phase, ordinal, options, deps, evidence, failures, previ
     argv: hostArgv(phase, options),
   };
   evidence.reservations.push({ phase, ordinal });
+  let physical;
+  if (options.evidenceRoot !== undefined) {
+    try {
+      physical = reservePhaseEvidence(options.evidenceRoot, request);
+    } catch {
+      failures.push(`e4_run_invalid:${phase}:evidenceDir`);
+      return;
+    }
+    const failure = phaseManifestFailure(physical);
+    if (failure) {
+      failures.push(failure);
+      return;
+    }
+  }
   try {
-    const host = await deps.runHost({ ...request, argv: [...request.argv] });
+    const host = await deps.runHost({
+      ...request,
+      argv: [...request.argv],
+      ...(physical && {
+        env: {
+          UT_TDD_E4_HOOK_EVIDENCE_DIR: physical.expected.evidenceDir,
+          UT_TDD_E4_RUN_ID: request.runId,
+          UT_TDD_E4_OS: request.os,
+          UT_TDD_E4_PHASE: request.phase,
+        },
+      }),
+    });
     const observed = observePhase(host, request, options, previousEnd);
     evidence.runs.push(observed.run);
     failures.push(...observed.failures);
+    if (physical) {
+      const failure = phaseManifestFailure(physical);
+      if (failure) {
+        failures.push(failure);
+      } else if (
+        !observed.failures.includes(`process_exit_unconfirmed:${phase}`) &&
+        !observed.failures.includes(`process_timing_invalid:${phase}`)
+      ) {
+        const receipts = readPhaseReceipts(physical, observed.run.decisions, host.process);
+        observed.run.guardReceipts = receipts.bound;
+        failures.push(...receipts.failures);
+      }
+    }
   } catch {
     failures.push(`host_observation_failed:${phase}`);
   }
@@ -268,14 +313,11 @@ async function upgradeRuntime(options, deps, evidence, failures) {
   }
 }
 
-/** reserveStart is durable per run and OS. runHost returns after process teardown and the post-run lock check. */
-export async function runAt005Phases(options, deps) {
-  const failures = [];
-  const evidence = { runId: options?.runId, os: options?.os, reservations: [], runs: [] };
+function validPhaseOptions(options) {
   const paths = options?.os === "win32" ? win32 : posix;
   const targets = options?.targets;
   const absolute = (path) => nonempty(path) && paths.isAbsolute(path);
-  if (
+  return !(
     !nonempty(options?.runId) ||
     !SESSION_ID.test(options.sessionId) ||
     !["win32", "linux"].includes(options.os) ||
@@ -294,7 +336,14 @@ export async function runAt005Phases(options, deps) {
     !validSubject(options.target) ||
     (options.baseline.releaseId === options.target.releaseId &&
       options.baseline.compiledEsmDigest === options.target.compiledEsmDigest)
-  ) {
+  );
+}
+
+/** reserveStart is durable per run and OS. runHost returns after process teardown and the post-run lock check. */
+export async function runAt005Phases(options, deps) {
+  const failures = [];
+  const evidence = { runId: options?.runId, os: options?.os, reservations: [], runs: [] };
+  if (!validPhaseOptions(options)) {
     return { ok: false, failures: ["phase_inputs_invalid"], evidence };
   }
   let previousEnd = -Infinity;
@@ -316,9 +365,43 @@ export async function runAt005Phases(options, deps) {
   };
 }
 
+export async function runAt005Cli(args, deps, streams = process) {
+  const fail = (message) => {
+    streams.stderr.write(`${message}\n`);
+    return 2;
+  };
+  const disconnected = "E4 public host adapter is not connected. No acceptance run was performed.";
+  if (args.length === 0) return fail(disconnected);
+  if (args.length !== 2 || args[0] !== "--config" || !args[1]) {
+    return fail("E4 config usage: --config <trusted-run-config.json>");
+  }
+  let config;
+  try {
+    config = JSON.parse(readFileSync(args[1], "utf8"));
+  } catch (error) {
+    return fail(error?.code === "ENOENT"
+      ? "E4 config file does not exist."
+      : "E4 config file could not be read as JSON.");
+  }
+  if (!validPhaseOptions(config) || typeof config.evidenceRoot !== "string") {
+    return fail("E4 config is invalid.");
+  }
+  try {
+    validateEvidenceRoot(config.evidenceRoot);
+  } catch {
+    return fail("E4 config evidence root is invalid.");
+  }
+  if (["runHost", "upgrade"].some((key) => typeof deps?.[key] !== "function")) {
+    return fail(disconnected);
+  }
+  const result = await runAt005Phases(config, {
+    ...deps,
+    reserveStart: deps.reserveStart ?? createStartReservation(config.evidenceRoot, PHASES),
+  });
+  streams.stdout.write(`${JSON.stringify(result)}\n`);
+  return result.ok ? 0 : 1;
+}
+
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.stderr.write(
-    "E4 public host adapter is not connected. No acceptance run was performed.\n",
-  );
-  process.exitCode = 2;
+  process.exitCode = await runAt005Cli(process.argv.slice(2));
 }

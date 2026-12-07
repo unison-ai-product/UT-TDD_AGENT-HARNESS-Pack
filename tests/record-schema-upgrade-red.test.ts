@@ -61,7 +61,7 @@ const allowRollback = {
 
 describe("record schema upgrade and rollback decisions", () => {
   describe("U-RECSCHEMA-014", () => {
-    it.fails("one unreadable installed record prevents upgrade", async () => {
+    it("one unreadable installed record prevents upgrade", async () => {
       const { startUpgrade } = await requireRecordSchemaModule();
       const gate = { proceed: vi.fn() };
       const next = withReviewVersions(makeRegistry(), [2, 3], 3);
@@ -88,7 +88,7 @@ describe("record schema upgrade and rollback decisions", () => {
   });
 
   describe("U-RECSCHEMA-015", () => {
-    it.fails("upgrade scans every record and proceeds exactly once", async () => {
+    it("upgrade scans every record and proceeds exactly once", async () => {
       const { startUpgrade } = await requireRecordSchemaModule();
       const next = withReviewVersions(makeRegistry(), [2, 3], 3);
 
@@ -165,7 +165,7 @@ describe("record schema upgrade and rollback decisions", () => {
   });
 
   describe("U-RECSCHEMA-016", () => {
-    it.fails("upgrade requires complete readable inventory", async () => {
+    it("upgrade requires complete readable inventory", async () => {
       const { startUpgrade } = await requireRecordSchemaModule();
       const next = withReviewVersions(makeRegistry(), [2, 3], 3);
 
@@ -220,7 +220,7 @@ describe("record schema upgrade and rollback decisions", () => {
   });
 
   describe("U-RECSCHEMA-017", () => {
-    it.fails("upgrade and rollback decisions are deterministic and precede proceed", async () => {
+    it("upgrade and rollback decisions are deterministic and precede proceed", async () => {
       const { startRollback, startUpgrade } = await requireRecordSchemaModule();
       const next = withReviewVersions(makeRegistry(), [2, 3], 3);
       const upgradeInput: Parameters<typeof startUpgrade>[0] = {

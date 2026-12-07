@@ -13,6 +13,7 @@ const DOC = githubExpression("needs.classify.outputs.lane == 'doc'");
 const ALWAYS = githubExpression("always()");
 const DOC_DOCTOR = "node src/cli.ts doctor --profile source-doc-lane";
 const DB_REBUILD = "node src/cli.ts db rebuild --json";
+const REGENERATE_CHECK = "node src/cli.ts regenerate --check";
 const AGGREGATE_LEGS = [
   "classify",
   "harness-check-pr-discipline",
@@ -95,6 +96,20 @@ fi`,
       run("doc lane checks (readability / rule-drift)", "npm run test:doc-lane", DOC),
       run("doc lane source doctor", DOC_DOCTOR, DOC),
       run("lint (biome)", "npm run lint"),
+      step("autofix check (FR-084、読み取り専用・fail-close)", {
+        env: {
+          EVENT_NAME: githubExpression("github.event_name"),
+          PR_BASE_SHA: githubExpression("github.event.pull_request.base.sha"),
+          PUSH_BEFORE_SHA: githubExpression("github.event.before"),
+        },
+        run: `if [ "$EVENT_NAME" = "pull_request" ]; then
+  AUTOFIX_BASE="$PR_BASE_SHA"
+else
+  AUTOFIX_BASE="$PUSH_BEFORE_SHA"
+fi
+node src/cli.ts autofix --check --base "$AUTOFIX_BASE"
+`,
+      }),
       run(
         "audit quality (gate findings)",
         "node src/cli.ts audit quality --include-tests --limit 20",
@@ -104,6 +119,7 @@ fi`,
         env: { GH_TOKEN: githubExpression("github.token") },
         run: "node src/cli.ts roadmap check",
       }),
+      run("derived regenerate check (FR-080)", REGENERATE_CHECK),
     ],
     "harness-check-linux": [
       ...common,
@@ -164,11 +180,20 @@ export const REQUIRED_AGGREGATE_COMMAND = [
   ...AGGREGATE_RESULT_KEYS.slice(1).map((key) => `test "$${key}" = "success"`),
 ].join("\n");
 
+/** FR-080 (#2159): regenerate --check の job の結果だけを参照する集約の専用 step (L6 derived-regeneration §6.1)。 */
+const REGENERATE_AGGREGATE_STEP = step("require derived regenerate check (FR-080)", {
+  env: { REGEN_CHECK_RESULT: githubExpression("needs.harness-check-static.result") },
+  run: 'test "$REGEN_CHECK_RESULT" = "success"',
+});
+
 export function sourceAggregateSteps(): object[] {
-  return harnessAggregateSteps(REQUIRED_AGGREGATE_COMMAND).map((step) =>
+  return harnessAggregateSteps(REQUIRED_AGGREGATE_COMMAND).flatMap((step) =>
     (step as { name?: string }).name === "require harness and Node generation success"
-      ? { ...step, env: { ...AGGREGATE_RESULT_ENV, ...AGGREGATE_LANE_ENV } }
-      : step,
+      ? [
+          { ...step, env: { ...AGGREGATE_RESULT_ENV, ...AGGREGATE_LANE_ENV } },
+          REGENERATE_AGGREGATE_STEP,
+        ]
+      : [step],
   );
 }
 

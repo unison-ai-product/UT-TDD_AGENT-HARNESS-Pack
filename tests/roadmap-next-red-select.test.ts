@@ -77,7 +77,7 @@ describe("issue #2111 precondition: fixture と未実装の理由", () => {
     expect(reorder(shuffled)).toEqual(input);
   });
 
-  it("CLI は fixture の環境 (fake の gh だけの PATH、logger) で正常に起動し、roadmap は未登録の command である", () => {
+  it("CLI は fixture の環境 (fake の gh だけの PATH、logger) で正常に起動し、正本の無い project で選定の行を出さない", () => {
     const { dir, ghLog } = makeProject();
     try {
       const help = runCliHelp(dir, ghLog);
@@ -101,7 +101,7 @@ describe("issue #2111 precondition: fixture と未実装の理由", () => {
 });
 
 describe("issue #2111 Red: roadmap next 純粋関数 (FR-082 / AC-098 a〜j)", () => {
-  it.fails("CANDIDATE-U-RMNEXT-001 (AC-098 a): same input gives the same result and the same bytes", async () => {
+  it("CANDIDATE-U-RMNEXT-001 (AC-098 a): same input gives the same result and the same bytes", async () => {
     const input = makeInput(baseSpecs());
     const first = await run(input);
     const second = await run(input);
@@ -118,7 +118,7 @@ describe("issue #2111 Red: roadmap next 純粋関数 (FR-082 / AC-098 a〜j)", (
     expect(JSON.parse(first.json.stdout).schema_version).toBe("roadmap-next.v1");
   });
 
-  it.fails("CANDIDATE-U-RMNEXT-002 (AC-098 b): an issue blocked by an open issue is not selected", async () => {
+  it("CANDIDATE-U-RMNEXT-002 (AC-098 b): an issue blocked by an open issue is not selected", async () => {
     const r = await run(
       makeInput([
         spec(160, {
@@ -135,7 +135,7 @@ describe("issue #2111 Red: roadmap next 純粋関数 (FR-082 / AC-098 a〜j)", (
     expect(r.result.candidates).toEqual([162]);
   });
 
-  it.fails("CANDIDATE-U-RMNEXT-002b (AC-098 b): a resolved dependency is not excluded; one open of many still excludes", async () => {
+  it("CANDIDATE-U-RMNEXT-002b (AC-098 b): a resolved dependency is not excluded; one open of many still excludes", async () => {
     const closed = await run(
       makeInput([
         spec(160, {
@@ -167,7 +167,7 @@ describe("issue #2111 Red: roadmap next 純粋関数 (FR-082 / AC-098 a〜j)", (
     expect(mixed.result.selected?.number).toBe(162);
   });
 
-  it.fails("CANDIDATE-U-RMNEXT-002c (AC-098 b): an incomplete blockedBy page is treated as unresolved", async () => {
+  it("CANDIDATE-U-RMNEXT-002c (AC-098 b): an incomplete blockedBy page is treated as unresolved", async () => {
     const build = (complete: boolean) =>
       makeInput([
         spec(160, {
@@ -188,7 +188,7 @@ describe("issue #2111 Red: roadmap next 純粋関数 (FR-082 / AC-098 a〜j)", (
     expect((await run(build(true))).result.selected?.number).toBe(160);
   });
 
-  it.fails("CANDIDATE-U-RMNEXT-003 (AC-098 c): no ready work prints one fixed line and exits 0", async () => {
+  it("CANDIDATE-U-RMNEXT-003 (AC-098 c): no ready work prints one fixed line and exits 0", async () => {
     const r = await run(makeInput([spec(170, { start: "claimed" })]));
     expect(r.result.outcome).toBe("none");
     expect(lines(r.text.stdout)).toEqual([NONE_LINE]);
@@ -196,7 +196,7 @@ describe("issue #2111 Red: roadmap next 純粋関数 (FR-082 / AC-098 a〜j)", (
     expect(r.result.selected).toBeNull();
   });
 
-  it.fails("CANDIDATE-U-RMNEXT-004 (AC-098 d): a PR without a stage-linked issue warns, then fails after the period", async () => {
+  it("CANDIDATE-U-RMNEXT-004 (AC-098 d): a PR without a stage-linked issue warns, then fails after the period", async () => {
     const prs = [pr({ number: 301, body: "Refs #999" }), pr({ number: 302, body: "Refs #102" })];
     const cases: Array<[string | null, number, "warning" | "fail", number]> = [
       ["2026-12-15T00:00:00Z", NOW_MS, "warning", 0],
@@ -219,7 +219,7 @@ describe("issue #2111 Red: roadmap next 純粋関数 (FR-082 / AC-098 a〜j)", (
     }
   });
 
-  it.fails("CANDIDATE-U-RMNEXT-004b (AC-098 d): body parsing, exempt labels, draft, closed and missing references", async () => {
+  it("CANDIDATE-U-RMNEXT-004b (AC-098 d): body parsing, exempt labels, draft, closed and missing references", async () => {
     const specs = [
       spec(102, { priority: "priority:P0" }),
       spec(103, { subIssueTotal: 1 }),
@@ -246,14 +246,14 @@ describe("issue #2111 Red: roadmap next 純粋関数 (FR-082 / AC-098 a〜j)", (
     }
   });
 
-  it.fails("CANDIDATE-U-RMNEXT-006 (AC-098 f): priority is the first key", async () => {
+  it("CANDIDATE-U-RMNEXT-006 (AC-098 f): priority is the first key", async () => {
     const r = await run(makeInput(baseSpecs()));
     expect(r.result.selected?.number).toBe(102);
     expect(r.result.selected?.decidedBy).toBe("priority");
     expect(r.result.candidates).toEqual([102, 101]);
   });
 
-  it.fails("CANDIDATE-U-RMNEXT-007 (AC-098 g): oldest first, number last, createdAt compared as time", async () => {
+  it("CANDIDATE-U-RMNEXT-007 (AC-098 g): oldest first, number last, createdAt compared as time", async () => {
     const one = await run(
       makeInput([
         spec(103, { priority: "priority:P1", createdAt: "2026-11-20T00:00:00Z" }),
@@ -283,7 +283,7 @@ describe("issue #2111 Red: roadmap next 純粋関数 (FR-082 / AC-098 a〜j)", (
     expect(offset.result.selected?.decidedBy).toBe("createdAt");
   });
 
-  it.fails("CANDIDATE-U-RMNEXT-008 (AC-098 h): claimed, in-progress and unknown starts are excluded", async () => {
+  it("CANDIDATE-U-RMNEXT-008 (AC-098 h): claimed, in-progress and unknown starts are excluded", async () => {
     const base = (start131: IssueSpec["start"]): IssueSpec[] => [
       spec(130, { priority: "priority:P0", createdAt: "2026-11-01T00:00:00Z", start: "claimed" }),
       spec(132, {
@@ -305,7 +305,7 @@ describe("issue #2111 Red: roadmap next 純粋関数 (FR-082 / AC-098 a〜j)", (
     }
   });
 
-  it.fails("CANDIDATE-U-RMNEXT-009 (AC-098 i): an unmet or unknown entry condition excludes the issue", async () => {
+  it("CANDIDATE-U-RMNEXT-009 (AC-098 i): an unmet or unknown entry condition excludes the issue", async () => {
     const specs = [
       spec(140, { stage: "S02", priority: "priority:P0", createdAt: "2026-11-01T00:00:00Z" }),
       spec(141, { priority: "priority:P2", createdAt: "2026-11-10T00:00:00Z" }),
