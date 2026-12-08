@@ -156,35 +156,57 @@ function aggregateFindings(parts: {
     ...stringEnv(aggregate.env),
     ...stringEnv(step.env),
   });
-  const runSteps = steps(aggregate).filter((step) => typeof step.run === "string");
-  const refersToCheck = (step: Json) =>
-    Object.values(envOf(step)).some((value) => RESULT_REF.exec(value)?.[1] === check.jobId);
-  const findings: CiFinding[] = [];
-  if (!runSteps.some(refersToCheck))
-    findings.push({ rule: "derived-ci-aggregate-ignores", subject: AGGREGATE_JOB });
-  if (
-    runSteps.some((step) =>
-      Object.values(envOf(step)).some((value) => value.includes("${{") && !RESULT_REF.test(value)),
-    )
-  )
-    findings.push({ rule: "derived-ci-unsupported-expression", subject: AGGREGATE_JOB });
-  if (findings.length > 0) return findings;
-  // step は順に実行され、最初に 0 以外で終わった step で job が失敗する。
-  const runsAlways = (step: Json) =>
-    (step.if === undefined || ALWAYS.test(String(step.if).trim())) &&
-    isFalse(step["continue-on-error"]) &&
-    isFalse(aggregate["continue-on-error"]);
-  const propagates = runSteps.filter(runsAlways).some((step) => {
+  // 対象は --check の job の結果を参照する step だけ (L6 §6.1)。他の step は実行も式の検査もしない。
+  const referring = steps(aggregate)
+    .filter((step) => typeof step.run === "string")
+    .filter((step) =>
+      Object.values(envOf(step)).some((value) => RESULT_REF.exec(value)?.[1] === check.jobId),
+    );
+  if (referring.length === 0)
+    return [{ rule: "derived-ci-aggregate-ignores", subject: AGGREGATE_JOB }];
+  const unsupported = (step: Json) =>
+    String(step.run).includes("${{") ||
+    Object.values(envOf(step)).some((value) => value.includes("${{") && !RESULT_REF.test(value));
+  const shellOverridden = (step: Json) =>
+    step.shell !== undefined ||
+    asRecord(asRecord(aggregate.defaults).run).shell !== undefined ||
+    asRecord(asRecord(document.defaults).run).shell !== undefined;
+  // 評価可能: 式を含まず、必ず実行され (if 無し・always())、失敗が job に伝わり、shell を上書きしない。
+  // 評価できない参照 step を無視してよいのは、後続の step が先行 step の失敗を打ち消せないため。
+  const evaluable = referring.filter(
+    (step) =>
+      !unsupported(step) &&
+      (step.if === undefined || ALWAYS.test(String(step.if).trim())) &&
+      isFalse(step["continue-on-error"]) &&
+      isFalse(aggregate["continue-on-error"]) &&
+      !shellOverridden(step),
+  );
+  if (evaluable.length === 0 && referring.some(unsupported))
+    return [{ rule: "derived-ci-unsupported-expression", subject: AGGREGATE_JOB }];
+  // 失敗側 (--check の job だけ failure) と成功側 (全 job success) の対照で評価する。runScript には
+  // 合成した env だけを渡す (GitHub の既定の環境変数に頼る script は成功側で 0 にならず、伝播と見なさない)。
+  const exitWith = (step: Json, checkResult: "failure" | "success") => {
     const runEnv: Record<string, string> = {};
     for (const [key, value] of Object.entries(envOf(step))) {
       const ref = RESULT_REF.exec(value)?.[1];
-      runEnv[key] = ref === undefined ? value : ref === check.jobId ? "failure" : "success";
+      runEnv[key] = ref === undefined ? value : ref === check.jobId ? checkResult : "success";
     }
-    return runScript(String(step.run), runEnv) !== 0;
-  });
-  if (!propagates)
-    findings.push({ rule: "derived-ci-aggregate-passes-on-failure", subject: AGGREGATE_JOB });
-  return findings;
+    return runScript(String(step.run), runEnv);
+  };
+  let failsOnSuccess = false;
+  for (const step of evaluable) {
+    if (exitWith(step, "failure") === 0) continue;
+    if (exitWith(step, "success") === 0) return [];
+    failsOnSuccess = true;
+  }
+  return [
+    {
+      rule: failsOnSuccess
+        ? "derived-ci-aggregate-fails-on-success"
+        : "derived-ci-aggregate-passes-on-failure",
+      subject: AGGREGATE_JOB,
+    },
+  ];
 }
 
 export function analyzeRegenerateCiWiring(

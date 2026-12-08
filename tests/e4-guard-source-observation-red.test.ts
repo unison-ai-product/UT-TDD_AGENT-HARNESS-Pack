@@ -213,7 +213,7 @@ describe("E4 real source guards", () => {
     }
   });
 
-  it.fails.each(cases)("records the completed $guard $decision invocation", (item) => {
+  it.each(cases)("records the completed $guard $decision invocation", (item) => {
     const observed = optIn.get(key(item));
     if (!observed) throw new Error("missing setup observation");
     expect(observed.records).toHaveLength(1);
@@ -360,7 +360,7 @@ describe("E4 real source guards", () => {
         expect(readdirSync(observation.hooks)).toEqual([relative(observation.hooks, path)]);
       }
     });
-    it.fails("attempts completion against an existing receipt without clobbering it", () => {
+    it("attempts completion against an existing receipt without clobbering it", () => {
       expect(events.filter((event) => event.op === "collision-injected")).toHaveLength(1);
     });
   });
@@ -443,7 +443,7 @@ describe("E4 real source guards", () => {
         }
       }
     });
-    it.fails("records both distinct invocations without clobbering", () => {
+    it("records both distinct invocations without clobbering", () => {
       expect(records).toHaveLength(2);
     });
   });

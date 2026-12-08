@@ -215,9 +215,9 @@ export async function moduleLoadState(
   return "loaded";
 }
 
-/** 027 の本番相当の runScript: 実際の bash を起動する。env は渡したものだけ (PATH を除く)。 */
+/** 027 の本番相当の runScript: 実際の bash を GitHub Actions の既定 (`bash -e`) で起動する (L6 §6.1)。env は渡したものだけ (PATH を除く)。 */
 export function bashRunScript(script: string, env: Record<string, string>): number {
-  const run = spawnSync("bash", ["-c", script], {
+  const run = spawnSync("bash", ["-e", "-c", script], {
     env: { PATH: process.env.PATH ?? "", ...env },
     encoding: "utf8",
     windowsHide: true,
@@ -240,8 +240,8 @@ export function workflowYaml(options: WorkflowOptions = {}): string {
   const step = options.step ?? "ut-tdd regenerate --check";
   const needs = (options.needs ?? ["classify", "regen-check"]).join(", ");
   const env = options.aggregateEnv ?? [
-    "CLASSIFY_RESULT: ${{ needs.classify.result }}",
-    "REGEN_RESULT: ${{ needs.regen-check.result }}",
+    `CLASSIFY_RESULT: \${{ needs.classify.result }}`,
+    `REGEN_RESULT: \${{ needs.regen-check.result }}`,
   ];
   const run =
     options.aggregateRun ??

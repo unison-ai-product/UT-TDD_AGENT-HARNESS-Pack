@@ -48,10 +48,12 @@ describe("Issue #1981 Red: harness-check Linux job split", () => {
     expect(githubTrackedPreflight).toMatch(/^git version /);
     expect(trackedGithubFiles.filter((path) => /branch[-_ ]protection/i.test(path))).toEqual([]);
     // #2084 (FR-081): static job の roadmap check を全 lane/event に 1 件ずつ足した。
-    expect(manifest.full.pull_request).toHaveLength(15);
-    expect(manifest.full.push).toHaveLength(13);
-    expect(manifest.doc.pull_request).toHaveLength(12);
-    expect(manifest.doc.push).toHaveLength(10);
+    // #2159 (FR-080): static job の derived regenerate check も同様に 1 件ずつ足した。
+    // #2074 (FR-084): static job の autofix check も同様に 1 件ずつ足した。
+    expect(manifest.full.pull_request).toHaveLength(17);
+    expect(manifest.full.push).toHaveLength(15);
+    expect(manifest.doc.pull_request).toHaveLength(14);
+    expect(manifest.doc.push).toHaveLength(12);
 
     for (const mutated of mutations.removed)
       expect(planDiffers(mutated, "full", "pull_request")).toBe(true);

@@ -29,7 +29,7 @@ function expectFinding(result: unknown, rule: string, expected: Partial<Finding>
 
 describe("Issue #2098 Red: record schema writes and migration, candidates 006–013", () => {
   describe("U-RECSCHEMA-006", () => {
-    it.fails("only the writable revision is emitted and denied writes have no side effects", async () => {
+    it("only the writable revision is emitted and denied writes have no side effects", async () => {
       const { writeRecord } = await requireRecordSchemaModule();
       const registry = makeRegistry();
 
@@ -78,7 +78,7 @@ describe("Issue #2098 Red: record schema writes and migration, candidates 006–
   });
 
   describe("U-RECSCHEMA-007", () => {
-    it.fails("body cannot override the envelope and invalid families or registries do not write", async () => {
+    it("body cannot override the envelope and invalid families or registries do not write", async () => {
       const { writeRecord } = await requireRecordSchemaModule();
       const registry = makeRegistry();
       const invalidRegistry = cloneRegistry(registry);
@@ -124,14 +124,16 @@ describe("Issue #2098 Red: record schema writes and migration, candidates 006–
           },
           { writeFile: (path, text) => writes.push({ path, text }) },
         );
-        expectRule(result, testCase.rule, testCase.reason);
+        expect(result).toMatchObject({ ok: false });
+        if (result.ok) throw new Error("Expected write to be denied");
+        expectRule(result.finding, testCase.rule, testCase.reason);
         expect(writes).toEqual([]);
       }
     });
   });
 
   describe("U-RECSCHEMA-008", () => {
-    it.fails("writes canonical bytes independent of input key order and round-trips through readRecord", async () => {
+    it("writes canonical bytes independent of input key order and round-trips through readRecord", async () => {
       const { readRecord, writeRecord } = await requireRecordSchemaModule();
       const registry = makeRegistry();
       const expectedText =
@@ -163,7 +165,7 @@ describe("Issue #2098 Red: record schema writes and migration, candidates 006–
   });
 
   describe("U-RECSCHEMA-009", () => {
-    it.fails("a successful write calls the injected writer once at the requested path", async () => {
+    it("a successful write calls the injected writer once at the requested path", async () => {
       const { writeRecord } = await requireRecordSchemaModule();
       const writes: Array<{ path: string; text: string }> = [];
       const result = writeRecord(
@@ -182,7 +184,7 @@ describe("Issue #2098 Red: record schema writes and migration, candidates 006–
   });
 
   describe("U-RECSCHEMA-010", () => {
-    it.fails("a writable bump requires a non-empty migration_ref field", async () => {
+    it("a writable bump requires a non-empty migration_ref field", async () => {
       const { checkWritableBump } = await requireRecordSchemaModule();
       const prev = makeRegistry();
       const exists = () => true;
@@ -230,7 +232,7 @@ describe("Issue #2098 Red: record schema writes and migration, candidates 006–
   });
 
   describe("U-RECSCHEMA-011", () => {
-    it.fails("validates migration reference format, range, existence, and repo-relative paths", async () => {
+    it("validates migration reference format, range, existence, and repo-relative paths", async () => {
       const { checkWritableBump } = await requireRecordSchemaModule();
       const prev = makeRegistry();
       const makeNext = (migrationRef: unknown): SchemaRegistry => {
@@ -273,7 +275,7 @@ describe("Issue #2098 Red: record schema writes and migration, candidates 006–
   });
 
   describe("U-RECSCHEMA-012", () => {
-    it.fails("checks unchanged versions, new families, downgrade, multi-step bump, and registry invariants", async () => {
+    it("checks unchanged versions, new families, downgrade, multi-step bump, and registry invariants", async () => {
       const { checkWritableBump, validateSchemaRegistry } = await requireRecordSchemaModule();
       const prev = makeRegistry();
       const noPath = { exists: () => true };
@@ -301,12 +303,14 @@ describe("Issue #2098 Red: record schema writes and migration, candidates 006–
         reason: "writable-lowered",
       });
 
-      const multiStep = cloneRegistry(prev);
+      const multiStepPrev = cloneRegistry(prev);
+      registryWithFamily(multiStepPrev, "review-verdict").writable_version = 1;
+      const multiStep = cloneRegistry(multiStepPrev);
       const multiFamily = registryWithFamily(multiStep, "review-verdict");
       multiFamily.readable_versions = [1, 2, 3];
       multiFamily.writable_version = 3;
       multiFamily.migration_ref = "docs/m.md#1-to-3";
-      expect(checkWritableBump(prev, multiStep, noPath)).toEqual([]);
+      expect(checkWritableBump(multiStepPrev, multiStep, noPath)).toEqual([]);
 
       const invalidCases: Array<{ registry: SchemaRegistry; reason: string; subject?: string }> =
         [];
@@ -366,7 +370,7 @@ describe("Issue #2098 Red: record schema writes and migration, candidates 006–
   });
 
   describe("U-RECSCHEMA-013", () => {
-    it.fails("reports only the invalid family's bump and keeps findings sorted", async () => {
+    it("reports only the invalid family's bump and keeps findings sorted", async () => {
       const { checkWritableBump } = await requireRecordSchemaModule();
       const prev = makeRegistry();
       const next = cloneRegistry(prev);
