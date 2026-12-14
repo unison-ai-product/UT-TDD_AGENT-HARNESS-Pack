@@ -106,16 +106,16 @@ free-form メタデータ) が担う。
 > 不足 doc の起票/作成 → 実装、段階順)。「画面 mock をいきなり作る」前に、まず本節で per-layer の
 > FE/UI 設計 doc 集合を確定する。
 
-| L 層 | FE/UI 設計ドキュメント (定義) | 役割 | 業界標準対応 | harness 現状 |
+| L 層 | FE/UI 設計ドキュメント (定義) | 役割 | 業界標準対応 | consumer 向けの扱い |
 |---|---|---|---|---|
 | **L0** 企画 | (FE 固有 doc 無し) | UI を持つ製品か否かの方針は L0 概念で言及 | — | N/A |
-| **L1** 要求定義 | 画面要求 (`screen-requirements`) | 画面一覧 (初期) + 各画面の役割 + UX 横断原則 | ISO 29148 StRS / 画面一覧(初期) | ✓ `L1-requirements/screen-requirements.md` |
-| **L2** 画面設計 | 画面一覧 (`screen-list`) / 画面遷移 (`screen-flow`) / UI 要素 (`ui-element`) / ワイヤーモック (`wireframe`) | 画面の棚卸し + 遷移 + 部品契約 + Low-Fi mock | arc42 §8 / ISO 9241 / 画面設計 + 画面モックアップ作成ガイド | ✓ `L2-screen/*` (G2 freeze 済) |
-| **L3** 要件定義 | **画面/UI の機能要件 + 画面 AC** (`screen-functional`) | 画面の振る舞い・入出力・状態遷移を SyRS/AC として確定 | ISO 29148 SyRS + BDD GWT | **body 起票済**: `docs/design/harness/L3-functional/screen-functional.md` (confirmed, PLAN-L3-06) |
-| **L4** 基本設計 | **UI 設計標準 + UI 部品カタログ + design tokens** (`ui-standard`) | 再利用 FE 設計標準 = `data` (DB 設計標準) の FE 対応物 (§1b) | Nablarch UI標準(画面)/UI部品カタログ/共通コンポーネント設計標準 | ✓ `L4-basic-design/ui-standard.md` + `tokens.yaml` (confirmed) |
-| **L5** 詳細設計 | **FE 内部設計** (`ui-detail`): コンポーネント分割 / 状態管理 / ルーティング / 画面内部処理 | 画面の内部構造を IEEE 1016 SDD 相当で詳細化 | IEEE 1016 SDD / UML | **body 起票済**: `docs/design/harness/L5-detailed-design/ui-detail.md` (confirmed, PLAN-L5-09) |
-| **L6** 機能設計 | **per-screen 機能設計** (`screen-spec`): 画面ごとの項目定義 / イベント / バリデーション / 画面内遷移 | 画面 1 枚を関数仕様粒度で確定 (= L7 単体テスト設計の対) | Nablarch システム機能設計書(画面) | **body 起票済**: `docs/design/harness/L6-function-design/screen-spec.md` (confirmed, PLAN-L6-36) |
-| **L7** 実装 | `src/web` 実装コード + FE テストコード | component-derived 実装 (TDD) | ISO 12207 製造 | (L7-141 で未着手) |
+| **L1** 要求定義 | 画面要求 (`screen`) | 画面一覧 (初期) + 各画面の役割 + UX 横断原則 | ISO 29148 StRS / 画面一覧(初期) | consumer が起票する (`VALID_SUB_DOCS[L1]` 登録済 slug は `screen`。専用テンプレートは無く、`L1-requirements.md` の front matter を流用して L1 層の別文書を作り `sub_doc: screen` を付ける。harness 自身の例は `docs/design/harness/L1-requirements/screen-requirements.md`) |
+| **L2** 画面設計 | 画面一覧 (`screen-list`) / 画面遷移 (`screen-flow`) / UI 要素 (`ui-element`) / ワイヤーモック (`wireframe`) | 画面の棚卸し + 遷移 + 部品契約 + Low-Fi mock | arc42 §8 / ISO 9241 / 画面設計 + 画面モックアップ作成ガイド | consumer が起票する (`VALID_SUB_DOCS[L2]` 登録済 slug、vmodel テンプレート `L2-screen-list.md`) |
+| **L3** 要件定義 | **画面/UI の機能要件 + 画面 AC** (`screen-functional`) | 画面の振る舞い・入出力・状態遷移を SyRS/AC として確定 | ISO 29148 SyRS + BDD GWT | consumer が起票する (`VALID_SUB_DOCS[L3]` 登録済 slug、vmodel テンプレート `L3-functional-requirements.md`) |
+| **L4** 基本設計 | **UI 設計標準 + UI 部品カタログ + design tokens** (`ui-standard`) | 再利用 FE 設計標準 = `data` (DB 設計標準) の FE 対応物 (§1b) | Nablarch UI標準(画面)/UI部品カタログ/共通コンポーネント設計標準 | **consumer 向け標準として維持**: vmodel テンプレート `docs/templates/vmodel/L4-ui-standard.md` を正本とし、`ut-tdd vmodel template --slot DOC-L4-UI-STANDARD` (または `--required`) が consumer の `docs/design/L4-basic-design/ui-standard.md` へ配る (#1226) |
+| **L5** 詳細設計 | **FE 内部設計** (`ui-detail`): コンポーネント分割 / 状態管理 / ルーティング / 画面内部処理 | 画面の内部構造を IEEE 1016 SDD 相当で詳細化 | IEEE 1016 SDD / UML | consumer が起票する (`VALID_SUB_DOCS[L5]` 登録済 slug、vmodel テンプレート `L5-module-decomposition.md`) |
+| **L6** 機能設計 | **per-screen 機能設計** (`screen-spec`): 画面ごとの項目定義 / イベント / バリデーション / 画面内遷移 | 画面 1 枚を関数仕様粒度で確定 (= L7 単体テスト設計の対) | Nablarch システム機能設計書(画面) | consumer が起票する (`VALID_SUB_DOCS[L6]` 登録済 slug、vmodel テンプレート `L6-function-spec.md`) |
+| **L7** 実装 | consumer の FE 実装コード (例: `src/web`) + FE テストコード | component-derived 実装 (TDD) | ISO 12207 製造 | consumer の実装 (harness は規定しない) |
 | **L8** 結合テスト | FE 結合テスト設計/実施 (UI↔API/状態境界) | 単体テスト仕様書(画面) 相当 | ISO 29119-3 / 単体テスト仕様書(画面) | `test-design/L8-integration-test-design.md` (FE 観点は未充足) |
 | **L9** 総合テスト | 画面横断 visual/a11y 一貫性の総合テスト | L4 ui-standard の対 (V-pair L4↔L9) | ISO 29119-3 | `test-design/L9-system-test-design.md` (FE 観点は未充足) |
 | **L10** UX 磨き | FE デザイン確定 / UX 検証 (WCAG、impl 後) | 実装済 UI を磨き WCAG 実比検証 (L2 の右腕ペア) | WCAG 2.2 / ISO 9241-110 | placeholder `L10-ux/visual-design.md` |
@@ -130,12 +130,12 @@ free-form メタデータ) が担う。
 >
 > | 層 | slug | 区分 | slot | body (起票→作成) |
 > |---|---|---|---|---|
-> | L3 | `screen-functional` | ② プロダクト選択 (UI 有時) | ✓ `VALID_SUB_DOCS[L3]` | ✓ `docs/design/harness/L3-functional/screen-functional.md` |
-> | L4 | `ui-standard` | ② プロダクト選択 (UI 有時) | ✓ `VALID_SUB_DOCS[L4]` | ✓ `ui-standard.md` (confirmed) |
-> | L5 | `ui-detail` | ② プロダクト選択 (UI 有時) | ✓ `VALID_SUB_DOCS[L5]` | ✓ `docs/design/harness/L5-detailed-design/ui-detail.md` |
-> | L6 | `screen-spec` | ② プロダクト選択 (UI 有時) | ✓ `VALID_SUB_DOCS[L6]` | ✓ `docs/design/harness/L6-function-design/screen-spec.md` |
+> | L3 | `screen-functional` | ② プロダクト選択 (UI 有時) | ✓ `VALID_SUB_DOCS[L3]` | consumer が起票 (テンプレート配布) |
+> | L4 | `ui-standard` | ② プロダクト選択 (UI 有時) | ✓ `VALID_SUB_DOCS[L4]` | ✓ `docs/templates/vmodel/L4-ui-standard.md` (consumer 向け正本) |
+> | L5 | `ui-detail` | ② プロダクト選択 (UI 有時) | ✓ `VALID_SUB_DOCS[L5]` | consumer が起票 (テンプレート配布) |
+> | L6 | `screen-spec` | ② プロダクト選択 (UI 有時) | ✓ `VALID_SUB_DOCS[L6]` | consumer が起票 (テンプレート配布) |
 >
-> **2026-06-30 update (PLAN-L3-06 / PLAN-L5-09 / PLAN-L6-36)**: harness central UI の L3/L5/L6 FE bodies は現時点で存在する。`frontend-design-coverage` は body present 6 / pending 0 を報告し、上記の実 file path を検査する。
+> **consumer 向け標準 (#1226、画面カット #1084 の段 4 より前に確定)**: 本節と vmodel テンプレートが consumer 向け UI 標準の正本である。画面カットで harness 自身の `ui-standard.md` が退役しても、`VALID_SUB_DOCS` の FE slug と consumer 向けテストの oracle は変えない (配布済みの consumer との互換を保つ)。`frontend-design-coverage` から harness 固有の `presentFile` / marker を外す変更は、本節の書き換えの後に code PR で行う。テンプレートの frontmatter は他の L4 テンプレートと同形 (`disposition_target` / `pair_artifact` / `issue`、PLAN 参照なし) とし、`tests/release-consumer-vmodel-template.test.ts` と `tests/vmodel-consumer-lint.test.ts` が機械検証する。
 >
 > **設計文書の追加**。L3 `screen-functional`、L5 `ui-detail`、L6 `screen-spec` の追加は、対象の設計 revision と対になるテスト設計を Issue に記録する。L8/L9 の FE 観点は対応するテスト設計で扱う。
 >

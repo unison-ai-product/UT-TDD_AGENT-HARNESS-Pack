@@ -90,7 +90,7 @@ Reverse は ① だけ Forward に渡して終わりではない。**routing 先
 |----------------|------------------|---------------------|
 | `L1` | G1 | 業務要求 ⇔ 運用テスト設計 |
 | `L3` | G3 | FR+AC ⇔ 受入テスト設計 |
-| `L4` | G4 | アーキ/ADR ⇔ 総合テスト設計 |
+| `L4` | G4 | アーキ/ADR ⇔ システムテスト設計 |
 | `L5` | G5 | D-API/D-DB/D-CONTRACT ⇔ 結合テスト設計 |
 
 §2.1 で復元/記録した ③ (as-is-test-design or `missing_pair_artifacts`) が、この再入先 gate で ① とペア凍結される。gate 未通過で L7 着手した PLAN は exit 1 (AP-7 準拠)。これは全 mode 共通の合流規約 (Forward 進行時と同一条件、gate-design §1.1)。

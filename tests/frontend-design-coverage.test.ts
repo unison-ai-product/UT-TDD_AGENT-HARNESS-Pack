@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import {
   analyzeFrontendDesignCoverage,
+  CONSUMER_UI_STANDARD_TEMPLATE,
   DESCENT_MARKER,
   FE_COVERAGE_MAP,
   type FeCoverageLayer,
@@ -100,8 +101,9 @@ describe("analyzeFrontendDesignCoverage (U-FEDC-001..006)", () => {
     });
     expect(frontendDesignCoverageMessages(r)[0]).toContain("frontend-design-coverage — OK");
     expect(frontendDesignCoverageMessages(r)[0]).toContain("drift 0");
-    expect(r.presentBodies).toBe(6);
-    expect(r.pendingBodies).toBe(0);
+    // consumer 向け標準 (L4 ui-standard テンプレート) のみ実在を要求し、他層は slot のみ (#1226)
+    expect(r.presentBodies).toBe(1);
+    expect(r.pendingBodies).toBe(5);
   });
 });
 
@@ -116,8 +118,36 @@ describe("loadFrontendDesignCoverageInput real repo (U-FEDC-007)", () => {
     expect(VALID_SUB_DOCS.L3 as readonly string[]).toContain("screen-functional");
     expect(VALID_SUB_DOCS.L5 as readonly string[]).toContain("ui-detail");
     expect(VALID_SUB_DOCS.L6 as readonly string[]).toContain("screen-spec");
-    expect(FE_COVERAGE_MAP.find((e) => e.layer === "L3")?.body).toBe("present");
-    expect(FE_COVERAGE_MAP.find((e) => e.layer === "L5")?.body).toBe("present");
-    expect(FE_COVERAGE_MAP.find((e) => e.layer === "L6")?.body).toBe("present");
+    for (const layer of ["L3", "L5", "L6"]) {
+      expect(FE_COVERAGE_MAP.find((e) => e.layer === layer)?.body).toBe("pending");
+    }
+  });
+
+  it("CANDIDATE-U-FEDC-009: harness 固有の presentFile を持たず、L4 のみ consumer テンプレートを実在要求する (#1226)", () => {
+    const withFile = FE_COVERAGE_MAP.filter((e) => e.presentFile);
+    expect(withFile.map((e) => e.layer)).toEqual(["L4"]);
+    expect(withFile[0]?.presentFile).toBe(CONSUMER_UI_STANDARD_TEMPLATE);
+    expect(withFile[0]?.presentFile?.startsWith("docs/design/")).toBe(false);
+    expect(DESCENT_MARKER).toBe(CONSUMER_UI_STANDARD_TEMPLATE);
+  });
+
+  it("CANDIDATE-U-FEDC-010: consumer 標準テンプレートが無ければ fail-close (missing-present-doc)", () => {
+    const r = analyzeFrontendDesignCoverage({
+      schema: VALID_SUB_DOCS as Record<string, readonly string[]>,
+      mapDocText: okMapText(),
+      existingPresentFiles: new Set(), // テンプレート不在
+    });
+    expect(r.ok).toBe(false);
+    expect(r.violations.map((v) => v.kind)).toContain("missing-present-doc");
+  });
+
+  it("CANDIDATE-U-FEDC-011: §1c が consumer 標準テンプレートへの参照を失えば missing-descent-chain", () => {
+    const r = analyzeFrontendDesignCoverage({
+      schema: VALID_SUB_DOCS as Record<string, readonly string[]>,
+      mapDocText: okMapText().replace(DESCENT_MARKER, "src/web"),
+      existingPresentFiles: allPresent(),
+    });
+    expect(r.ok).toBe(false);
+    expect(r.violations.map((v) => v.kind)).toContain("missing-descent-chain");
   });
 });

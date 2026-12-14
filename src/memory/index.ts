@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { isSecretLike } from "../secret.ts";
+import type { MemoryWriter } from "./progress-statement.ts";
 
 export type MemoryKind = "project" | "feedback" | "reference" | "user";
 
@@ -23,6 +24,8 @@ export interface MemoryWriteInput {
   body: string;
   tags?: string[];
   now?: string;
+  /** 進捗語の判定を免除する in-process の書き手 (閉じた列挙)。CLI は指定しない。 */
+  writer?: MemoryWriter;
 }
 
 interface MemoryQueryDb {

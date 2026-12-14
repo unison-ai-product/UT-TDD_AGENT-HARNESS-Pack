@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -89,7 +89,7 @@ describe("L6 FR coverage (FR registry -> unit-level function spec)", () => {
   });
 
   it("requires explicit L7 defer rows to include a structured field block", () => {
-    const repoRoot = join(tmpdir(), `ut-tdd-l6-fr-${Date.now()}`);
+    const repoRoot = mkdtempSync(join(tmpdir(), "ut-tdd-l6-fr-"));
     const specDir = join(repoRoot, "docs", "design", "harness", "L6-function-design");
     mkdirSync(specDir, { recursive: true });
     writeFileSync(
@@ -249,7 +249,7 @@ function declTable(title: string, decls: RetDecl[]): string {
 const tmpRoots: string[] = [];
 
 function materialize(fx: RetFx): { docs: L6FrCoverageDocs; root: string } {
-  const root = join(tmpdir(), `ut-tdd-fr-retire-${process.pid}-${tmpRoots.length}-${Date.now()}`);
+  const root = mkdtempSync(join(tmpdir(), "ut-tdd-fr-retire-"));
   tmpRoots.push(root);
   const put = (rel: string, text: string) => {
     const path = join(root, rel);

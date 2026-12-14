@@ -16,7 +16,6 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import type { Command } from "commander";
 import { parse as parseYaml } from "yaml";
-import { buildReleasePublicationPlan } from "../github/ops-guard.ts";
 import { secretScanMessages } from "../lint/secret-scan.ts";
 import { detectMode } from "../runtime/detect.ts";
 import {
@@ -55,7 +54,9 @@ import { materializeReleaseArtifacts } from "../setup/release-materializer.ts";
 import { ensureDir } from "../shared/fs.ts";
 import { applyPackSync, copyCleanDistributionArtifact } from "./distribution-pack-sync.ts";
 import * as privacy from "./distribution-privacy.ts";
+import { readTaggedSourceProductId } from "./distribution-source-package.ts";
 import { emitSyncPlan, type SyncPlanOptions } from "./distribution-sync-plan.ts";
+import { registerReleasePlanCommands } from "./release-plan.ts";
 
 function gitHead(): string | null {
   // Distribution commands are intentionally valid in an unpacked clean artifact,
@@ -213,7 +214,8 @@ export type ConsumerRuntimeReleaseProducerErrorCode =
   | "consumer_runtime_release_diff_outside_release"
   | "pack_build_input_missing"
   | "pack_build_input_untracked"
-  | "pack_build_input_template_set_empty";
+  | "pack_build_input_template_set_empty"
+  | "consumer_runtime_release_version_mismatch";
 
 export class ConsumerRuntimeReleaseProducerError extends Error {
   readonly code: ConsumerRuntimeReleaseProducerErrorCode;
@@ -607,21 +609,20 @@ export async function packageConsumerRuntimeRelease(input: {
     });
     if (!tarAsset.ok)
       throw new Error(`distribution package tar materialization failed: ${tarAsset.error}`);
+    const productId = readTaggedSourceProductId(sourceRoot, input.tag);
+    if (productId === null)
+      throw new ConsumerRuntimeReleaseProducerError(
+        "consumer_runtime_release_version_mismatch",
+        `tag=${input.tag}`,
+      );
     const names = releaseArtifactFileNames(input.tag);
-    const tarballPath = join(assetsStage, names.tarball);
     const tarballBytes = tarAsset.value.tarball.bytes;
-    writeFileSync(tarballPath, tarballBytes);
+    writeFileSync(join(assetsStage, names.tarball), tarballBytes);
     writeFileSync(
       join(assetsStage, names.checksum),
       `${hexDigest(tarballBytes)}  ${names.tarball}\n`,
-      "utf8",
     );
 
-    const packageJson = JSON.parse(readFileSync(join(sourceRoot, "package.json"), "utf8")) as {
-      name?: unknown;
-    };
-    if (typeof packageJson.name !== "string")
-      throw new Error("consumer runtime product_id is missing");
     (input.installDependencies ?? installTaggedDependencies)(sourceRoot);
     const generation = await (input.buildGeneration ?? buildNodeGeneration)({
       repoRoot: sourceRoot,
@@ -649,7 +650,7 @@ export async function packageConsumerRuntimeRelease(input: {
     const runtime = buildConsumerRuntimeRelease({
       tag: input.tag,
       sourceRevision,
-      productId: packageJson.name,
+      productId,
       generation: generation.receipt,
       receiptBytes,
       artifactDigest: admission.artifactDigest,
@@ -661,7 +662,6 @@ export async function packageConsumerRuntimeRelease(input: {
     const runtimeBytes = Buffer.from(`${canonicalJson(runtime)}\n`, "utf8");
     const consumerChecksumBytes = Buffer.from(
       `${hexDigest(compiledEsm)}  ${names.compiledEsm}\n${hexDigest(runtimeBytes)}  ${names.consumerRuntime}\n`,
-      "utf8",
     );
     writeFileSync(join(assetsStage, names.compiledEsm), compiledEsm);
     writeFileSync(join(assetsStage, names.consumerRuntime), runtimeBytes);
@@ -1104,32 +1104,7 @@ export function registerDistributionCommands(program: Command): void {
       },
     );
 
-  distribution
-    .command("release-plan")
-    .description(
-      "emit non-destructive git tag and gh release commands for human-approved publishing",
-    )
-    .requiredOption("--tag <tag>", "release tag, e.g. v0.1.0")
-    .option("--repo <name>", "GitHub repository for release publication", DEFAULT_PACK_REPO)
-    .option("--json", "JSON output")
-    .action((opts: { tag: string; repo?: string; json?: boolean }) => {
-      const plan = buildReleasePublicationPlan({
-        tag: opts.tag,
-        repo: opts.repo ?? DEFAULT_PACK_REPO,
-        dryRun: true,
-      });
-      if (opts.json) {
-        process.stdout.write(`${JSON.stringify(plan, null, 2)}\n`);
-        process.exitCode = plan.ok ? 0 : 1;
-        return;
-      }
-      process.stdout.write(
-        `release plan: ${plan.ok ? "ok" : "blocked"} tag=${plan.tag} repo=${plan.repo}\n`,
-      );
-      for (const command of plan.commands) process.stdout.write(`  ${command}\n`);
-      process.stdout.write("  publish: requires PO approval; commands were not executed\n");
-      process.exitCode = plan.ok ? 0 : 1;
-    });
+  registerReleasePlanCommands(distribution, DEFAULT_PACK_REPO);
 
   distribution
     .command("package")

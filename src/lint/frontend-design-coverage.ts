@@ -33,6 +33,12 @@ export interface FeCoverageLayer {
 }
 
 /**
+ * consumer 向け UI 標準の正本 (vmodel テンプレート、#1226)。`ut-tdd vmodel template` が consumer の
+ * `docs/design/L4-basic-design/ui-standard.md` へ配る。harness 自身の design doc は検査対象にしない。
+ */
+export const CONSUMER_UI_STANDARD_TEMPLATE = "docs/templates/vmodel/L4-ui-standard.md";
+
+/**
  * §1c FE/UI 設計 doc カバレッジ正本。document-system-map §1c の表と 1:1 同期する
  * (drift したら本 gate が fail-close するので §1c と本配列を同時更新する)。
  */
@@ -40,49 +46,43 @@ export const FE_COVERAGE_MAP: readonly FeCoverageLayer[] = [
   {
     layer: "L1",
     slug: "screen",
-    presentFile: "docs/design/harness/L1-requirements/screen-requirements.md",
-    body: "present",
+    body: "pending",
   },
   {
     layer: "L2",
     slug: "ui-element",
-    presentFile: "docs/design/harness/L2-screen/ui-element.md",
-    body: "present",
+    body: "pending",
   },
   {
     layer: "L3",
     slug: "screen-functional",
-    presentFile: "docs/design/harness/L3-functional/screen-functional.md",
-    body: "present",
+    body: "pending",
   },
   {
     layer: "L4",
     slug: "ui-standard",
-    presentFile: "docs/design/harness/L4-basic-design/ui-standard.md",
+    presentFile: CONSUMER_UI_STANDARD_TEMPLATE,
     body: "present",
   },
   {
     layer: "L5",
     slug: "ui-detail",
-    presentFile: "docs/design/harness/L5-detailed-design/ui-detail.md",
-    body: "present",
+    body: "pending",
   },
   {
     layer: "L6",
     slug: "screen-spec",
-    presentFile: "docs/design/harness/L6-function-design/screen-spec.md",
-    body: "present",
+    body: "pending",
   },
 ] as const;
 
 /**
- * §1c が存在し FE descent 鎖を保持していることの marker (どれかが消えたら §1c rot)。
- * DESCENT_MARKER は §1c リライト耐性のため canonical な実装 path 字句 `src/web` を anchor にする
- * (「L7 src/web 実装」全文より prose 改稿で消えにくい。document-system-map は governance doc ゆえ
- * `src/web` の出現は §1c FE descent 定義に限られる、cross-review I-2 brittleness 緩和)。
+ * §1c が存在し consumer 向け UI 標準の正本 path を保持していることの marker (どれかが消えたら §1c rot)。
+ * DESCENT_MARKER は consumer 標準テンプレートの path 字句を anchor にする (#1226)。harness 固有の
+ * `src/web` 等には依存しない。画面カット (#1084) で harness 自身の ui-standard が退役しても不変。
  */
 export const SECTION_MARKER = "§1c";
-export const DESCENT_MARKER = "src/web";
+export const DESCENT_MARKER = CONSUMER_UI_STANDARD_TEMPLATE;
 
 export interface FrontendDesignCoverageInput {
   /** schema 正本 (`VALID_SUB_DOCS`)。 */
@@ -168,7 +168,7 @@ export function analyzeFrontendDesignCoverage(
   if (!input.mapDocText.includes(DESCENT_MARKER)) {
     violations.push({
       kind: "missing-descent-chain",
-      detail: `§1c の FE descent 鎖 marker "${DESCENT_MARKER}" が消えている (descent 定義 rot)`,
+      detail: `§1c の consumer UI 標準の正本 path "${DESCENT_MARKER}" が消えている (定義 rot)`,
     });
   }
 

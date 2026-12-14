@@ -90,7 +90,9 @@ GitHub で Pack リポジトリを **Watch → Custom → Releases** に設定�
 > - release asset から入れた環境では、`ut-tdd status` の更新通知が動きません。`update: check skipped (harness package.json unreadable)` と表示されます ([#867](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/867))。新しい版は、上の Watch で知ってください。
 > - **canary.10 から、入れた runtime を main root でその場の新しい版へ上げられます** ([#930](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/930))。手順は下の「その場で新しい版へ上げる手順」にあります。
 > - **canary.7 より前の版から canary.10 へ上げるときは、launcher の互換が確認できていません。** launcher (`.ut-tdd/bin/ut-tdd.mjs`) は版上げで書き換えません。そのため、既存の launcher が新しい bundle と互換である必要があります。互換の条件は、bundle のファイル集合 (7 ファイル) と、launcher が検査する history の形式が変わらないことです。canary.8 と canary.9 の launcher は同一で、この条件を満たすことを確認しています。**canary.7 の launcher は、公開前の Windows のリハーサル (L12 の AT-CANARY-UPGRADE-001、2026-11-30、source `11864cd3`) で確かめました。** canary.7 の環境を、canary.7 の launcher を 1 byte も変えずに使って canary.10 へその場で上げられ、上げた後の `doctor --setup-smoke` は `checked=23, failed=0` でした。**canary.7 より前の版の launcher との互換は試していません。** canary.6 以前の環境では「新しい clone へ入れ直す手順」を使ってください。
+> - **canary.15 以降への版上げで確かめる起点は canary.14 です** (2026-12-07 の決定。いま使われている最も古い版が canary.14 のため)。canary.14 より前の版から直接上げる経路は確かめていません。古い版から上げてきた canary.14 の環境に残る古い設定 (guard や記録用の hook の登録) の移行は、引き続き版上げが扱います。
 > - linked worktree は版上げの対象外です。main を上げても、worktree は旧版のまま動きます。linked worktree から `--consumer-runtime-release` を指定すると、setup は入口で拒否します (`worktree_entry_options_invalid`、[#2018](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/2018))。
+> - canary.14 以前の runtime には記録の版互換性の検査がありません。setup 経路でその版へ戻しても、戻り先のコードは記録を検査せず、配線を含む新しい版で作られた記録が残っている場合の互換性は確認されません。rollback CLI は未提供です。rollback が利用できる版の公開時に、手順を案内します。
 
 ### その場で新しい版へ上げる手順 (canary.10 以降)
 
@@ -232,10 +234,10 @@ setup や launcher の標準エラー出力に、`consumer_runtime_...` また�
 | `consumer_runtime_checksum_invalid` | `<版>.consumer.sha256` の形が違う (2 行 + 末尾の改行ではない) | ダウンロードが壊れていないか。取り直しは人に確認する |
 | `consumer_runtime_digest_mismatch` | asset の中身が、checksum に書かれた SHA-256 と違う (ダウンロードの破損、または改ざん)。導入後の launcher が出す場合は、実行中の runtime の digest 不一致 | asset を取り直すかどうかは人に確認する。同じ asset で再試行しない |
 | `consumer_runtime_schema_invalid` | `<版>.consumer-runtime.json` が JSON として読めない、または schema が違う | ファイルが途中で切れていないか |
-| `consumer_runtime_release_binding_mismatch` | ファイル名の版と、runtime 文書の中の版が違う | 異なる版の asset を混ぜていないか |
+| `consumer_runtime_identity_mismatch` | Release tag が `v<SemVer>` でない、またはファイル名の版と runtime 文書の版が一致しない | 異なる版の asset を混ぜていないか。Release tag に `v` 接頭辞があるか確認する |
 | `consumer_runtime_self_digest_mismatch` | 実行した `<版>.ut-tdd.mjs` が、runtime 文書の digest と一致しない。ファイル名が `<版>.ut-tdd.mjs` の形でない場合にも出る | 入口のファイル名を変えていないか。asset を取り直すかは人に確認する |
 | `consumer_runtime_update_unsupported` | linked worktree で、main と違う版の runtime が入っている (§3) | 版上げは main root で行う。既存の runtime を消さない |
-| `consumer_runtime_identity_mismatch`、`consumer_runtime_receipt_mismatch` | 入っている runtime が、この repository・この版の記録と合わない | `.ut-tdd/` を手で触らず、人に聞く |
+| `consumer_runtime_receipt_mismatch` | 入っている runtime が、この repository・この版の記録と合わない | `.ut-tdd/` を手で触らず、人に聞く |
 | `consumer_runtime_absent` | launcher が参照する activation pointer (`.ut-tdd/runtime/activation/active.json`) が無い | `.ut-tdd/runtime/` があるか。無ければ setup が終わっていないので、手順 3 に進む |
 | `consumer_runtime_resolution_denied`、`consumer_runtime_external_path` | runtime の場所の解決が拒否された (repository の外を指している、またはリンク等) | `.ut-tdd/` の中にシンボリックリンクや junction が無いか見る。消さずに人に報告する |
 | `consumer_runtime_permission` | runtime のファイルへの権限が足りない | 権限を変える前に、人に聞く (手順 4) |

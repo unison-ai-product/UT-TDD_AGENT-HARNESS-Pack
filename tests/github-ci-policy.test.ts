@@ -10,10 +10,10 @@ import {
   aggregateNodeGenerationResultsPass,
   analyzeGithubCiPolicy,
   type GithubWorkflowDoc,
-  githubCiPolicyMessages,
   loadGithubCiPolicyDocs,
   resolveGithubCiRuntimeProfile,
 } from "../src/lint/github-ci-policy.ts";
+import { githubCiPolicyMessages } from "../src/lint/github-ci-policy-messages.ts";
 import {
   mutateJob,
   mutateJobStep,

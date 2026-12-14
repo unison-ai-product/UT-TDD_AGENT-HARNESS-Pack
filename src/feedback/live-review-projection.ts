@@ -1,12 +1,14 @@
-import { lstatSync, readFileSync } from "node:fs";
 import { isAbsolute, normalize, resolve } from "node:path";
 import type {
   ClaudeProviderReviewInboxEntry,
   ClaudeReviewInboxEntry,
 } from "../runtime/claude-memory-wake.ts";
+import { readRegularFileSync } from "../shared/fs.ts";
 
 type ClaudeReviewEnvelopeEntry = ClaudeReviewInboxEntry | ClaudeProviderReviewInboxEntry;
 
+import { authorModelDenial } from "../team/author-model.ts";
+import { selectReviewerModel } from "../team/reviewer-tier.ts";
 import type {
   ReviewAttestation,
   ReviewAttestationRequest,
@@ -14,6 +16,7 @@ import type {
   ReviewVerdictProjectionResult,
 } from "./review-attestation.ts";
 import { isValidReviewRequest, reviewRequestDigest } from "./review-attestation.ts";
+import { findSplitReviewRequest } from "./review-request-split.ts";
 
 export type ReviewProvider = "codex" | "claude";
 
@@ -34,7 +37,12 @@ export class LiveReviewWakeError extends Error {
   }
 }
 
-export interface LiveReviewRequestInput extends ReviewAttestationRequest {
+/** author の model (自己申告、#2480) を持つ canonical request。 */
+export type LiveReviewCanonicalRequest = ReviewAttestationRequest & {
+  readonly authorModel?: string;
+};
+
+export interface LiveReviewRequestInput extends LiveReviewCanonicalRequest {
   readonly memoryPath: string;
 }
 
@@ -129,7 +137,7 @@ function exactKeys(value: object, keys: readonly string[]): boolean {
 export function loadCanonicalLiveReviewRequest(input: {
   repoRoot: string;
   envelope: ClaudeReviewEnvelopeEntry;
-}): ReviewAttestationRequest | null {
+}): LiveReviewCanonicalRequest | null {
   const canonical = resolve(
     input.repoRoot,
     ".ut-tdd",
@@ -142,9 +150,9 @@ export function loadCanonicalLiveReviewRequest(input: {
     : resolve(input.repoRoot, input.envelope.requestPath);
   if (normalize(supplied) !== normalize(canonical)) return null;
   try {
-    const requestFile = lstatSync(canonical);
-    if (!requestFile.isFile() || requestFile.isSymbolicLink()) return null;
-    const parsed = JSON.parse(readFileSync(canonical, "utf8")) as Record<string, unknown>;
+    const requestFile = readRegularFileSync(canonical, { rejectSymlink: true });
+    if (requestFile.kind !== "file") return null;
+    const parsed = JSON.parse(requestFile.bytes.toString("utf8")) as Record<string, unknown>;
     if (
       !parsed ||
       Array.isArray(parsed) ||
@@ -156,10 +164,11 @@ export function loadCanonicalLiveReviewRequest(input: {
         "authorFamily",
         "requestedAt",
         "invocationNonce",
+        ...("authorModel" in parsed ? ["authorModel"] : []),
       ])
     )
       return null;
-    const request = parsed as unknown as ReviewAttestationRequest;
+    const request = parsed as unknown as LiveReviewCanonicalRequest;
     if (!isValidReviewRequest(request) || !request.invocationNonce) return null;
     if (reviewRequestDigest(request) !== input.envelope.requestDigest) return null;
     if (
@@ -185,6 +194,12 @@ export function consumeLiveReview(input: {
   if (!request) return { ok: false, reason: "invalid_review_envelope" };
   const reviewer = oppositeReviewProvider(request.authorFamily);
   if (!reviewer) return { ok: false, reason: "unknown_author_family" };
+  // 旧 request (authorModel なし) と family 不一致は provider を起動せず止める (再投入させる)。
+  const modelDenial = authorModelDenial(request.authorFamily, request.authorModel);
+  if (modelDenial) return { ok: false, reason: modelDenial };
+  // author 以上で最小の reviewer model を選び、--model で渡す。利用上限で止まっても降格しない。
+  const reviewerModel = selectReviewerModel(request.authorFamily, request.authorModel ?? "");
+  if (!reviewerModel) return { ok: false, reason: "reviewer_model_unselectable" };
   if (!input.ports.providerAvailable(reviewer)) {
     return { ok: false, reason: "opposite_provider_unavailable" };
   }
@@ -200,14 +215,14 @@ export function consumeLiveReview(input: {
       "blind-reviewer",
       "--task-file",
       memoryPath,
-      "--review-pr",
-      String(request.pr),
+      `--review-pr=${request.pr}`,
       "--review-head",
       request.exactHead,
-      "--review-revision",
-      request.reviewRevision,
+      `--review-revision=${request.reviewRevision}`,
       "--review-author-family",
       request.authorFamily,
+      `--review-author-model=${request.authorModel}`,
+      `--model=${reviewerModel}`,
       "--review-memory-id",
       request.memoryId,
       "--execute",
@@ -239,6 +254,8 @@ export function dispatchLiveReview(input: {
 }): LiveReviewDispatchResult {
   const reviewer = oppositeReviewProvider(input.request.authorFamily);
   if (!reviewer) return { ok: false, reason: "unknown_author_family" };
+  const modelDenial = authorModelDenial(input.request.authorFamily, input.request.authorModel);
+  if (modelDenial) return { ok: false, reason: modelDenial };
   if (!input.ports.providerAvailable(reviewer)) {
     return { ok: false, reason: "opposite_provider_unavailable" };
   }
@@ -251,6 +268,12 @@ export function dispatchLiveReview(input: {
   if (!subject.ok) return subject;
 
   const { memoryPath, ...request } = input.request;
+  // UTV4-AC-010 (#421): 同じ PR/HEAD に非終端の別 memoryId の request があれば mint と wake の前に拒否する。
+  const split = findSplitReviewRequest({
+    repoRoot: input.repoRoot,
+    request: { memoryId: request.memoryId, pr: request.pr, exactHead: request.exactHead },
+  });
+  if (!split.ok) return { ok: false, reason: split.reason };
   const issued = input.ports.issueRequest({ repoRoot: input.repoRoot, request, strict: true });
   if (!issued.ok) return issued;
 

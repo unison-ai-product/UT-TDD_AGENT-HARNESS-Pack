@@ -9,12 +9,6 @@ import { createHash } from "node:crypto";
  */
 export const AUTHORING_TEMPLATE_INVENTORY = Object.freeze([
   Object.freeze({
-    family: "design",
-    sourcePrefix: "docs/templates/design/",
-    artifactPrefix: "docs/templates/design/",
-    requiredArtifactPaths: Object.freeze(["docs/templates/design/L6-function-spec-template.md"]),
-  }),
-  Object.freeze({
     family: "state",
     sourcePrefix: "docs/templates/state/",
     artifactPrefix: "docs/templates/state/",
@@ -25,6 +19,13 @@ export const AUTHORING_TEMPLATE_INVENTORY = Object.freeze([
     sourcePrefix: "docs/templates/prompts/",
     artifactPrefix: "docs/templates/prompts/",
     requiredArtifactPaths: Object.freeze(["docs/templates/prompts/effort-classify.md"]),
+  }),
+  Object.freeze({
+    // L6 雛形は docs/templates/vmodel/L6-function-spec.md の 1 本 (#2427)。artifact path は従来のまま。
+    family: "design L6 projection (explicit)",
+    sourcePath: "docs/templates/vmodel/L6-function-spec.md",
+    artifactPath: "docs/templates/design/L6-function-spec-template.md",
+    requiredArtifactPaths: Object.freeze(["docs/templates/design/L6-function-spec-template.md"]),
   }),
   Object.freeze({
     family: "team projection (explicit)",

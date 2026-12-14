@@ -1,5 +1,14 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, realpathSync, symlinkSync, unlinkSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { checkBaselineConflictWithPreview } from "../src/feedback/baseline-conflict.ts";
@@ -54,9 +63,15 @@ describe("review merge gate preview path identity", () => {
   it("Windows 8.3 alias and long git common paths have the same physical identity", ({ skip }) => {
     if (process.platform !== "win32") skip();
 
-    const fixture = buildFixture(smallFiles().base, smallFiles().branches);
+    const scratch = mkdtempSync(join(tmpdir(), "ut-tdd-path-identity-"));
     try {
-      const longPath = fixture.gitCommonDir;
+      const longRoot = join(
+        scratch,
+        "long repository path for Windows short-name identity testing",
+      );
+      mkdirSync(longRoot, { recursive: true });
+      execFileSync("git", ["init", "-q", longRoot], { windowsHide: true });
+      const longPath = join(longRoot, ".git");
       const result = spawnSync(
         process.env.ComSpec ?? "cmd.exe",
         ["/d", "/c", `for %I in ("${longPath}") do @echo %~sI`],
@@ -77,7 +92,7 @@ describe("review merge gate preview path identity", () => {
       if (resolve(shortPath).toLowerCase() === resolve(longPath).toLowerCase()) skip();
       expect(canonicalGitCommonDir(shortPath)).toBe(canonicalGitCommonDir(longPath));
     } finally {
-      cleanFixture(fixture);
+      rmSync(scratch, { recursive: true, force: true });
     }
   });
 

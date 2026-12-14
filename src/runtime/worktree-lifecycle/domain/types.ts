@@ -1,3 +1,4 @@
+// worktree の安全な回収の型 (issue #384 / #2039)。
 export const LIFECYCLE_STATES = [
   "planned",
   "active",

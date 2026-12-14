@@ -954,7 +954,8 @@ function verifySmoke(parsed, { now, run }) {
     const dispatch = runCli("review-request", ["review", "live-dispatch",
       "--memory-id", memoryReceipt.memory_id, "--memory-path", memoryReceipt.source_path,
       "--pr", "418", "--head", evidence.consumer_head,
-      "--revision", "canary-418-review", "--author-family", "codex"], { status: 1 });
+      "--revision", "canary-418-review", "--author-family", "codex",
+      "--author-model", "gpt-6.1-sol"], { status: 1 });
     if (dispatch.child.stdout.trim() !== "review live-dispatch: no_live_claude_workspace")
       throw new Error(`canary-review-dispatch-not-canonical-pending:${dispatch.output.slice(-2000)}`);
     const requestDir = join(consumerRoot, ".ut-tdd", "review", "requests");
@@ -1144,10 +1145,14 @@ if(executable==="gh" || executable==="gh.exe"){
   const trace=${JSON.stringify(ghTrace)};
   const head=${JSON.stringify(head)};
   if(argv[0]===path.resolve(process.cwd(),"pr"))argv[0]="pr";
+  if(argv[0]===path.resolve(process.cwd(),"api"))argv[0]="api";
   const record=(response="",code=0)=>{fs.appendFileSync(trace,JSON.stringify(argv)+"\\n");if(response)fs.writeSync(1,response);process.exit(code);};
   const exact=(...expected)=>argv.length===expected.length && expected.every((v,i)=>argv[i]===v);
   if(exact("pr","view","418","--json","headRefOid","--jq",".headRefOid"))record(head+"\\n");
+  if(exact("pr","view","418","--json","author"))record(JSON.stringify({author:{login:"canary-operator"}})+"\\n");
+  if(exact("api","user","--jq",".login"))record("canary-operator\\n");
   if(exact("pr","view","418","--json","headRefOid,state,statusCheckRollup"))record(JSON.stringify({headRefOid:head,state:"OPEN",statusCheckRollup:[{conclusion:"SUCCESS"}]})+"\\n");
+  if(exact("pr","view","418","--json","labels,body,closingIssuesReferences"))record(JSON.stringify({labels:[],body:"",closingIssuesReferences:[]})+"\\n");
   if(argv.length===5 && argv[0]==="pr" && argv[1]==="comment" && argv[2]==="418" && argv[3]==="--body" && new RegExp("^PR #418 exact HEAD "+head+" のcanonical review receipt。\\\\nverdict=PASS blocking=0\\\\nreviewRevision=rv1-[a-f0-9]{64}\\\\nreviewerFamily=claude\\\\nreceiptDigest=[a-f0-9]{64}$").test(argv[4]))record();
   if(exact("pr","merge","418","--merge","--match-head-commit",head))record();
   record(JSON.stringify({denied:true,argv})+"\\n",2);

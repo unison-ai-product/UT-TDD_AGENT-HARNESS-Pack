@@ -62,3 +62,60 @@ export function classifyChangeLane(changedFiles: readonly string[]): ChangeLaneC
     fileCount: files.length,
   };
 }
+
+/**
+ * PR の版上げ CI (`release-upgrade`) を省いてよい文書の tree (allowlist の SSoT、#2321)。
+ * `src/setup/distribution.ts` の `CLEAN_DENY_PREFIXES` のうち文書の tree だけで、Pack の成果物にも
+ * build input (`src/setup/pack-build-inputs.ts`) にも入らない。重なりは CANDIDATE-U-CIUPG-009 が検査する
+ * (L6 release-harness-development §5.3)。
+ */
+export const RELEASE_UPGRADE_SKIP_PREFIXES = [
+  "docs/design/harness/",
+  "docs/test-design/",
+  "docs/plans/",
+  "docs/handover/",
+  "docs/archive/",
+] as const;
+
+export interface ReleaseUpgradeScope {
+  run: boolean;
+  reason: string;
+}
+
+function isReleaseUpgradeSkippablePath(path: string): boolean {
+  const normalized = normalizeChangedPath(path);
+  return (
+    RELEASE_UPGRADE_SKIP_PREFIXES.some((prefix) => normalized.startsWith(prefix)) &&
+    /\.md$/i.test(normalized)
+  );
+}
+
+/**
+ * `release-upgrade` を起動するかを決める純粋関数 (fail-close: 迷えば run = true)。
+ * 省くのは pull_request で、変更が 1 件以上あり、全てが allowlist の `*.md` のときだけ。
+ */
+export function releaseUpgradeScope(input: {
+  eventName: string;
+  changedFiles: readonly string[] | null;
+}): ReleaseUpgradeScope {
+  if (input.eventName !== "pull_request") {
+    return { run: true, reason: `event ${input.eventName || "(none)"} always runs` };
+  }
+  if (input.changedFiles === null) {
+    return { run: true, reason: "diff unavailable (fail-close)" };
+  }
+  const files = input.changedFiles.map((file) => file.trim()).filter(Boolean);
+  if (files.length === 0) {
+    return { run: true, reason: "no-changed-files (fail-close)" };
+  }
+  const shipped = files.filter((file) => !isReleaseUpgradeSkippablePath(file));
+  if (shipped.length > 0) {
+    return {
+      run: true,
+      reason: `path outside the non-shipped doc trees: ${shipped.slice(0, 5).join(", ")}${
+        shipped.length > 5 ? ", ..." : ""
+      }`,
+    };
+  }
+  return { run: false, reason: `all ${files.length} changed files are non-shipped docs` };
+}

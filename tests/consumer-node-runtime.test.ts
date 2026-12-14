@@ -41,7 +41,7 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
-function identity(root = "/tmp/consumer-node-runtime"): ConsumerNodeRuntimeIdentity {
+function identity(root = "/consumer-node-runtime"): ConsumerNodeRuntimeIdentity {
   return {
     product_id: "ut-tdd",
     consumer_root: root,
@@ -280,7 +280,7 @@ describe("sealed self-contained consumer Node runtime", () => {
   it("CANDIDATE-U-PACKNODE-006/015: consumer, operation, attempt, and digest bind paths", () => {
     const first = bundleFor();
     const retry = bundleFor({ ...identity(), attempt: 1 });
-    const other = bundleFor(identity("/tmp/other-consumer"));
+    const other = bundleFor(identity("/other-consumer"));
     expect(first.bundle_path).toBe(bundlePathFor(first.identity, first.bundle_digest));
     expect(first.bundle_path).not.toBe(retry.bundle_path);
     expect(first.bundle_path).not.toBe(other.bundle_path);

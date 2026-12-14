@@ -2,7 +2,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { renderPrTraceBlock, validatePrTraceBody } from "../src/github/pr-trace.ts";
+import { escapeRegExp, renderPrTraceBlock, validatePrTraceBody } from "../src/github/pr-trace.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 const VALID_FIELDS = {
@@ -65,6 +65,14 @@ describe("github pr trace contract (PLAN-L7-451 W4)", () => {
     const result = validatePrTraceBody("## 概要\n\ntrace block なし\n");
     expect(result.ok).toBe(false);
     expect(result.findings.map((f) => f.code)).toContain("trace-block-missing");
+  });
+
+  it("U-L7-451-W4-002: escapeRegExp は全 regex メタ文字を literal 化する (旧 /[/.]/ escape は + ( * 等を素通しした)", () => {
+    const hostile = "ut-tdd:trace/v2+(a|b)*[x]{1}^$?\\";
+    expect(new RegExp(`^${escapeRegExp(hostile)}$`).test(hostile)).toBe(true);
+    // 旧実装では `a+` が量指定子として働き、別文字列にも一致していた。
+    expect(new RegExp(`^${escapeRegExp("a+")}$`).test("aa")).toBe(false);
+    expect(new RegExp(`^${escapeRegExp("(a|b)")}$`).test("a")).toBe(false);
   });
 
   it("U-L7-451-W4-003: 必須キー欠落・不正値・未知キーを fail-close する", () => {

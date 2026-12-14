@@ -26,6 +26,7 @@ import {
   releaseArtifactFileNames,
   validateConsumerRuntimeRelease,
 } from "../../src/setup/index.ts";
+import { readFileWithBigStat, sortedDirents } from "./fs-handle.ts";
 import { buildExactHeadNodeGeneration } from "./pack-consumer-runtime.ts";
 
 const revision = "a".repeat(40);
@@ -278,14 +279,17 @@ export function runtimeUpdateActivePointer(root: string): {
 export function snapshotRuntimeUpdateTree(root: string): string[] {
   const entries: string[] = [];
   const visit = (directory: string) => {
-    for (const name of readdirSync(directory).sort()) {
-      const path = join(directory, name);
+    for (const entry of sortedDirents(directory)) {
+      const path = join(directory, entry.name);
       const rel = path.slice(root.length + 1).replaceAll("\\", "/");
-      const info = statSync(path, { bigint: true });
-      if (info.isDirectory()) {
+      if (entry.isDirectory()) {
+        const info = statSync(path, { bigint: true });
         entries.push(`dir:${rel}:${info.mode}`);
         visit(path);
-      } else entries.push(`file:${rel}:${info.mode}:${info.size}:${hashHex(readFileSync(path))}`);
+      } else {
+        const { bytes, stat: info } = readFileWithBigStat(path);
+        entries.push(`file:${rel}:${info.mode}:${info.size}:${hashHex(bytes)}`);
+      }
     }
   };
   visit(root);

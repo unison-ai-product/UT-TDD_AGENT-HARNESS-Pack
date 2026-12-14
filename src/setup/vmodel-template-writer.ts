@@ -1,14 +1,8 @@
-import {
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  readFileSync,
-  realpathSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseStrictMarkdownTable } from "../disposition/adapters/strict-markdown-table.ts";
 import { resolveAuthoringSourcePath, resolveDesignRoot } from "../shared/design-root.ts";
+import { writeFileIfAbsentSync } from "../shared/fs.ts";
 import {
   embeddedVModelDocumentCatalog,
   embeddedVModelTemplateAssets,
@@ -282,22 +276,13 @@ export function writeVModelTemplates(
   const written: string[] = [];
   const skipped: string[] = [];
   for (const { item, target } of destinations) {
-    if (existsSync(target)) {
-      skipped.push(item.path);
+    if (options.dryRun) {
+      (existsSync(target) ? skipped : written).push(item.path);
       continue;
     }
-    if (!options.dryRun) {
-      mkdirSync(dirname(target), { recursive: true });
-      try {
-        writeFileSync(target, item.content, { encoding: "utf8", flag: "wx" });
-        written.push(item.path);
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code === "EEXIST") skipped.push(item.path);
-        else throw error;
-      }
-    } else {
-      written.push(item.path);
-    }
+    mkdirSync(dirname(target), { recursive: true });
+    // Exclusive create: an existing target is skipped without a separate existence check.
+    (writeFileIfAbsentSync(target, item.content) ? written : skipped).push(item.path);
   }
 
   return Object.freeze({

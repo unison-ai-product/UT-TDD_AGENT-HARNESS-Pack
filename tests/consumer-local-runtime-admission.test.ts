@@ -2,7 +2,7 @@ import { type ChildProcess, execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { realpathSync } from "node:fs";
-import { lstat, mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { lstat, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -19,6 +19,7 @@ import {
   installConsumerLocalRuntime,
 } from "../src/setup/consumer-local-runtime-admission.ts";
 import { derivePackPublicationAssets } from "../src/setup/pack-publication-assets.ts";
+import { modeAndHexAsync, sortedDirentsAsync } from "./support/fs-handle.ts";
 
 const roots: string[] = [];
 const children: ChildProcess[] = [];
@@ -252,16 +253,13 @@ async function v2Fixture(
 async function tree(root: string): Promise<string> {
   const rows: string[] = [];
   async function visit(path: string, prefix = ""): Promise<void> {
-    for (const entry of (await readdir(path)).sort()) {
-      const child = join(path, entry);
-      const rel = `${prefix}${entry}`;
-      const stat = await lstat(child);
-      if (stat.isDirectory()) {
-        rows.push(`dir:${rel}:${stat.mode & 0o777}`);
+    for (const entry of await sortedDirentsAsync(path)) {
+      const child = join(path, entry.name);
+      const rel = `${prefix}${entry.name}`;
+      if (entry.isDirectory()) {
+        rows.push(`dir:${rel}:${(await lstat(child)).mode & 0o777}`);
         await visit(child, `${rel}/`);
-      } else {
-        rows.push(`file:${rel}:${stat.mode & 0o777}:${(await readFile(child)).toString("hex")}`);
-      }
+      } else rows.push(`file:${rel}:${await modeAndHexAsync(child)}`);
     }
   }
   await visit(root);

@@ -78,11 +78,16 @@ function validateFields(fields: Partial<PrTraceFields>): PrTraceFinding[] {
   return findings;
 }
 
+/** 正規表現の全メタ文字と `/` を escape する (定数が変わっても pattern が壊れない)。 */
+export function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&");
+}
+
 /** PR body から trace block を取り出して検証する。block 欠落・重複・未知キー・必須欠落は fail。 */
 export function validatePrTraceBody(body: string): PrTraceValidation {
   const findings: PrTraceFinding[] = [];
   const blockPattern = new RegExp(
-    `<!--\\s*${PR_TRACE_MARKER.replace(/[/.]/g, "\\$&")}\\n([\\s\\S]*?)-->`,
+    `<!--\\s*${escapeRegExp(PR_TRACE_MARKER)}\\n([\\s\\S]*?)-->`,
     "g",
   );
   const matches = [...body.matchAll(blockPattern)];

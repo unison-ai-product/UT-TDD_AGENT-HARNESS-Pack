@@ -40,7 +40,7 @@ export function equivalentMethods(): Record<string, Workflow> {
   const needs = installNeedsMethod(workflow);
   for (const h of HEAVY) {
     const job = needs.jobs[h];
-    if (job) job.if = String(job.if).replace("always()", "!cancelled()");
+    if (job) job.if = String(job.if).replace("!cancelled()", "always()");
   }
   const gate = installGateMethod(workflow);
   const gateJob = gate.jobs["lightweight-fail-fast-gate"] as unknown as { permissions?: unknown };
@@ -105,12 +105,12 @@ export function failFastMutations(): Record<string, Workflow> {
     const job = j["harness-check-linux"];
     if (job)
       job.if = ex(
-        "always() && needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success'",
+        "!cancelled() && needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success'",
       );
   });
   out["needs: no always() so push skips"] = nj((j) => {
     const job = j["harness-check-windows"];
-    if (job) job.if = String(job.if).replace("always() && ", "");
+    if (job) job.if = String(job.if).replace("!cancelled() && ", "");
   });
   out["needs: held on one light only"] = nj((j) => {
     const job = j["harness-check-linux"];
@@ -230,7 +230,7 @@ export function failFastMutations(): Record<string, Workflow> {
     const job = j["harness-check-windows"];
     if (job)
       job.if = ex(
-        "always() && !(github.event_name == 'push' && needs.harness-check-static.result == 'failure') && (github.event_name != 'pull_request' || (needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success'))",
+        "!cancelled() && !(github.event_name == 'push' && needs.harness-check-static.result == 'failure') && (github.event_name != 'pull_request' || (needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success'))",
       );
   });
   out["gate: a heavy job waits on one light only and skips"] = nj((j) => {

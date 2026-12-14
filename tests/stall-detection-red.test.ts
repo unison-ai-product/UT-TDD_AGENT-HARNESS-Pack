@@ -40,6 +40,7 @@ describe("Issue #2073 Green: stall detection (FR-083)", () => {
     expect(NOW).toBe(Date.parse("2026-11-30T12:00:00.000Z"));
   });
 
+  // trace: UTV4-AC-022 (e) 受領の無い依頼は stall の報告として出る (doctor finding ではなく stall 報告)。
   it("CANDIDATE-U-STALL-001: review request past the threshold is reported", async () => {
     const items = await detect(input({ prs: [pr()], reviewRequests: [request()] }));
     expect(brief(items)).toEqual([

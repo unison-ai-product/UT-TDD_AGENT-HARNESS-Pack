@@ -1,11 +1,4 @@
-import {
-  existsSync,
-  mkdirSync,
-  readFileSync,
-  realpathSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { expect, it } from "vitest";
 import { guardBootstrapHookArgs } from "../../src/lint/project-hook.ts";
@@ -17,6 +10,7 @@ import {
 } from "./consumer-runtime-update-fixture.ts";
 import { runtimePointerIo } from "./consumer-runtime-update-fs-spy.ts";
 import type { runConsumerRuntimeUpdateRetentionOracle } from "./consumer-runtime-update-red-helper.ts";
+import { readFileWithBigStat } from "./fs-handle.ts";
 
 type InstallRuntime = Parameters<
   typeof runConsumerRuntimeUpdateRetentionOracle
@@ -83,7 +77,7 @@ export function registerConsumerRuntimeClaudeSettingsFailureOracle(input: {
 }): void {
   it("U-RTUPD-014: settings rename failure leaves runtime B indeterminate and retryable", async () => {
     let updateStarted = false;
-    let settingsBefore = Buffer.alloc(0);
+    let settingsBefore: Buffer = Buffer.alloc(0);
     let settingsModeBefore = 0n;
     let failureState: FailureState | undefined;
     let replayFailureState: ReplayFailureState | undefined;
@@ -105,10 +99,11 @@ export function registerConsumerRuntimeClaudeSettingsFailureOracle(input: {
         (call) => call.destination === settingsPath.replaceAll("\\", "/"),
       );
       const tempPath = failedRename?.source ?? "";
+      const failureSettings = readFileWithBigStat(settingsPath);
       failureState = {
         error: failure,
-        settings: readFileSync(settingsPath),
-        mode: statSync(settingsPath, { bigint: true }).mode,
+        settings: failureSettings.bytes,
+        mode: failureSettings.stat.mode,
         pointer: pointerAfterFailure.bytes,
         bundle: pointerAfterFailure.bundlePath,
         tempPath,
@@ -135,10 +130,11 @@ export function registerConsumerRuntimeClaudeSettingsFailureOracle(input: {
         (call) => call.destination === settingsPath.replaceAll("\\", "/"),
       );
       const replayTempPath = replayRename?.source ?? "";
+      const settingsFile = readFileWithBigStat(settingsPath);
       replayFailureState = {
         error: replayError,
-        settings: readFileSync(settingsPath),
-        mode: statSync(settingsPath, { bigint: true }).mode,
+        settings: settingsFile.bytes,
+        mode: settingsFile.stat.mode,
         pointer: runtimeUpdateActivePointer(options.consumerRoot).bytes,
         tempPath: replayTempPath,
         tempPresentOnRename: replayRename?.sourceExists ?? false,
@@ -155,7 +151,7 @@ export function registerConsumerRuntimeClaudeSettingsFailureOracle(input: {
         result,
         pointer: runtimeUpdateActivePointer(options.consumerRoot).bytes,
         history: readFileSync(historyPath),
-        settings: readFileSync(settingsPath, "utf8"),
+        settings: readFileWithBigStat(settingsPath).bytes.toString("utf8"),
       };
       expect(retryState.history).toEqual(historyBeforeRetry);
       throw failure;
@@ -168,8 +164,9 @@ export function registerConsumerRuntimeClaudeSettingsFailureOracle(input: {
           const settingsPath = claudeSettingsFile(consumerRoot);
           mkdirSync(dirname(settingsPath), { recursive: true });
           writeFileSync(settingsPath, canary7SettingsRaw, { mode: 0o640 });
-          settingsBefore = readFileSync(settingsPath);
-          settingsModeBefore = statSync(settingsPath, { bigint: true }).mode;
+          const before = readFileWithBigStat(settingsPath);
+          settingsBefore = before.bytes;
+          settingsModeBefore = before.stat.mode;
           runtimePointerIo.enabled = true;
           runtimePointerIo.activePointerPath = priorPointer.path;
           runtimePointerIo.settingsPath = settingsPath;

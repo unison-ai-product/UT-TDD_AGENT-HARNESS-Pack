@@ -30,6 +30,8 @@ export const runtimePointerIo = {
 
 export function createRuntimeUpdateFsSpy(actual: typeof import("node:fs")) {
   const normalized = (path: unknown) => String(path).replaceAll("\\", "/");
+  // A write through a descriptor is attributed to the path it was opened with.
+  const openedPaths = new Map<number, string>();
   const observe = () => {
     const path = runtimePointerIo.activePointerPath;
     if (runtimePointerIo.enabled && path)
@@ -54,7 +56,10 @@ export function createRuntimeUpdateFsSpy(actual: typeof import("node:fs")) {
       return result;
     },
     writeFileSync: (...args: Parameters<typeof actual.writeFileSync>) => {
-      const target = normalized(args[0]);
+      const target =
+        typeof args[0] === "number"
+          ? (openedPaths.get(args[0]) ?? String(args[0]))
+          : normalized(args[0]);
       if (runtimePointerIo.enabled) {
         if (target === normalized(runtimePointerIo.activePointerPath))
           runtimePointerIo.directWrites.push(target);
@@ -111,7 +116,9 @@ export function createRuntimeUpdateFsSpy(actual: typeof import("node:fs")) {
         normalized(args[0]) === normalized(runtimePointerIo.settingsPath)
       )
         runtimePointerIo.settingsDirectWrites.push(normalized(args[0]));
-      return actual.openSync(...args);
+      const fd = actual.openSync(...args);
+      openedPaths.set(fd, normalized(args[0]));
+      return fd;
     },
     appendFileSync: (...args: Parameters<typeof actual.appendFileSync>) => {
       if (
@@ -125,6 +132,10 @@ export function createRuntimeUpdateFsSpy(actual: typeof import("node:fs")) {
       )
         runtimePointerIo.settingsDirectWrites.push(normalized(args[0]));
       return actual.appendFileSync(...args);
+    },
+    closeSync: (...args: Parameters<typeof actual.closeSync>) => {
+      openedPaths.delete(args[0]);
+      return actual.closeSync(...args);
     },
     chmodSync: (...args: Parameters<typeof actual.chmodSync>) => {
       if (

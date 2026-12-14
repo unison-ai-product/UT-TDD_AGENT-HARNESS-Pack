@@ -2,7 +2,6 @@ import { execFileSync } from "node:child_process";
 import {
   chmodSync,
   cpSync,
-  existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -27,7 +26,7 @@ import {
   heavyBeforeAll,
   heavyBeforeEach,
 } from "../support/hook-bounds.ts";
-import { removeTestTree } from "../support/temp-tree.ts";
+import { removeTestTree, writeFileIfAbsent } from "../support/temp-tree.ts";
 import { headSnapshotRoot } from "../support/workspace-roots.ts";
 
 const tables = [
@@ -84,7 +83,10 @@ describe("I-DISP-001 V-model projection", () => {
 
     heavyBeforeAll(["db", 120000], () => {
       tempRoot = createDocsGitFixture({ ensureTracked: targetPath });
-      negativeRoot = createDocsGitFixture({ ensureTracked: targetPath });
+      // docs の複製と git add/commit は fixture 作成の大半を占める。2 本目は 1 本目を丸ごと複製する
+      // (.git ごと。commit 済みで状態は同一)。独立した repo のまま、git 子 process の起動を省く。
+      negativeRoot = mkdtempSync(join(tmpdir(), "ut-t1-disposition-target-fixture-"));
+      cpSync(tempRoot, negativeRoot, { recursive: true });
       originalDisposition = readFileSync(join(negativeRoot, dispositionPath), "utf8");
       originalSourceTargets = readFileSync(join(negativeRoot, sourceTargetPath), "utf8");
     }); // 54s measured, bounded per #1063
@@ -464,12 +466,10 @@ function createDocsGitFixture(fixtureOptions: { ensureTracked?: string }): strin
   );
   if (fixtureOptions.ensureTracked) {
     const extraPath = join(root, fixtureOptions.ensureTracked);
-    if (!existsSync(extraPath)) {
-      // Small missing-file fixtures are added to the Git index before the
-      // worktree entry is removed by the calling test.
-      mkdirSync(dirname(extraPath), { recursive: true });
-      writeFileSync(extraPath, "tracked fixture path\n", "utf8");
-    }
+    // Small missing-file fixtures are added to the Git index before the
+    // worktree entry is removed by the calling test.
+    mkdirSync(dirname(extraPath), { recursive: true });
+    writeFileIfAbsent(extraPath, "tracked fixture path\n");
   }
   execFileSync("git", ["init", "--quiet"], { cwd: root, stdio: "ignore" });
   writeFileSync(join(root, ".gitignore"), "/.ut-tdd/logs/feedback-lifecycle.jsonl\n", "utf8");

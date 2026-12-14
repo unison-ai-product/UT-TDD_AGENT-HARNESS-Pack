@@ -178,7 +178,7 @@ function isProcessExecPath(node: ts.Node | undefined): boolean {
   );
 }
 
-function scanFile(
+export function scanFile(
   path: string,
   file: ts.SourceFile,
 ): { findings: GitFinding[]; processExecPathCount: number } {

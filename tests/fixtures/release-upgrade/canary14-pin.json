@@ -1,0 +1,123 @@
+{
+  "repository": "unison-ai-product/UT-TDD_AGENT-HARNESS-Pack",
+  "tag": "v0.2.0-canary.14",
+  "tag_commit_sha": "a303742f81408bd52cea82081df2bc6af46f34f9",
+  "consumer_anchor": "sha256:13303317072cd59efddada051cbdeb16aae19d0a89237eb2d475aed3726796b9",
+  "assets": [
+    {
+      "name": "v0.2.0-canary.14.tar.gz",
+      "sha256": "sha256:6354b9477f31b67bacdb5e0505941191c14b8154dfbf6ac8a8166ab293edf82b",
+      "evidence": [
+        {
+          "kind": "release-api",
+          "sha256": "sha256:6354b9477f31b67bacdb5e0505941191c14b8154dfbf6ac8a8166ab293edf82b",
+          "reference": "https://api.github.com/repos/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack/releases/tags/v0.2.0-canary.14 (assets[].digest)"
+        },
+        {
+          "kind": "issue-comment",
+          "sha256": "sha256:6354b9477f31b67bacdb5e0505941191c14b8154dfbf6ac8a8166ab293edf82b",
+          "reference": "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/2220#issuecomment-7400518315"
+        },
+        {
+          "kind": "release-note",
+          "sha256": "sha256:6354b9477f31b67bacdb5e0505941191c14b8154dfbf6ac8a8166ab293edf82b",
+          "reference": "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack/releases/tag/v0.2.0-canary.14 (5 つの asset と sha256 の表)"
+        }
+      ]
+    },
+    {
+      "name": "v0.2.0-canary.14.tar.gz.sha256",
+      "sha256": "sha256:f61ab8407947ad7f0ad8d0d0ac3c0b397870a8582d88734d886b2e8e3d630e72",
+      "evidence": [
+        {
+          "kind": "release-api",
+          "sha256": "sha256:f61ab8407947ad7f0ad8d0d0ac3c0b397870a8582d88734d886b2e8e3d630e72",
+          "reference": "https://api.github.com/repos/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack/releases/tags/v0.2.0-canary.14 (assets[].digest)"
+        },
+        {
+          "kind": "issue-comment",
+          "sha256": "sha256:f61ab8407947ad7f0ad8d0d0ac3c0b397870a8582d88734d886b2e8e3d630e72",
+          "reference": "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/2220#issuecomment-7400518315"
+        },
+        {
+          "kind": "release-note",
+          "sha256": "sha256:f61ab8407947ad7f0ad8d0d0ac3c0b397870a8582d88734d886b2e8e3d630e72",
+          "reference": "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack/releases/tag/v0.2.0-canary.14 (5 つの asset と sha256 の表)"
+        }
+      ]
+    },
+    {
+      "name": "v0.2.0-canary.14.ut-tdd.mjs",
+      "sha256": "sha256:3a695ee91f2a57ba3b59aa4e333a21feaeb9d5bd49ff2ac5c65334c2e6e32a3e",
+      "evidence": [
+        {
+          "kind": "release-api",
+          "sha256": "sha256:3a695ee91f2a57ba3b59aa4e333a21feaeb9d5bd49ff2ac5c65334c2e6e32a3e",
+          "reference": "https://api.github.com/repos/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack/releases/tags/v0.2.0-canary.14 (assets[].digest)"
+        },
+        {
+          "kind": "issue-comment",
+          "sha256": "sha256:3a695ee91f2a57ba3b59aa4e333a21feaeb9d5bd49ff2ac5c65334c2e6e32a3e",
+          "reference": "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/2220#issuecomment-7400518315"
+        },
+        {
+          "kind": "release-note",
+          "sha256": "sha256:3a695ee91f2a57ba3b59aa4e333a21feaeb9d5bd49ff2ac5c65334c2e6e32a3e",
+          "reference": "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack/releases/tag/v0.2.0-canary.14 (5 つの asset と sha256 の表)"
+        }
+      ]
+    },
+    {
+      "name": "v0.2.0-canary.14.consumer-runtime.json",
+      "sha256": "sha256:8690d7ee9e27996b3210af45500a0bcde42ddb26d14fb1941e1e43ddecbf85ab",
+      "evidence": [
+        {
+          "kind": "release-api",
+          "sha256": "sha256:8690d7ee9e27996b3210af45500a0bcde42ddb26d14fb1941e1e43ddecbf85ab",
+          "reference": "https://api.github.com/repos/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack/releases/tags/v0.2.0-canary.14 (assets[].digest)"
+        },
+        {
+          "kind": "issue-comment",
+          "sha256": "sha256:8690d7ee9e27996b3210af45500a0bcde42ddb26d14fb1941e1e43ddecbf85ab",
+          "reference": "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/2220#issuecomment-7400518315"
+        },
+        {
+          "kind": "release-note",
+          "sha256": "sha256:8690d7ee9e27996b3210af45500a0bcde42ddb26d14fb1941e1e43ddecbf85ab",
+          "reference": "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack/releases/tag/v0.2.0-canary.14 (5 つの asset と sha256 の表)"
+        },
+        {
+          "kind": "receipt-attestation",
+          "sha256": "sha256:8690d7ee9e27996b3210af45500a0bcde42ddb26d14fb1941e1e43ddecbf85ab",
+          "reference": "v0.2.0-canary.14.consumer.sha256 の v0.2.0-canary.14.consumer-runtime.json の行 (consumer の receipt の attestation)"
+        }
+      ]
+    },
+    {
+      "name": "v0.2.0-canary.14.consumer.sha256",
+      "sha256": "sha256:13303317072cd59efddada051cbdeb16aae19d0a89237eb2d475aed3726796b9",
+      "evidence": [
+        {
+          "kind": "release-api",
+          "sha256": "sha256:13303317072cd59efddada051cbdeb16aae19d0a89237eb2d475aed3726796b9",
+          "reference": "https://api.github.com/repos/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack/releases/tags/v0.2.0-canary.14 (assets[].digest)"
+        },
+        {
+          "kind": "issue-comment",
+          "sha256": "sha256:13303317072cd59efddada051cbdeb16aae19d0a89237eb2d475aed3726796b9",
+          "reference": "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/2220#issuecomment-7400518315"
+        },
+        {
+          "kind": "release-note",
+          "sha256": "sha256:13303317072cd59efddada051cbdeb16aae19d0a89237eb2d475aed3726796b9",
+          "reference": "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack/releases/tag/v0.2.0-canary.14 (5 つの asset と sha256 の表)"
+        },
+        {
+          "kind": "receipt-attestation",
+          "sha256": "sha256:13303317072cd59efddada051cbdeb16aae19d0a89237eb2d475aed3726796b9",
+          "reference": "v0.2.0-canary.14.ut-tdd.mjs と v0.2.0-canary.14.consumer-runtime.json の sha256 から sidecar の 2 行を組み直して再計算した値 (consumer anchor)"
+        }
+      ]
+    }
+  ]
+}

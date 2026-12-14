@@ -1,4 +1,4 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Command } from "commander";
@@ -62,6 +62,14 @@ afterEach(() => {
     else process.env[key] = original;
   }
 });
+
+// CI に codex が無いので、解決先として fake を置く (L6 provider-command-resolution §3)。
+// 後始末は上の afterEach が UT_TDD_CODEX_BIN を戻す。
+function useFakeCodexBin(root: string): void {
+  const fakeCodex = join(root, "codex");
+  writeFileSync(fakeCodex, "");
+  process.env.UT_TDD_CODEX_BIN = fakeCodex;
+}
 
 describe("CLI delegation adapter execution env", () => {
   it("strips legacy raw-provider env while preserving UT-TDD provider overrides", () => {
@@ -137,6 +145,7 @@ describe("CLI delegation command registration", () => {
         "--review-head",
         "--review-revision",
         "--review-author-family",
+        "--review-author-model",
         "--review-memory-id",
         "--execute",
         "--json",
@@ -148,6 +157,7 @@ describe("CLI delegation command registration", () => {
     const sessionPrefix = `issue683-delegation-${Date.now()}`;
     const fixtureRoot = mkdtempSync(join(tmpdir(), "ut-tdd-cli-delegation-"));
     const cwd = vi.spyOn(process, "cwd").mockReturnValue(fixtureRoot);
+    useFakeCodexBin(fixtureRoot);
     let spawnOptions: { windowsHide?: boolean } | undefined;
     try {
       const plan = buildAdapterPlan(
@@ -214,6 +224,7 @@ describe("CLI delegation review-guard untracked-added exemption (issue #721 find
     untrackedLoader.changed = [[], [memoryPath]];
     const fixtureRoot = mkdtempSync(join(tmpdir(), "ut-tdd-cli-delegation-guard-"));
     const cwd = vi.spyOn(process, "cwd").mockReturnValue(fixtureRoot);
+    useFakeCodexBin(fixtureRoot);
     const stderrChunks: string[] = [];
     const stderrSpy = vi
       .spyOn(process.stderr, "write")

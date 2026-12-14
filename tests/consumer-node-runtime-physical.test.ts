@@ -35,6 +35,7 @@ import { runSetupAsync, type SetupDeps } from "../src/setup/index.ts";
 import { derivePackPublicationAssets } from "../src/setup/pack-publication-assets.ts";
 import { buildPackPublicationStagingPlan } from "../src/setup/pack-publication-staging.ts";
 import { digestMaterializedReleaseEntries } from "../src/setup/release-materializer.ts";
+import { readFileWithStat } from "./support/fs-handle.ts";
 
 const roots: string[] = [];
 const hex = (n: string) => n.repeat(64);
@@ -42,8 +43,7 @@ const strip = (value: string) => value.slice("sha256:".length);
 
 function removeTestTree(path: string): void {
   try {
-    const stat = statSync(path);
-    if (stat.isDirectory()) {
+    if (statSync(path).isDirectory()) {
       chmodSync(path, 0o755);
       for (const name of readdirSync(path)) removeTestTree(join(path, name));
     } else chmodSync(path, 0o644);
@@ -582,7 +582,7 @@ describe("physical consumer Node runtime adapter", () => {
     if (!first.ok) throw new Error(`FIRST_INSTALL_ERROR:${JSON.stringify(first)}`);
     expect(first).toMatchObject({ ok: true, status: "committed" });
     const pointerPath = join(supplied.identity.runtime_root, "activation", "active.json");
-    const priorPointer = readFileSync(pointerPath);
+    const { bytes: priorPointer, stat: priorPointerStat } = readFileWithStat(pointerPath);
     const priorFiles = Object.fromEntries(
       [
         "ut-tdd.mjs",
@@ -611,7 +611,7 @@ describe("physical consumer Node runtime adapter", () => {
       prior_history: priorHistory,
       prior_pointer: {
         bytes: priorPointer,
-        mode: statSync(pointerPath).mode & 0o777,
+        mode: priorPointerStat.mode & 0o777,
         digest: digestConsumerRuntimeBytes(priorPointer),
       },
       operation_kind: "update",
@@ -673,10 +673,10 @@ describe("physical consumer Node runtime adapter", () => {
     expect(installed.result).toMatchObject({ ok: true, status: "committed" });
     const priorPointerPath = join(root, ".ut-tdd", "runtime", "activation", "active.json");
     const priorHistory = readFileSync(join(installed.bundle.bundle_path, "history.jsonl"));
-    const priorPointerBytes = readFileSync(priorPointerPath);
+    const { bytes: priorPointerBytes, stat: priorStat } = readFileWithStat(priorPointerPath);
     const priorPointer = {
       bytes: priorPointerBytes,
-      mode: statSync(priorPointerPath).mode & 0o777,
+      mode: priorStat.mode & 0o777,
       digest: digestConsumerRuntimeBytes(priorPointerBytes),
     };
     const historyTip = (
@@ -710,10 +710,10 @@ describe("physical consumer Node runtime adapter", () => {
     });
     expect(update).toMatchObject({ ok: true, status: "committed" });
     const currentBundle = updateBundle;
-    const currentPointerBytes = readFileSync(priorPointerPath);
+    const { bytes: currentPointerBytes, stat: currentStat } = readFileWithStat(priorPointerPath);
     const currentPointer = {
       bytes: currentPointerBytes,
-      mode: statSync(priorPointerPath).mode & 0o777,
+      mode: currentStat.mode & 0o777,
       digest: digestConsumerRuntimeBytes(currentPointerBytes),
     };
     const currentHistory = readFileSync(join(currentBundle.bundle_path, "history.jsonl"));

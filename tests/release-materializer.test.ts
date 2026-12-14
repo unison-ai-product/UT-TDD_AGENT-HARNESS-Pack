@@ -15,14 +15,18 @@ const bytes = (value: string): Uint8Array => Buffer.from(value, "utf8");
 const required = buildCleanDistributionPlan({ paths: [] }).missingRequired;
 
 function fixture(extra: ReleaseSourceEntry[] = []): ReleaseSourceEntry[] {
+  // required は authoring artifact も含むため、extra が同 path を与える場合は重複 entry を作らない。
+  const extraPaths = new Set(extra.map((entry) => entry.path));
   return [
-    ...required.map((path) => ({
-      path,
-      mode: "100644" as const,
-      content: bytes(
-        path === "package.json" ? '{"name":"fixture","scripts":{"test":"vitest run"}}' : path,
-      ),
-    })),
+    ...required
+      .filter((path) => !extraPaths.has(path))
+      .map((path) => ({
+        path,
+        mode: "100644" as const,
+        content: bytes(
+          path === "package.json" ? '{"name":"fixture","scripts":{"test":"vitest run"}}' : path,
+        ),
+      })),
     ...extra,
   ];
 }
@@ -165,6 +169,26 @@ describe("U-RELMAN-011 versioned release materializer", () => {
       ok: false,
       error: "invalid_distribution_plan",
     });
+  });
+
+  it("explicit authoring projection の source と出力 artifact の同居は衝突ではなく artifact 自身を採用する", () => {
+    const artifact = "docs/templates/design/L6-function-spec-template.md";
+    const source = "docs/templates/vmodel/L6-function-spec.md";
+    for (const order of [
+      [source, artifact],
+      [artifact, source],
+    ]) {
+      const entries = fixture(
+        order.map((path) => ({
+          path,
+          mode: "100644" as const,
+          content: bytes(path === artifact ? "artifact" : "projection-source"),
+        })),
+      );
+      const result = ok(entries);
+      const hit = result.entries.find((entry) => entry.path === artifact);
+      expect(Buffer.from(hit?.content ?? []).toString()).toBe("artifact");
+    }
   });
 
   it("invalid plan、missing source、0 artifactをtyped invalidへ倒す", () => {

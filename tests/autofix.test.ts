@@ -5,7 +5,8 @@
  * check-only (008、010、019)、退避の後始末 (028) を判定する。
  * 書き込み手順 (009、021) と pre-push の実 hook (020 の a、022、024) は tests/autofix-write-hook.test.ts にある。
  */
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
@@ -20,7 +21,11 @@ import {
   type ToolText,
   verifyFormatOnly,
 } from "../src/lint/autofix.ts";
-import { resolveRanges, runAutofix as runAutofixInProcess } from "../src/lint/autofix-io.ts";
+import {
+  makeTools,
+  resolveRanges,
+  runAutofix as runAutofixInProcess,
+} from "../src/lint/autofix-io.ts";
 import { commit, git, makeRepo, read, write } from "./support/autofix-red-fixture.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
@@ -130,6 +135,20 @@ describe("U-AUTOFIX pure: syntax signature, class A, targets, plan", () => {
     const result = emptyResult("write");
     result.unfixable.push({ path: "notes/a.txt", rule: "eol-blob-mismatch" });
     expect(renderAutofixResult(result, "text")).toContain("git add --renormalize notes/a.txt");
+  });
+
+  it("CANDIDATE-U-AUTOFIX-032: a format-only change in a file with U+26A0 is planned as format-only", () => {
+    const root = mkdtempSync(join(tmpdir(), "utautofix-glyph-"));
+    try {
+      writeFileSync(join(root, "biome.json"), readFileSync(join(process.cwd(), "biome.json")));
+      const text = 'export const warn   =  "\u26a0 x"\n';
+      const plan = planFile("src/a.ts", text, { classes: biomeClasses, tools: makeTools(root) });
+      expect(plan.unfixable).toEqual([]);
+      expect(plan.classes).toContain("B");
+      expect(plan.fixedText).toContain('"\u26a0 x"');
+    } finally {
+      removeTestTree(root);
+    }
   });
 
   it("CANDIDATE-U-AUTOFIX-014: a diagnostic that needs --unsafe stays a biome-lint failure", () => {

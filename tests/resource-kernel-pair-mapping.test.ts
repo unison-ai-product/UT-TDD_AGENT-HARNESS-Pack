@@ -16,8 +16,8 @@ import {
   parseLaneDeclarations,
   parseRealRunnerTotal,
   REAL_RUNNER_LANES,
-  resourceKernelPairMappingMessages,
 } from "../src/lint/resource-kernel-pair-mapping.ts";
+import { resourceKernelPairMappingMessages } from "../src/lint/resource-kernel-pair-mapping-messages.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 import { headSnapshotRoot, workspaceRead } from "./support/workspace-roots.ts";
 

@@ -13,6 +13,7 @@ describe("CLI distribution registrar", () => {
     expect(distribution?.commands.map((command) => command.name()).sort()).toEqual([
       "authoring-smoke",
       "c2-manifest",
+      "pack-merge-gate",
       "package",
       "plan",
       "release-plan",

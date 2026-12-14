@@ -1,3 +1,4 @@
+// curation ledger の検査 (issue #552)。
 /**
  * Memory curation ledger (PLAN-L6-104 §3.1 判断 6 / 7, PLAN-L7-566 §3, CANDIDATE-U-MEMCUT-024..028).
  *

@@ -24,6 +24,7 @@ import type {
   SetupConsumerRuntimeInstall,
   SetupResult,
 } from "./consumer-runtime-contracts.ts";
+import { consumerRuntimeInstallFailure } from "./consumer-runtime-failure.ts";
 
 interface RuntimeLauncherSnapshot {
   readonly launcherPath: string;
@@ -207,7 +208,7 @@ export function createConsumerRuntimeOnlyInstaller<TSnapshot>(ports: {
     const launcherContent = renderConsumerNodeWrapper();
     try {
       const consumerRuntime = await ports.installConsumerRuntimeFromSetup(input);
-      if (!consumerRuntime.result.ok) throw new Error(consumerRuntime.result.reason);
+      if (!consumerRuntime.result.ok) throw consumerRuntimeInstallFailure(consumerRuntime.result);
       fault?.("afterRuntimePublishBeforeLauncher");
       writeRuntimeLauncher(launcherSnapshot);
       return {
@@ -254,7 +255,7 @@ export function createConsumerRuntimeOnlyInstaller<TSnapshot>(ports: {
     if (!launcher) throw new Error("consumer_runtime_setup_snapshot:launcher");
 
     const consumerRuntime = await ports.installConsumerRuntimeFromSetup({ ...input, fault });
-    if (!consumerRuntime.result.ok) throw new Error(consumerRuntime.result.reason);
+    if (!consumerRuntime.result.ok) throw consumerRuntimeInstallFailure(consumerRuntime.result);
     try {
       fault?.("afterRuntimePublish");
       const settingsMigrated = migrateCanary7ClaudeGuards(repoRoot);

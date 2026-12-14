@@ -1,4 +1,4 @@
-﻿/**
+/**
  * setup — ut-tdd setup solo/team。参加規模を検出 → solo(0-A)/team(0-B) を提案 →
  * 人間確認 → 確定 phase を記録 → phase 別の GitHub 設定を出し分け生成。
  *
@@ -12,22 +12,17 @@
  *   ③ 既定は emit-only (スクリプト + 手順生成、適用は人間)。
  *   ④ 検出不能は solo に安全フォールバック (緩い側に倒す)。
  */
-import { execFileSync } from "node:child_process";
 import {
   chmodSync,
   existsSync,
   mkdirSync,
   readdirSync,
-  readFileSync,
-  readSync,
   realpathSync,
   rmSync,
   statSync,
   writeFileSync,
 } from "node:fs";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
-import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "../github/gh-command.ts";
-import { ensureDir } from "../shared/fs.ts";
 import {
   applyBranchProtection as applyBranchProtectionImpl,
   type Confirm,
@@ -45,6 +40,7 @@ import {
   renderConsumerNodeWrapper,
 } from "./consumer-node-runtime.ts";
 import type {
+  ConsumerRuntimeReleaseInstallInput,
   ConsumerRuntimeReleaseInstallResult,
   SetupConsumerRuntimeInput,
   SetupConsumerRuntimeInstall,
@@ -55,21 +51,22 @@ import {
   cacheAlreadyInstalledRuntime,
   completeConsumerRuntimeInstallation,
   consumerReleaseAttestation,
+  consumerRuntimeInstallFailure,
   createSetupConsumerRuntimeInput,
+  ensureConsumerRuntimeReplayForSetup as ensureReplayForSetup,
   parseConsumerRuntimeReceipt,
   readCommittedConsumerRuntimePrior,
+  recordSchemaOptions,
   sameCanonicalSetupPath,
 } from "./consumer-runtime-install.ts";
 import { createConsumerRuntimeOnlyInstaller } from "./consumer-runtime-transaction.ts";
 import {
   assertConsumerRuntimePinMatches,
-  type ConsumerRuntimePin,
   createConsumerRuntimePin,
   setupConsumerWorktreeRuntime as setupConsumerWorktreeRuntimeImpl,
   verifySoloConsumerRuntimeRelease,
 } from "./consumer-worktree-runtime.ts";
 import {
-  bootstrapProjectIdentity,
   PROJECT_IDENTITY_PATH,
   type ProjectIdentityBootstrapResult,
 } from "./project-identity-bootstrap.ts";
@@ -243,12 +240,13 @@ export {
   selectRollbackCandidate,
 } from "./release-promotion-rollback-gate.ts";
 
+import type { EnsureHooksPathResult } from "../git/hooks-path.ts";
 import {
   embeddedSkillAssets,
   ensureSkillAssetsIgnored,
   materializeSkillAssets,
 } from "../shared/embedded-skills.ts";
-import { rebuildHarnessDb } from "../state-db/projection-writer.ts";
+import { readRegularFileSync } from "../shared/fs.ts";
 import { BUILTIN_GITHUB_TEMPLATES, COMMON_FILES, type TemplateSet } from "./templates.ts";
 
 export type { Confirm, GhRunner };
@@ -306,23 +304,15 @@ export interface SetupArgs {
   phase?: SetupPhase;
   dryRun: boolean;
   applyBranchProtection: boolean;
+  enableGitHooks?: boolean;
   teams?: TeamSlugs;
   consumerRuntime?: SetupConsumerRuntimeInput;
 }
 
 /** Consumer-side composition for a verified, offline Pack Release runtime. */
-export async function installConsumerRuntimeRelease(input: {
-  readonly releaseDirectory: string;
-  readonly expectedConsumerDigest: string;
-  readonly consumerRoot: string;
-  readonly tag: string;
-  readonly executingModulePath: string;
-  readonly setupDeps?: () => SetupDeps;
-  readonly expectedPin?: ConsumerRuntimePin;
-  readonly isLinkedWorktree?: boolean;
-  readonly runtimeOnly?: boolean;
-  readonly fault?: (barrier: string) => void;
-}): Promise<ConsumerRuntimeReleaseInstallResult> {
+export async function installConsumerRuntimeRelease(
+  input: ConsumerRuntimeReleaseInstallInput,
+): Promise<ConsumerRuntimeReleaseInstallResult> {
   const { document, receiptBytes, compiledEsmBytes } = verifySoloConsumerRuntimeRelease(input);
   const consumerRoot = realpathSync.native(input.consumerRoot);
   const runtimeRoot = join(consumerRoot, ".ut-tdd", "runtime");
@@ -363,6 +353,8 @@ export async function installConsumerRuntimeRelease(input: {
         previous.generation_id !== generation.generation_id
       )
         throw new Error("generation_receipt_mismatch");
+      const replay = { runtimeRoot, generationId: previous.generation_id, operationId };
+      ensureReplayForSetup(recordSchemaOptions(input), replay);
       if (input.runtimeOnly) ensureConsumerRuntimeLauncher(consumerRoot);
       if (!input.expectedPin && !input.isLinkedWorktree)
         replayCanary7ClaudeGuardMigration(consumerRoot);
@@ -386,7 +378,7 @@ export async function installConsumerRuntimeRelease(input: {
   }
 
   const { admission, identity } = admitConsumerRuntimeIdentity({
-    productId: release.product_id,
+    release,
     consumerRoot,
     runtimeRoot,
     operationId,
@@ -412,6 +404,7 @@ export async function installConsumerRuntimeRelease(input: {
     compiledEsm: compiledEsmBytes,
     nodeBootstrapReceipt: receiptBytes,
     ...(prior ? { prior } : {}),
+    ...recordSchemaOptions(input),
   });
   return completeConsumerRuntimeInstallation({
     consumerRoot,
@@ -536,6 +529,7 @@ export async function installConsumerRuntimeFromSetup(
     verifySealedAggregate: () => {
       if (input.verifySealedAggregate) input.verifySealedAggregate();
     },
+    ...recordSchemaOptions(input),
   });
   return { bundle, result };
 }
@@ -555,6 +549,7 @@ export interface SetupDeps {
   templates: TemplateSet;
   bootstrapProjectIdentity?: () => ProjectIdentityBootstrapResult;
   initializeHarnessDb?: () => void;
+  ensureGitHooksPath?: (explicit: boolean) => EnsureHooksPathResult;
 }
 
 const CODEOWNERS_TARGET = join(".github", "CODEOWNERS");
@@ -853,6 +848,16 @@ export function runSetup(args: SetupArgs, deps: SetupDeps): SetupResult {
       );
     }
   }
+  if (!args.dryRun && deps.ensureGitHooksPath) {
+    const hooks = deps.ensureGitHooksPath(args.enableGitHooks === true);
+    if (hooks.status === "set") {
+      notices.push(
+        "core.hooksPath を scripts/git-hooks に設定しました (tracked の commit-msg と pre-push autofix が有効)。",
+      );
+    } else if (hooks.status === "skipped" && hooks.reason !== undefined) {
+      notices.push(`core.hooksPath の設定を見送りました: ${hooks.reason}`);
+    }
+  }
   return {
     phase,
     written,
@@ -873,7 +878,7 @@ export async function runSetupAsync(args: SetupArgs, deps: SetupDeps): Promise<S
   // setup state behind for the CLI to discover.
   try {
     const consumerRuntime = await installConsumerRuntimeFromSetup(args.consumerRuntime);
-    if (!consumerRuntime.result.ok) throw new Error(consumerRuntime.result.reason);
+    if (!consumerRuntime.result.ok) throw consumerRuntimeInstallFailure(consumerRuntime.result);
     const result = runSetup(args, deps);
     return { ...result, consumerRuntime };
   } catch (error) {
@@ -958,13 +963,9 @@ function captureSetupFiles(repoRoot: string): SetupSnapshot {
   const directories = new Map<string, SetupDirectorySnapshot>();
   for (const relativePath of setupTargetPaths()) {
     const path = resolve(repoRoot, relativePath);
-    if (!existsSync(path)) {
-      files.set(path, null);
-    } else {
-      const stat = statSync(path);
-      if (!stat.isFile()) throw new Error("consumer_runtime_setup_snapshot");
-      files.set(path, { bytes: readFileSync(path), mode: stat.mode & 0o777 });
-    }
+    const file = readRegularFileSync(path);
+    if (file.kind === "not-regular") throw new Error("consumer_runtime_setup_snapshot");
+    files.set(path, file.kind === "absent" ? null : { bytes: file.bytes, mode: file.mode });
     let parent = dirname(path);
     while (parent !== resolve(repoRoot) && parent !== dirname(parent)) {
       if (!directories.has(parent)) {
@@ -1014,17 +1015,15 @@ function captureRuntimeTree(root: string): RuntimeTreeSnapshot {
     for (const name of readdirSync(path)) {
       const child = join(path, name);
       const childRelative = join(relativePath, name);
+      const file = readRegularFileSync(child);
+      if (file.kind === "file") {
+        entries.set(childRelative, { kind: "file", bytes: file.bytes, mode: file.mode });
+        continue;
+      }
       const stat = statSync(child);
-      if (stat.isDirectory()) {
-        entries.set(childRelative, { kind: "directory", mode: stat.mode & 0o777 });
-        visit(child, childRelative);
-      } else if (stat.isFile())
-        entries.set(childRelative, {
-          kind: "file",
-          bytes: readFileSync(child),
-          mode: stat.mode & 0o777,
-        });
-      else throw new Error("consumer_runtime_setup_snapshot");
+      if (!stat.isDirectory()) throw new Error("consumer_runtime_setup_snapshot");
+      entries.set(childRelative, { kind: "directory", mode: stat.mode & 0o777 });
+      visit(child, childRelative);
     }
   };
   visit(root, "");
@@ -1070,69 +1069,4 @@ function makeRuntimeTreeWritable(path: string): void {
 
 // ── node 実 deps (real I/O / gh / confirm / templates) ──────────────────────
 
-/** gh CLI 実行。失敗 (不在/未認証/非0) は {ok:false}。token は扱わない (gh 認証に委譲)。 */
-export function nodeGh(args: string[]): { ok: boolean; stdout: string } {
-  try {
-    const stdout = execFileSync("gh", args, {
-      encoding: "utf8",
-      timeout: GH_COMMAND_TIMEOUT_MS,
-      env: ghCommandEnv(process.env),
-      stdio: ["ignore", "pipe", "ignore"],
-    });
-    return { ok: true, stdout };
-  } catch (e) {
-    const stdout = (e as { stdout?: string })?.stdout;
-    return { ok: false, stdout: typeof stdout === "string" ? stdout : "" };
-  }
-}
-
-/** 対話確認 (isInteractive 時のみ呼ばれる)。stdin から 1 行同期読取。 */
-function nodeConfirm(message: string): boolean {
-  process.stderr.write(`${message} [y/N] `);
-  try {
-    const buf = Buffer.alloc(16);
-    const n = readSync(0, buf, 0, 16, null);
-    const ans = buf.toString("utf8", 0, n).trim().toLowerCase();
-    return ans === "y" || ans === "yes";
-  } catch {
-    return false;
-  }
-}
-
-/** docs/templates/github/{common,team}/ 配下を TemplateSet (相対名→内容) に読み込む。 */
-export function loadTemplates(repoRoot: string): TemplateSet {
-  const set: TemplateSet = { ...BUILTIN_GITHUB_TEMPLATES };
-  const walk = (root: string, dir: string, prefix = ""): void => {
-    if (!existsSync(dir)) return;
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const abs = join(dir, entry.name);
-      if (entry.isDirectory()) walk(root, abs, prefix);
-      else set[`${prefix}${relative(root, abs).split(sep).join("/")}`] = readFileSync(abs, "utf8");
-    }
-  };
-  const githubRoot = join(repoRoot, "docs", "templates", "github");
-  walk(githubRoot, githubRoot);
-  const adapterRoot = join(repoRoot, "docs", "templates", "adapter");
-  walk(adapterRoot, adapterRoot, "adapter/");
-  return set;
-}
-
-export function nodeSetupDeps(repoRoot: string): SetupDeps {
-  return {
-    repoRoot,
-    now: () => new Date().toISOString(),
-    gh: nodeGh,
-    readText: (p) => (existsSync(p) ? readFileSync(p, "utf8") : null),
-    writeText: (p, c) => {
-      ensureDir(dirname(p), { recursive: true });
-      writeFileSync(p, c);
-    },
-    confirm: nodeConfirm,
-    isInteractive: Boolean(process.stdin.isTTY) && Boolean(process.stderr.isTTY) && !process.env.CI,
-    templates: loadTemplates(repoRoot),
-    bootstrapProjectIdentity: () => bootstrapProjectIdentity(repoRoot),
-    initializeHarnessDb: () => {
-      rebuildHarnessDb({ repoRoot, skipTokenTelemetry: true });
-    },
-  };
-}
+export { loadTemplates, nodeGh, nodeSetupDeps } from "./node-setup-deps.ts";

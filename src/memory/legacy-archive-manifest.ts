@@ -1,3 +1,4 @@
+// legacy archive manifest (issue #963)。
 /**
  * Legacy memory corpus archive manifest (PLAN-L7-566 §3, PLAN-L6-104 §3.1 判断 4 / §5 PR-2).
  *

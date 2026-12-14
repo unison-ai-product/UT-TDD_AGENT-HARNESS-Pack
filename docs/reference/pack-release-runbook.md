@@ -49,6 +49,8 @@ denylist は、公開 repo に書けない語 (私有の repo 名、個人名、
 
 [手動]
 
+
+0. **`package.json` の version を tag の version に揃えます** (#867、#2272)。`package.json` の `version` を `<tag> から先頭の v を除いた値` にします (例: tag `v0.2.0-canary.16` なら `0.2.0-canary.16`)。`package-lock.json` の root の version も同じ値にします。この変更を含む commit を、次の手順で固定する source の commit にします。揃えていないと、source の `--version` が tag と違う値を出し、`distribution package` が `consumer_runtime_release_version_mismatch` で止まります (asset は 0 件、[未自動 #2272] 実装後の動作)。
 1. source の公開に使う commit (`main` の SHA) を決め、`git rev-parse HEAD` で 40 桁を控えます。以降の全手順でこの SHA を使います。
 2. 作業木に未 commit の変更が無いことを `git status --short` で確かめます (`sync-pack` は HEAD の tracked path から選びます)。
 3. source の CI (`harness-check`) がその SHA で green であることを確かめます。
@@ -188,6 +190,7 @@ node <source の clone の絶対 path>/src/cli.ts distribution package --tag <v0
 node src/cli.ts distribution release-plan --tag <v0.2.0-canary.N> --json   # 手順の確認だけ。実行はしない
 ```
 
+0. [自動] `gh release create` の前に、`node src/cli.ts distribution pack-merge-gate --repo <Pack repo> --pr <Pack PR 番号> --tag <tag>` を実行します (契約は `hosted-pack-release-acceptance.md` の「Pack PR の merge 照合」、#2428)。Pack PR が merge 済みで、tag が承認済みの C2 (PR の head) を指し、C2 が Pack `main` から到達できる (squash / rebase は不可) ことを機械で照合し、PR 番号・merge SHA・tag の解決先を出力します。失敗 (終了コード 1) なら公開しません。
 1. `gh release create` を **`--prerelease`** で作り、5 asset を添付します。**`latest` は変えません** (`--latest=false`)。canary は常に prerelease です。
 2. release note には次を書きます。固定した source の SHA、C1 / C2 の SHA、tag、5 asset の sha256 の表、ビルド入力の件数、
    既知の制限、再導入の注意 (§9)。私有の名前や認証情報を書きません。

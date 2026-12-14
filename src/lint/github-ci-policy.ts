@@ -11,10 +11,12 @@ import {
 export { REQUIRED_AGGREGATE_COMMAND } from "./github-ci-linux-split.ts";
 
 import {
-  FAIL_FAST_IF,
+  failFastContract,
   githubExpression,
   harnessLaneEvidenceSteps,
+  nodeGenerationTailSteps,
   runtimeLegShapeProblems,
+  unitDoneSteps,
   WINDOWS_SHARD_REGRESSION_STEPS,
 } from "./github-ci-windows-shard.ts";
 
@@ -308,6 +310,7 @@ const LANE_SKIPPABLE_FULL_ONLY_STEP_MATCHERS: readonly ((text: string) => boolea
   (text) => text.includes("db rebuild"),
   (text) => /\bnpm\s+run\s+test\b(?!:)/.test(text),
   (text) => text.includes("npm run test:windows"),
+  (text) => text.includes("npm run test:vitest-snapshot -- "),
   (text) =>
     text === "write Windows shard evidence\nnode scripts/windows-ci-shard-evidence.mjs shard",
   (text) => text === "upload Windows shard evidence\nactions/upload-artifact@v4",
@@ -390,15 +393,6 @@ const nodeGenerationStep = (lane: (typeof NODE_GENERATION_LEGS)[number]) =>
     },
     run: "node scripts/node-generation-ci.mjs",
   });
-const nodeGenerationUploadStep = (lane: (typeof NODE_GENERATION_LEGS)[number]) =>
-  step(`upload sealed Node generation evidence (${lane})`, {
-    uses: "actions/upload-artifact@v4",
-    with: {
-      name: lane,
-      path: `${githubExpression("runner.temp")}/node-generation-evidence.json\ndist/node-generations`,
-      "if-no-files-found": "error",
-    },
-  });
 const SOURCE_LINUX_STEP_MANIFESTS = sourceLinuxStepManifests(commonRuntimeSteps, classifyFields);
 
 const RUNTIME_STEP_MANIFESTS: Record<(typeof RUNTIME_LEGS)[number], readonly object[]> = {
@@ -422,16 +416,17 @@ const RUNTIME_STEP_MANIFESTS: Record<(typeof RUNTIME_LEGS)[number], readonly obj
       "node src/cli.ts doctor --scope toolchain",
       WINDOWS_LANE_FULL_ONLY_IF,
     ),
+    ...unitDoneSteps("harness-check-windows", "windows-vitest-report.json", true),
   ],
   "node-generation-linux": [
     ...commonNodeGenerationSteps,
     nodeGenerationStep("node-generation-linux"),
-    nodeGenerationUploadStep("node-generation-linux"),
+    ...nodeGenerationTailSteps("node-generation-linux"),
   ],
   "node-generation-windows": [
     ...commonNodeGenerationSteps,
     nodeGenerationStep("node-generation-windows"),
-    nodeGenerationUploadStep("node-generation-windows"),
+    ...nodeGenerationTailSteps("node-generation-windows"),
   ],
 };
 
@@ -468,7 +463,7 @@ function checkLaneSkipSafety(input: {
     const name = RUNTIME_LEGS[index];
     for (const detail of runtimeLegShapeProblems(name, leg))
       pushViolation({ ...input, reason: "missing_runtime_leg", detail });
-    if (leg.if !== undefined && leg.if !== FAIL_FAST_IF) {
+    if (leg.if !== undefined && leg.if !== failFastContract(name).if) {
       pushViolation({
         violations: input.violations,
         doc: input.doc,
@@ -1210,17 +1205,4 @@ export function loadGithubCiPolicyDocs(input: LoadGithubCiPolicyDocsInput): Gith
     });
   }
   return candidates;
-}
-
-export function githubCiPolicyMessages(result: GithubCiPolicyResult): string[] {
-  if (result.ok) {
-    return [
-      `github-ci-policy - OK (checked=${result.checked}, runtime+source-template+pack-template+setup-builtin triggers)`,
-    ];
-  }
-  const sample = result.violations
-    .slice(0, 8)
-    .map((v) => `${v.file}:${v.reason}:${v.detail}`)
-    .join(", ");
-  return [`github-ci-policy - violation ${result.violations.length} (${sample})`];
 }

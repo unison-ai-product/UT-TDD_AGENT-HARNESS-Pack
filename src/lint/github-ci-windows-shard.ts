@@ -9,6 +9,7 @@ const full = githubExpression("steps.classify.outputs.lane == 'full'");
 const shard = githubExpression("matrix.shard");
 const temp = githubExpression("runner.temp");
 const attempt = githubExpression("github.run_attempt");
+const UNIT_REPORT_DIRECTORY = `${githubExpression("runner.temp")}/unit-reports`;
 const evidenceDirectory = `${temp}/windows-ci-evidence`;
 const pairRetirementEnv = {
   PAIR_RETIREMENT_EVENT_NAME: githubExpression("github.event_name"),
@@ -50,6 +51,62 @@ export function harnessLaneEvidenceSteps(leg: "linux" | "windows"): readonly obj
   ];
 }
 
+/** G2 (#2179): 単位ごとの vitest の JSON 報告の upload。件数の判定 (§13) の実行記録になる。lane に依らず試み、無ければ ignore する。 */
+export const unitReportUploadStep = (unit: string, report: string, suffix = ""): object => ({
+  name: `upload unit vitest report (${unit.replace("harness-check-", "")})`,
+  if: githubExpression("always()"),
+  uses: "actions/upload-artifact@v4",
+  with: {
+    name: `unit-report-${unit}${suffix}-attempt-${attempt}`,
+    path: `${temp}/${report}`,
+    "if-no-files-found": "ignore",
+  },
+});
+/**
+ * #2524 (L6 ci-unit-selection §13): 完了印。6 単位の各ジョブの最後の 2 step で、if を持たない (前の step が
+ * すべて成功したときだけ走る)。upload は `if-no-files-found: error`。名前は
+ * `unit-done-<unit>[-<job-index>]-attempt-<N>` で、集約が同じ run の前の attempt の証跡を証明する入力になる。
+ */
+export function unitDoneSteps(unit: string, report?: string, sharded = false): readonly object[] {
+  const label = unit.replace("harness-check-", "");
+  const suffix = sharded ? `-${githubExpression("strategy.job-index")}` : "";
+  return [
+    {
+      name: `write unit done marker (${label})`,
+      env: {
+        UNIT_DONE_UNIT: unit,
+        ...(sharded ? { UNIT_DONE_JOB_INDEX: githubExpression("strategy.job-index") } : {}),
+        ...(report ? { UNIT_DONE_REPORT: `${temp}/${report}` } : {}),
+      },
+      run: "node scripts/ci-unit-done.mjs",
+    },
+    {
+      name: `upload unit done marker (${label})`,
+      uses: "actions/upload-artifact@v4",
+      with: {
+        name: `unit-done-${unit}${suffix}-attempt-${attempt}`,
+        path: `${temp}/unit-done.json`,
+        "if-no-files-found": "error",
+      },
+    },
+  ];
+}
+/** node generation の証跡の upload と、その後の完了印 (#2524)。 */
+export const nodeGenerationTailSteps = (lane: string): readonly object[] => [
+  {
+    name: `upload sealed Node generation evidence (${lane})`,
+    uses: "actions/upload-artifact@v4",
+    with: {
+      name: lane,
+      path: `${temp}/node-generation-evidence.json\ndist/node-generations`,
+      "if-no-files-found": "error",
+    },
+  },
+  ...unitDoneSteps(lane),
+];
+export const LINUX_UNIT_REPORT = "unit-vitest-report.json";
+export const UNIT_REPORT_ARGS = `--reporter=json "--outputFile=$RUNNER_TEMP/${LINUX_UNIT_REPORT}"`;
+
 export const WINDOWS_SHARD_REGRESSION_STEPS = [
   {
     name: "test — Windows full 回帰 (vitest run, windows leg)",
@@ -78,6 +135,11 @@ export const WINDOWS_SHARD_REGRESSION_STEPS = [
       "if-no-files-found": "error",
     },
   },
+  unitReportUploadStep(
+    "harness-check-windows",
+    "windows-vitest-report.json",
+    `-${githubExpression("strategy.job-index")}`,
+  ),
 ] as const;
 
 export function harnessAggregateSteps(requiredCommand: string): readonly object[] {
@@ -130,9 +192,27 @@ export const FAIL_FAST_NEEDS = ["harness-check-pr-discipline", "harness-check-st
 const lightSuccess =
   "needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success'";
 const notPullRequestOrLightSuccess = `github.event_name != 'pull_request' || (${lightSuccess})`;
-export const FAIL_FAST_IF = githubExpression(`always() && (${notPullRequestOrLightSuccess})`);
+export const FAIL_FAST_IF = githubExpression(`!cancelled() && (${notPullRequestOrLightSuccess})`);
+// #2321 / #2363 (L6 ci-unit-selection-design-lane §2): Windows の 2 job は、軽量 2 単位に加えて
+// harness-check-linux の全回帰 success の後にだけ起動する。!cancelled() は保つ (always() は置かない)。
+// Windows の if は YAML と文字列まで一致させる。pull_request 限定で 3 job の success を要求し、
+// 非 PR event (push 等) は止めない (AC-077 (g))。
+export const WINDOWS_STAGED_JOBS = ["harness-check-windows", "node-generation-windows"] as const;
+export const WINDOWS_STAGED_NEEDS = [...FAIL_FAST_NEEDS, "harness-check-linux"] as const;
+const windowsStagedSuccess =
+  "needs.harness-check-linux.result == 'success' && needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success'";
+export const WINDOWS_STAGED_IF = githubExpression(
+  `!cancelled() && (github.event_name != 'pull_request' || (${windowsStagedSuccess}))`,
+);
+
+/** runtime leg が任意で持てる fail-fast の needs と if (Windows の 2 job は Linux 後段化の版)。 */
+export function failFastContract(name: string): { needs: readonly string[]; if: string } {
+  return (WINDOWS_STAGED_JOBS as readonly string[]).includes(name)
+    ? { needs: WINDOWS_STAGED_NEEDS, if: WINDOWS_STAGED_IF }
+    : { needs: FAIL_FAST_NEEDS, if: FAIL_FAST_IF };
+}
 export const FAIL_FAST_IF_CLASSIFY = githubExpression(
-  `always() && needs.classify.result == 'success' && (${notPullRequestOrLightSuccess})`,
+  `!cancelled() && needs.classify.result == 'success' && (${notPullRequestOrLightSuccess})`,
 );
 
 const SUMMARY_RUN = [
@@ -142,10 +222,14 @@ const SUMMARY_RUN = [
   "",
 ].join("\n");
 
-/** 集約 job の末尾に任意で置ける、fail-fast の summary・選択案の記録 (shadow)・結果の受け入れの 3 step。 */
+/** 集約 job の末尾に任意で置ける、fail-fast の summary・報告と完了印の download・選択案の記録 (shadow)・結果の受け入れ。 */
 export function harnessSelectionSteps(): readonly object[] {
   const always = githubExpression("always()");
   const needsJson = { NEEDS_JSON: githubExpression("toJSON(needs)") };
+  const unitReportEnv = {
+    UNIT_REPORT_DIR: UNIT_REPORT_DIRECTORY,
+    CI_LANE: githubExpression("needs.classify.outputs.lane"),
+  };
   return [
     {
       name: "summary (lightweight unit failure)",
@@ -158,15 +242,35 @@ export function harnessSelectionSteps(): readonly object[] {
       run: SUMMARY_RUN,
     },
     {
+      name: "download unit vitest reports",
+      if: always,
+      uses: "actions/download-artifact@v4",
+      with: {
+        pattern: "unit-report-*-attempt-*",
+        path: UNIT_REPORT_DIRECTORY,
+        "merge-multiple": false,
+      },
+    },
+    {
+      name: "download unit done markers",
+      if: always,
+      uses: "actions/download-artifact@v4",
+      with: {
+        pattern: "unit-done-*-attempt-*",
+        path: UNIT_REPORT_DIRECTORY,
+        "merge-multiple": false,
+      },
+    },
+    {
       name: "record unit selection (shadow, never enabled)",
       if: always,
-      env: needsJson,
+      env: { ...needsJson, ...unitReportEnv },
       run: 'node scripts/ci-unit-selection.mjs --shadow --out "$RUNNER_TEMP/unit-selection-record.json"',
     },
     {
       name: "admit unit results (exact head, run, attempt)",
       if: always,
-      env: needsJson,
+      env: { ...needsJson, ...unitReportEnv },
       run: "node scripts/ci-unit-selection.mjs --admit",
     },
   ];
@@ -183,7 +287,8 @@ const WINDOWS_SHARD_STRATEGY = JSON.stringify({
  */
 export function runtimeLegShapeProblems(name: string, leg: object): string[] {
   const sharded = name === "harness-check-windows";
-  const failFast = "needs" in leg || "if" in leg;
+  // Windows の 2 job は needs と if が必須 (外すと stage 検査が素通りする、#2321)。
+  const failFast = WINDOWS_STAGED_JOBS.includes(name as never) || "needs" in leg || "if" in leg;
   const expected = [
     "runs-on",
     "steps",
@@ -196,13 +301,14 @@ export function runtimeLegShapeProblems(name: string, leg: object): string[] {
     problems.push(
       `jobs.${name} must contain only ${sharded ? "runs-on, strategy and steps" : "runs-on and steps"}`,
     );
+  const contract = failFastContract(name);
   if (
     failFast &&
-    ((leg as { if?: unknown }).if !== FAIL_FAST_IF ||
-      JSON.stringify((leg as { needs?: unknown }).needs) !== JSON.stringify(FAIL_FAST_NEEDS))
+    ((leg as { if?: unknown }).if !== contract.if ||
+      JSON.stringify((leg as { needs?: unknown }).needs) !== JSON.stringify(contract.needs))
   )
     problems.push(
-      `jobs.${name} fail-fast needs must be ${FAIL_FAST_NEEDS.join(",")} with the canonical if`,
+      `jobs.${name} fail-fast needs must be ${contract.needs.join(",")} with the canonical if`,
     );
   if (
     sharded &&

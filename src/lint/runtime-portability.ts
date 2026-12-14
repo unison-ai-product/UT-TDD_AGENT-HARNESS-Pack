@@ -1,6 +1,6 @@
-import { execFileSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { LEGACY_SOURCE_REPO } from "./personal-path.ts";
 import { ALLOWED_NODE_SCRIPTS } from "./runtime-portability-script-policy.ts";
 import { normalizePath } from "./shared.ts";
@@ -43,10 +43,9 @@ function usesVitestEntrypoint(
 }
 // git client-side hook entrypoints (PLAN-L7-260 §4, PLAN-L7-424 Step 2 が想定する置き場)。
 // Core scanner logic stays in src/lint/secret-scan.ts, enforced by the two narrow git-hook rules below.
-const ALLOWED_GIT_HOOK_ENTRYPOINTS = new Set([
-  "scripts/git-hooks/pre-push",
-  "scripts/git-hooks/secret-scan-diff.ts",
-]);
+const ALLOWED_GIT_HOOK_ENTRYPOINTS = new Set(
+  ["commit-msg", "pre-push", "secret-scan-diff.ts"].map((name) => `scripts/git-hooks/${name}`),
+);
 const GIT_HOOK_SCANNER_PATH = "scripts/git-hooks/secret-scan-diff.ts";
 const GIT_HOOK_DISPATCHER_PATH = "scripts/git-hooks/pre-push";
 const CORE_FILE_PATTERN = /\.(?:ts|gitkeep)$/;
@@ -103,41 +102,63 @@ const BUN_GLOBAL_PATTERN = new RegExp(
 // することをレビュー規律とする (サイト同一性の機械追跡は AST 化とセットで Issue #134 後続)。
 // また quote lookbehind の副作用で `globalThis["Bun"]` / `process.versions["bun"]` の
 // 文字列 key 形は検出対象外 (検出語彙除外との trade-off、限界の明示)。
-const BUN_SPAWN_DEBT_ALLOWLIST = new Map<string, number>([
-  // step 2 freeze の fixture 例外: Pack/consumer toolchain 検出の posix probe。
-  ["src/cli/distribution.ts", 2],
-  // PLAN-L7-522 S1-b (Issue #470): generated consumer templates no longer
-  // launch the removed findBun/run-bun wrapper, so this source has no spawn pin.
-  // Issue #506: the local bun-launcher helper that this file previously used is retired;
-  // all 10 call sites now run through Node/npm launchers, so this source has no spawn pin
-  // (PLAN-L7-462 exit-criteria progress, does not itself close the criterion — the
-  // separate consumer-template PATH-resolution contract in scripts/run-vitest-snapshot.ts
-  // is out of this issue's scope).
-  // tests/setup.test.ts の bun fallback (U-SETUP-009b) は global 側で計上され、spawn クラスの
-  // 実サイトは 0 (blind review F: 空 pin 枠は置かない)。
-  // 検出語彙 (lint fixture 文字列 / consumer template fixture) であり実発火ではない。
-  ["tests/dependency-drift.test.ts", 1],
-  ["tests/runtime-portability.test.ts", 11],
-  ["tests/doctor-setup-smoke.test.ts", 1],
-  ["tests/doctor.test.ts", 1],
-  // 本 lint 自身 (pattern 定義とその注記 = 検出語彙)。
-  ["src/lint/runtime-portability.ts", 4],
-]);
-const BUN_IMPORT_DEBT_ALLOWLIST = new Map<string, number>([
-  // bun:sqlite / node:sqlite 二重ドライバ (PLAN-L7-45)。node:sqlite 主は
-  // sqliteFallbackViolations が別途強制する。
-  // 検出語彙 (lint fixture 文字列)。本 lint 自身の pattern 定義行は char class 表記のため
-  // 自己一致しない (pin 0 = 収載不要)。
-  ["tests/runtime-portability.test.ts", 5],
-]);
-const BUN_GLOBAL_DEBT_ALLOWLIST = new Map<string, number>([
-  // Issue #506: the U-SETUP-009b wrapper-launch helper's runtime-version probe is retired
-  // in favor of a Node-only launcher, so this source has no global pin.
-  // 検出語彙 (lint fixture 文字列 / isolation 契約テストの Bun.write fixture / 本 lint 自身)。
-  ["tests/runtime-portability.test.ts", 7],
-  ["tests/doctor-test-repository-isolation.test.ts", 2],
-  ["src/lint/runtime-portability.ts", 3],
-]);
+// 許容 debt (path 完全一致 → pin 行数) の正本は docs/governance/bun-debt-allowlist.json (shrink-only)。
+// 収載 entry の理由 (検出語彙 fixture / 本 lint 自身 / distribution の posix probe) は #134 の帰属注記に従う。
+const BUN_DEBT_ALLOWLIST_PATH = join(
+  dirname(fileURLToPath(import.meta.url)),
+  "..",
+  "..",
+  "docs",
+  "governance",
+  "bun-debt-allowlist.json",
+);
+declare const __UT_TDD_BUNDLED__: boolean;
+const bundled = typeof __UT_TDD_BUNDLED__ !== "undefined" && __UT_TDD_BUNDLED__ === true;
+// 単一 bundle (scripts/build-node.mjs) では import.meta.url が dist 配下を指すため、registry は
+// builder の alias で bundle へ埋め込む (oracle-test-trace baseline と同じ方式)。
+const EMBEDDED_BUN_DEBT_ALLOWLIST = bundled
+  ? (require("ut-tdd-bun-debt-allowlist") as string)
+  : null;
+export function loadBunDebtAllowlists(
+  registryPath?: string,
+): Record<"spawn" | "import" | "global", Map<string, number>> {
+  const text =
+    registryPath === undefined && EMBEDDED_BUN_DEBT_ALLOWLIST !== null
+      ? EMBEDDED_BUN_DEBT_ALLOWLIST
+      : readFileSync(registryPath ?? BUN_DEBT_ALLOWLIST_PATH, "utf8");
+  const raw = JSON.parse(text) as {
+    schema_version?: unknown;
+    rules?: Record<string, unknown>;
+  };
+  if (
+    raw.schema_version !== "bun-debt-allowlist.v1" ||
+    typeof raw.rules !== "object" ||
+    !raw.rules
+  ) {
+    throw new Error("bun-debt-allowlist.json: unsupported schema");
+  }
+  const out = {} as Record<"spawn" | "import" | "global", Map<string, number>>;
+  for (const key of ["spawn", "import", "global"] as const) {
+    const table = raw.rules[key];
+    if (typeof table !== "object" || table === null) {
+      throw new Error(`bun-debt-allowlist.json: rules.${key} missing`);
+    }
+    const map = new Map<string, number>();
+    for (const [path, pin] of Object.entries(table)) {
+      if (typeof pin !== "number" || !Number.isInteger(pin) || pin < 0) {
+        throw new Error(`bun-debt-allowlist.json: invalid pin for ${key}:${path}`);
+      }
+      map.set(path, pin);
+    }
+    out[key] = map;
+  }
+  return out;
+}
+let bunDebtAllowlistCache: ReturnType<typeof loadBunDebtAllowlists> | null = null;
+// registry は読込を初回利用時まで遅らせる (import 時に読むと docs/ を持たない source 複製で
+// CLI の --version まで落ちるため)。
+const bunDebtAllowlists = (): ReturnType<typeof loadBunDebtAllowlists> =>
+  (bunDebtAllowlistCache ??= loadBunDebtAllowlists());
 const LEGACY_RUNTIME_NAME = ["he", "lix"].join("");
 const LEGACY_ENV_PREFIX = ["HE", "LIX_"].join("");
 const LEGACY_RUNTIME_MARKER_PATTERN = new RegExp(
@@ -448,19 +469,19 @@ function analyzeRuntimeDoc(doc: RuntimePortabilityDoc): RuntimePortabilityViolat
     const bunRules: readonly [RegExp, Map<string, number>, string, string][] = [
       [
         BUN_SPAWN_PATTERN,
-        BUN_SPAWN_DEBT_ALLOWLIST,
+        bunDebtAllowlists().spawn,
         "bun-runtime-spawn",
         "New bun child-process launches are fail-closed; Node is the runtime authority (PLAN-L7-462 step 3, Issue #134).",
       ],
       [
         BUN_IMPORT_PATTERN,
-        BUN_IMPORT_DEBT_ALLOWLIST,
+        bunDebtAllowlists().import,
         "bun-module-import",
         "New bun: module imports are fail-closed; Node is the runtime authority (PLAN-L7-462 step 3, Issue #134).",
       ],
       [
         BUN_GLOBAL_PATTERN,
-        BUN_GLOBAL_DEBT_ALLOWLIST,
+        bunDebtAllowlists().global,
         "bun-global-reference",
         "New Bun global API references are fail-closed; Node is the runtime authority (PLAN-L7-462 step 3, Issue #134).",
       ],
@@ -530,56 +551,4 @@ export function analyzeRuntimePortability(docs: RuntimePortabilityDoc[]): Runtim
   return { checked: docs.length, violations, ok: violations.length === 0 };
 }
 
-/**
- * git が無い環境 (zip / tarball 配布、`.git` 不在) 用の filesystem fallback。
- * git ls-files と同じ走査面 (root の3ファイル + src/.claude/hooks/scripts 配下) を列挙する。
- * 既知 prefix のみ降下するので node_modules / dist / .git を走査しない。
- */
-function walkRuntimeFiles(repoRoot: string): string[] {
-  const acc: string[] = ["package.json", "tsconfig.json", "package-lock.json"];
-  const descend = (rel: string): void => {
-    const abs = join(repoRoot, rel);
-    if (!existsSync(abs)) return;
-    for (const entry of readdirSync(abs, { withFileTypes: true })) {
-      const childRel = `${rel}/${entry.name}`;
-      if (entry.isDirectory()) descend(childRel);
-      else acc.push(childRel);
-    }
-  };
-  for (const prefix of ["src", ".claude/hooks", "scripts"]) descend(prefix);
-  return acc;
-}
-
-export function loadRuntimePortabilityDocs(
-  repoRoot: string = process.cwd(),
-): RuntimePortabilityDoc[] {
-  let files: string[] = [];
-  try {
-    files = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard"], {
-      cwd: repoRoot,
-      encoding: "utf8",
-    })
-      .split(/\r?\n/)
-      .filter(Boolean);
-  } catch {
-    // git 不在/失敗時は filesystem を直接走査する (検査面を package.json/tsconfig.json だけに
-    // 縮退させない = 配布物でも src/scripts/hooks を被覆する)。
-    files = walkRuntimeFiles(repoRoot);
-  }
-  return files
-    .map(normalizePath)
-    .filter(
-      (path) =>
-        path === "package.json" ||
-        path === "tsconfig.json" ||
-        path === "package-lock.json" ||
-        path.startsWith("src/") ||
-        path.startsWith(".claude/hooks/") ||
-        path.startsWith("scripts/") ||
-        path.startsWith("tests/"),
-    )
-    .filter((path) => !path.startsWith("src/web/") || path.endsWith(".gitkeep"))
-    .filter((path) => existsSync(join(repoRoot, path)))
-    .map((path) => ({ path, text: readFileSync(join(repoRoot, path), "utf8") }))
-    .sort((a, b) => a.path.localeCompare(b.path));
-}
+export { loadRuntimePortabilityDocs } from "./load-runtime-portability-docs.ts";

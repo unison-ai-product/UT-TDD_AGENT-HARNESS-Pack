@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { lstatSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { lstatSync, realpathSync, writeFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { readRegularFileSync } from "../shared/fs.ts";
 
 type Guard = "work-guard" | "agent-guard";
 type FinishReceipt = (input: unknown, exitCode: number, guardMessage?: string) => void;
@@ -31,8 +32,9 @@ function readReservation(evidenceDir: string, env: NodeJS.ProcessEnv) {
     return undefined;
   }
   const manifestPath = join(dirname(evidenceDir), "e4-run.json");
-  if (!lstatSync(manifestPath).isFile()) return undefined;
-  const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+  const manifestFile = readRegularFileSync(manifestPath, { rejectSymlink: true });
+  if (manifestFile.kind !== "file") return undefined;
+  const manifest = JSON.parse(manifestFile.bytes.toString("utf8"));
   const expected = { runId, os, phase, evidenceDir };
   if (!manifest || !Object.entries(expected).every(([key, value]) => manifest[key] === value)) {
     return undefined;

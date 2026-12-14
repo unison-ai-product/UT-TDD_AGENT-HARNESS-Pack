@@ -4,7 +4,6 @@ import {
   chmodSync,
   cpSync,
   existsSync,
-  lstatSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -18,18 +17,11 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { stringify } from "yaml";
-import { projectTrackedTeamBlob } from "../src/setup/authoring-template-inventory.ts";
-import * as setupApi from "../src/setup/index.ts";
-import { describe, expect, heavyAfterAll, heavyBeforeAll, it } from "./support/hook-bounds.ts";
-
-const installerExecutionRoot = resolve(process.cwd());
-
 import {
   assertProducerPathsOutsideHome,
   type ConsumerRuntimeReleaseProducerError,
-  collectDistributionCandidatePaths,
   packageConsumerRuntimeRelease,
   resolveConsumerRuntimeReleaseSourceBinding,
 } from "../src/cli/distribution.ts";
@@ -45,13 +37,14 @@ import {
   deriveReleaseId,
   deriveReleaseRecordDigest,
 } from "../src/schema/release-manifest.ts";
+import { projectTrackedTeamBlob } from "../src/setup/authoring-template-inventory.ts";
 import {
   type ConsumerRuntimeRelease,
   ConsumerRuntimeReleaseValidationError,
   validateConsumerRuntimeRelease,
 } from "../src/setup/consumer-runtime-release.ts";
+import * as setupApi from "../src/setup/index.ts";
 import {
-  AUTHORING_TEMPLATE_ARTIFACT_PATHS,
   buildCleanDistributionPlan,
   cleanDistributionSourcePath,
   digestConsumerRuntimeBytes,
@@ -64,7 +57,8 @@ import {
   resolveReleaseArtifacts,
 } from "../src/setup/release-artifact-resolver.ts";
 import { materializeReleaseArtifacts } from "../src/setup/release-materializer.ts";
-import { copyPackBuildInputs, copyPackFiles } from "./support/pack-build-input-fixture.ts";
+import { readFileWithBigStat } from "./support/fs-handle.ts";
+import { describe, expect, heavyAfterAll, heavyBeforeAll, it } from "./support/hook-bounds.ts";
 import {
   assertConsumerWorkflowExcluded,
   assertInstalledConsumerWorkflow,
@@ -72,88 +66,34 @@ import {
   assertSourceWorkflowExcluded,
   expectBytesNotToContain,
   readTarEntries,
-  seedPackWorkflow,
 } from "./support/pack-consumer-workflow-oracles.ts";
+import {
+  commitFixtureArtifact,
+  createProducerFixture,
+  type ProducerFixture,
+} from "./support/pack-producer-fixture.ts";
+import {
+  checksumLine,
+  consumerActivePointer,
+  consumerTreeSnapshot,
+  copyInstallerCase,
+  createRuntimeInstallerFixture,
+  expectUnboundRepositorySetup,
+  fixtureGit,
+  hashHex,
+  isolatedConsumerEnv,
+  makeInstallerFixtureWritable,
+  type RuntimeInstallerFixture,
+  receiptUnsigned,
+  removeInstallerFixtureTree,
+  runInstallerIn,
+  sealReceipt,
+  validDocument,
+  writeRuntimeInstallerAssets,
+} from "./support/pack-runtime-installer-fixture.ts";
 import { useSyntheticPrivacyHome } from "./support/privacy-denylist-home.ts";
 
 const privacyHome = useSyntheticPrivacyHome();
-
-const revision = "a".repeat(40);
-const digest = digestMaterializedReleaseEntries([
-  { path: "src/entry.ts", mode: "100644", content: Buffer.from("a", "utf8") },
-]);
-const compiledDigest = `sha256:${"b".repeat(64)}`;
-const releaseId = deriveReleaseId("1", revision, digest);
-const publicationArtifacts = [
-  {
-    sourcePath: "releases/canary/entry.ts",
-    destinationPath: "src/entry.ts",
-    mode: "100644" as const,
-    size: 1,
-    contentDigest: digestConsumerRuntimeBytes(Buffer.from("a", "utf8")),
-  },
-];
-const artifactInventoryDigest = deriveArtifactInventoryDigest(publicationArtifacts);
-const releaseRecordDigest = deriveReleaseRecordDigest({
-  materializerVersion: "1",
-  artifactSourceCommit: revision,
-  artifactSetDigest: digest,
-  artifactInventoryDigest,
-  releaseAssetInventoryDigest: `sha256:${"c".repeat(64)}`,
-});
-const manifest = {
-  schema_version: "v2" as const,
-  releases: {
-    [releaseId]: {
-      materializerVersion: "1",
-      artifactSourceCommit: revision,
-      artifactSetDigest: digest,
-      artifactInventoryDigest,
-      releaseAssetInventoryDigest: `sha256:${"c".repeat(64)}`,
-      releaseRecordDigest,
-      artifacts: publicationArtifacts,
-    },
-  },
-  channels: { canary: releaseId, stable: releaseId },
-  channelOrder: ["canary", "stable"],
-};
-
-const canonical = (value: unknown): string => {
-  if (value === null || typeof value !== "object") return JSON.stringify(value);
-  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`;
-  return `{${Object.entries(value as Record<string, unknown>)
-    .sort(([left], [right]) => left.localeCompare(right))
-    .map(([key, item]) => `${JSON.stringify(key)}:${canonical(item)}`)
-    .join(",")}}`;
-};
-
-const receiptUnsigned = {
-  schema_version: 2,
-  generation_id: "node-fixture",
-  subject_revision: revision,
-  runtime: "node",
-  node: { path: "C:/toolchain/node.exe", version: "v24.13.0", sha256: "c".repeat(64) },
-  npm: { cli_path: "C:/toolchain/npm-cli.js", version: "11.6.2", sha256: "d".repeat(64) },
-  toolchain_provenance_sha256: "e".repeat(64),
-  package_lock_sha256: "f".repeat(64),
-  tsconfig_node: { path: "tsconfig.node.json", sha256: "0".repeat(64) },
-  builder: { path: "scripts/build-node.mjs", policy: "compiled-esm-only", sha256: "1".repeat(64) },
-  compiled_cli: { path: "ut-tdd.mjs", sha256: "b".repeat(64), local_version: "0.0.0" },
-  source_graph_sha256: "3".repeat(64),
-  source_files: [],
-  external_dependencies: [],
-  external_dependency_closure_sha256: "4".repeat(64),
-};
-const receipt = Buffer.from(
-  JSON.stringify({
-    ...receiptUnsigned,
-    receipt_digest: createHash("sha256").update(canonical(receiptUnsigned)).digest("hex"),
-  }),
-);
-
-function fixtureGit(root: string, args: readonly string[]): string {
-  return execFileSync("git", args, { cwd: root, encoding: "utf8" }).trim();
-}
 
 interface RawGitTreeEntry {
   readonly path: string;
@@ -260,16 +200,6 @@ function releaseManifestForFixture(artifactSourceCommit: string): Record<string,
   };
 }
 
-function commitFixtureArtifact(root: string): void {
-  mkdirSync(join(root, "src"), { recursive: true });
-  writeFileSync(join(root, "src", "artifact.ts"), "export const fixture = true;\n", "utf8");
-  fixtureGit(root, ["init", "--quiet"]);
-  fixtureGit(root, ["config", "user.email", "test@example.invalid"]);
-  fixtureGit(root, ["config", "user.name", "UT test"]);
-  fixtureGit(root, ["add", "--", "."]);
-  fixtureGit(root, ["commit", "--quiet", "-m", "fixture artifact"]);
-}
-
 function createReleaseBindingFixture(
   variant: "normal" | "tag-at-c1" | "side-branch" | "second-parent" | "src-mutation" | "schema",
 ): { root: string; tag: string; c1: string; c2: string | null; side?: string } {
@@ -335,125 +265,6 @@ function createReleaseBindingFixture(
   const c2 = fixtureGit(root, ["rev-parse", "HEAD"]);
   fixtureGit(root, ["tag", tag]);
   return { root, tag, c1, c2 };
-}
-
-interface ProducerFixture {
-  root: string;
-  tag: string;
-  c1: string;
-}
-
-async function createProducerFixture(
-  fullInventory = true,
-  tag = "v0.2.0-canary.2",
-  includeReleaseManifest = true,
-  includePackWorkflow = false,
-): Promise<ProducerFixture> {
-  const root = mkdtempSync(join(tmpdir(), "ut-tdd-packrt-producer-"));
-  const repositoryRoot = resolve(process.cwd());
-  const sourcePaths = collectDistributionCandidatePaths(repositoryRoot);
-  const artifactPaths = [
-    "README.md",
-    "LICENSE",
-    "NOTICE",
-    "package.json",
-    ".node-version",
-    "src/cli.ts",
-    "src/setup/index.ts",
-    "docs/governance/oracle-test-trace-baseline.json",
-    "docs/templates/adapter/AGENTS.md",
-    "docs/templates/adapter/CLAUDE.md",
-    "docs/templates/adapter/.codex/config.toml",
-    "docs/templates/adapter/.codex/hooks.json",
-    "docs/templates/adapter/.claude/CLAUDE.md",
-    "docs/templates/adapter/.claude/settings.json",
-    "docs/templates/adapter/.claude/commands/build.md",
-    "docs/templates/adapter/.claude/commands/code-simplify.md",
-    "docs/templates/adapter/.claude/commands/sdd-plan.md",
-    "docs/templates/adapter/.claude/commands/sdd-review.md",
-    "docs/templates/adapter/.claude/commands/ship.md",
-    "docs/templates/adapter/.claude/commands/spec.md",
-    "docs/templates/adapter/.claude/commands/test.md",
-    "docs/templates/adapter/.claude/commands/ut-tdd-status.md",
-    "docs/templates/adapter/.claude/commands/ut-tdd-test.md",
-    ...AUTHORING_TEMPLATE_ARTIFACT_PATHS,
-  ];
-  copyPackFiles(repositoryRoot, root, artifactPaths, sourcePaths);
-  copyPackBuildInputs(repositoryRoot, root, sourcePaths);
-  if (includePackWorkflow) seedPackWorkflow(root);
-  rmSync(join(root, ".github", "workflows", "harness-check.yml"), { force: true });
-  commitFixtureArtifact(root);
-  const fixturePlan = buildCleanDistributionPlan({
-    paths: collectDistributionCandidatePaths(root),
-    sourceTag: "fixture",
-  });
-  if (!fixturePlan.ok)
-    throw new Error(`producer fixture clean plan failed: ${fixturePlan.missingRequired.join(",")}`);
-  const c1 = fixtureGit(root, ["rev-parse", "HEAD"]);
-  if (!includeReleaseManifest) return { root, tag, c1 };
-  const resolved = await resolveReleaseArtifacts(
-    {
-      repository: root,
-      release: {
-        releaseId: "fixture-release",
-        materializerVersion: "1",
-        artifactSourceCommit: c1,
-        artifactSetDigest: `sha256:${"0".repeat(64)}`,
-      },
-    },
-    { git: createLocalGitObjectReader(), materialize: materializeReleaseArtifacts },
-  );
-  if (!resolved.ok)
-    throw new Error(`producer fixture artifact resolution failed: ${resolved.error}`);
-  const artifactEntry = resolved.entries.find((entry) => entry.path === "src/artifact.ts");
-  if (!artifactEntry) throw new Error("producer fixture artifact entry is missing");
-  const publicationArtifacts = fullInventory
-    ? resolved.entries.map((item) => {
-        if (item.mode !== "100644" && item.mode !== "100755")
-          throw new Error("publication fixture mode is not supported");
-        return {
-          sourcePath: cleanDistributionSourcePath(item.path, sourcePaths),
-          destinationPath: item.path,
-          mode: item.mode,
-          size: item.content.length,
-          contentDigest: digestConsumerRuntimeBytes(item.content),
-        };
-      })
-    : [
-        {
-          sourcePath: "src/artifact.ts",
-          destinationPath: artifactEntry.path,
-          mode: "100644" as const,
-          size: artifactEntry.content.length,
-          contentDigest: digestConsumerRuntimeBytes(artifactEntry.content),
-        },
-      ];
-  const publicationBase = {
-    materializerVersion: "1",
-    artifactSourceCommit: c1,
-    artifactSetDigest: resolved.digest,
-    artifactInventoryDigest: deriveArtifactInventoryDigest(publicationArtifacts),
-    releaseAssetInventoryDigest: `sha256:${"c".repeat(64)}`,
-    artifacts: publicationArtifacts,
-  };
-  const releaseId = deriveReleaseId("1", c1, resolved.digest);
-  const manifest = {
-    schema_version: "v2" as const,
-    releases: {
-      [releaseId]: {
-        ...publicationBase,
-        releaseRecordDigest: deriveReleaseRecordDigest(publicationBase),
-      },
-    },
-    channels: { canary: releaseId, stable: releaseId },
-    channelOrder: ["canary", "stable"],
-  };
-  mkdirSync(join(root, "release"), { recursive: true });
-  writeFileSync(join(root, "release", "manifest.yaml"), stringify(manifest), "utf8");
-  fixtureGit(root, ["add", "--", "release/manifest.yaml"]);
-  fixtureGit(root, ["commit", "--quiet", "-m", "release manifest"]);
-  fixtureGit(root, ["tag", tag]);
-  return { root, tag, c1 };
 }
 
 async function createPackrt013Fixture(): Promise<ProducerFixture> {
@@ -532,7 +343,10 @@ async function createPackrt013Fixture(): Promise<ProducerFixture> {
   return fixture;
 }
 
-async function createPackrt012Fixture(schemaVersion: "v1" | "v2" = "v2"): Promise<{
+async function createPackrt012Fixture(
+  schemaVersion: "v1" | "v2" = "v2",
+  packageVersion = "0.2.0-canary.2",
+): Promise<{
   root: string;
   c0: string;
   c1: string;
@@ -542,7 +356,8 @@ async function createPackrt012Fixture(schemaVersion: "v1" | "v2" = "v2"): Promis
   stableReleaseId: string;
   artifactCount: number;
 }> {
-  const base = await createProducerFixture(true, "v0.2.0-canary.2", false);
+  // #2272: the artifact source package.json version must equal the tag it is packaged for.
+  const base = await createProducerFixture(true, `v${packageVersion}`, false);
   const root = base.root;
   try {
     mkdirSync(join(root, "release"), { recursive: true });
@@ -563,14 +378,14 @@ async function createPackrt012Fixture(schemaVersion: "v1" | "v2" = "v2"): Promis
             releaseId: "fixture-release",
             materializerVersion: "1",
             artifactSourceCommit: revision,
-            artifactSetDigest: "sha256:" + "0".repeat(64),
+            artifactSetDigest: `sha256:${"0".repeat(64)}`,
           },
         },
         resolver,
       );
     const [c0Resolved, c1Resolved] = await Promise.all([resolveAt(c0), resolveAt(c1)]);
-    if (!c0Resolved.ok) throw new Error("C0 artifact resolution failed: " + c0Resolved.error);
-    if (!c1Resolved.ok) throw new Error("C1 artifact resolution failed: " + c1Resolved.error);
+    if (!c0Resolved.ok) throw new Error(`C0 artifact resolution failed: ${c0Resolved.error}`);
+    if (!c1Resolved.ok) throw new Error(`C1 artifact resolution failed: ${c1Resolved.error}`);
     if (c0Resolved.digest !== c1Resolved.digest)
       throw new Error("release-only C1 change unexpectedly changed the artifact set");
     if (c1Resolved.entries.some((entry) => entry.path === "release/fixture-notes.txt"))
@@ -598,7 +413,7 @@ async function createPackrt012Fixture(schemaVersion: "v1" | "v2" = "v2"): Promis
       const publicationBase = {
         ...baseRecord,
         artifactInventoryDigest: deriveArtifactInventoryDigest(publicationArtifacts),
-        releaseAssetInventoryDigest: "sha256:" + "c".repeat(64),
+        releaseAssetInventoryDigest: `sha256:${"c".repeat(64)}`,
         artifacts: publicationArtifacts,
       };
       return {
@@ -635,16 +450,6 @@ async function createPackrt012Fixture(schemaVersion: "v1" | "v2" = "v2"): Promis
     rmSync(root, { recursive: true, force: true });
     throw error;
   }
-}
-
-function sealReceipt(unsigned: Record<string, unknown>): Buffer {
-  return Buffer.from(
-    JSON.stringify({
-      ...unsigned,
-      receipt_digest: createHash("sha256").update(canonical(unsigned)).digest("hex"),
-    }),
-    "utf8",
-  );
 }
 
 function fakeGenerationBuilder(
@@ -694,314 +499,6 @@ function fakeGenerationBuilder(
 
 function assetBuffers(root: string, tag: string): Buffer[] {
   return Object.values(releaseArtifactFileNames(tag)).map((name) => readFileSync(join(root, name)));
-}
-
-function validDocument(): ConsumerRuntimeRelease {
-  return {
-    schema_version: "ut-tdd.consumer-runtime.v1",
-    release: {
-      tag: "v0.2.0-canary.2",
-      source_revision: revision,
-      materializer_version: "1",
-      product_id: "ut-tdd",
-    },
-    generation: {
-      generation_id: "node-fixture",
-      subject_revision: revision,
-      artifact_digest: digest,
-      compiled_esm_digest: compiledDigest,
-      node_bootstrap_receipt_base64: receipt.toString("base64"),
-    },
-    admission_input: {
-      aggregate_input: {
-        repository: "fixture/pack",
-        channel: "canary",
-        final_tree: {
-          manifestEntries: [{ path: "release/manifest.yaml", value: manifest }],
-          sourcePaths: ["releases/canary/entry.ts"],
-          cleanPackAllowlist: ["release/manifest.yaml", "src/entry.ts"],
-          channelMappings: [
-            {
-              channel: "canary",
-              releaseId,
-              sourceRevision: revision,
-              sourcePath: "releases/canary/entry.ts",
-              destinationPath: "src/entry.ts",
-            },
-          ],
-        },
-        attestation: {
-          status: "attested",
-          releaseId,
-          artifactSourceCommit: revision,
-          expectedDigest: digest,
-          actualDigest: digest,
-          entries: [{ path: "src/entry.ts", mode: "100644", content_base64: "YQ==" }],
-        },
-      },
-      control_manifest_base64: Buffer.from(JSON.stringify(manifest), "utf8").toString("base64"),
-    },
-  };
-}
-
-interface RuntimeInstallerFixture {
-  readonly root: string;
-  readonly releaseDir: string;
-  readonly consumerRoot: string;
-  readonly tag: string;
-  readonly anchor: string;
-  readonly compiledBytes: Buffer;
-  readonly runtime: ConsumerRuntimeRelease;
-}
-
-function hashHex(value: Uint8Array): string {
-  return createHash("sha256").update(value).digest("hex");
-}
-
-function checksumLine(bytes: Uint8Array, name: string): string {
-  return `${hashHex(bytes)}  ${name}\n`;
-}
-
-function writeRuntimeInstallerAssets(input: {
-  readonly releaseDir: string;
-  readonly tag: string;
-  readonly compiledBytes: Uint8Array;
-  readonly runtime: ConsumerRuntimeRelease;
-  readonly tarballBytes?: Uint8Array;
-}): string {
-  const names = releaseArtifactFileNames(input.tag);
-  const tarball = Buffer.from(input.tarballBytes ?? Buffer.from("fixture source archive\n"));
-  const compiled = Buffer.from(input.compiledBytes);
-  const runtimeBytes = Buffer.from(`${canonical(input.runtime)}\n`, "utf8");
-  const consumerChecksum = Buffer.from(
-    `${checksumLine(compiled, names.compiledEsm)}${checksumLine(runtimeBytes, names.consumerRuntime)}`,
-    "utf8",
-  );
-  writeFileSync(join(input.releaseDir, names.tarball), tarball);
-  writeFileSync(join(input.releaseDir, names.checksum), checksumLine(tarball, names.tarball));
-  writeFileSync(join(input.releaseDir, names.compiledEsm), compiled);
-  writeFileSync(join(input.releaseDir, names.consumerRuntime), runtimeBytes);
-  writeFileSync(join(input.releaseDir, names.consumerChecksum), consumerChecksum);
-  return `sha256:${hashHex(consumerChecksum)}`;
-}
-
-async function createRuntimeInstallerFixture(): Promise<RuntimeInstallerFixture> {
-  const root = mkdtempSync(join(tmpdir(), "ut-tdd-packrt-installer-"));
-  const releaseDir = join(root, "release");
-  const consumerRoot = join(root, "consumer");
-  mkdirSync(releaseDir, { recursive: true });
-  mkdirSync(consumerRoot, { recursive: true });
-  fixtureGit(consumerRoot, ["init", "--quiet"]);
-
-  const names = releaseArtifactFileNames("v0.2.0-canary.2");
-  const compiledPath = join(releaseDir, names.compiledEsm);
-  const metafilePath = `${compiledPath}.metafile.json`;
-  execFileSync(
-    process.execPath,
-    [join(installerExecutionRoot, "scripts", "build-node.mjs"), compiledPath, metafilePath],
-    { cwd: installerExecutionRoot, encoding: "utf8", windowsHide: true },
-  );
-  const compiledBytes = readFileSync(compiledPath);
-  const executableDigest = hashHex(compiledBytes);
-  const receiptBytes = sealReceipt({
-    ...receiptUnsigned,
-    compiled_cli: { ...receiptUnsigned.compiled_cli, sha256: executableDigest },
-  });
-  const base = validDocument();
-  const runtime: ConsumerRuntimeRelease = {
-    ...base,
-    generation: {
-      ...base.generation,
-      compiled_esm_digest: `sha256:${executableDigest}`,
-      node_bootstrap_receipt_base64: receiptBytes.toString("base64"),
-    },
-  };
-  validateConsumerRuntimeRelease(runtime);
-  const anchor = writeRuntimeInstallerAssets({
-    releaseDir,
-    tag: runtime.release.tag,
-    compiledBytes,
-    runtime,
-  });
-  rmSync(metafilePath, { force: true });
-  return {
-    root,
-    releaseDir,
-    consumerRoot,
-    tag: runtime.release.tag,
-    anchor,
-    compiledBytes,
-    runtime,
-  };
-}
-
-function runRuntimeInstaller(
-  fixture: RuntimeInstallerFixture,
-  options: {
-    readonly releaseDir?: string;
-    readonly consumerRoot?: string;
-    readonly anchor?: string;
-  } = {},
-) {
-  const releaseDir = options.releaseDir ?? fixture.releaseDir;
-  const consumerRoot = options.consumerRoot ?? fixture.consumerRoot;
-  const testRoot = dirname(consumerRoot);
-  const installer = join(releaseDir, releaseArtifactFileNames(fixture.tag).compiledEsm);
-  const args = [installer, "setup", "--solo", "--consumer-runtime-release", releaseDir];
-  if (options.anchor !== "") {
-    args.push("--expected-consumer-digest", options.anchor ?? fixture.anchor);
-  }
-  return spawnSync(process.execPath, args, {
-    cwd: consumerRoot,
-    encoding: "utf8",
-    env: isolatedConsumerEnv(testRoot),
-    windowsHide: true,
-    maxBuffer: 64 * 1024 * 1024,
-  });
-}
-
-function expectUnboundRepositorySetup(run: {
-  status: number | null;
-  stdout: string;
-  stderr: string;
-}): void {
-  expect(run.status, `stdout:\n${run.stdout}\nstderr:\n${run.stderr}`).toBe(2);
-  expect(run.stderr).toContain("identity: denied (identity_repository_unbound)");
-  expect(run.stderr).toContain("recovery:");
-}
-
-function fileTreeSnapshot(root: string): string[] {
-  const entries: string[] = [];
-  const visit = (directory: string) => {
-    for (const name of readdirSync(directory).sort()) {
-      const path = join(directory, name);
-      const rel = path.slice(root.length + 1).replaceAll("\\", "/");
-      const info = statSync(path, { bigint: true });
-      if (info.isDirectory()) {
-        entries.push(`dir:${rel}:${info.mode}:${info.mtimeNs}:${info.ctimeNs}`);
-        visit(path);
-      } else {
-        const bytes = readFileSync(path);
-        entries.push(
-          `file:${rel}:${info.mode}:${info.size}:${info.mtimeNs}:${info.ctimeNs}:${hashHex(bytes)}`,
-        );
-      }
-    }
-  };
-  visit(root);
-  return entries;
-}
-
-const ISOLATED_USER_STATE_PATHS = [
-  "home",
-  "appdata",
-  "localappdata",
-  "gh-config",
-  "claude-sessions",
-  "codex-sessions",
-  "codex-home",
-] as const;
-
-function isolatedConsumerEnv(testRoot: string): NodeJS.ProcessEnv {
-  const home = join(testRoot, "home");
-  return {
-    ...process.env,
-    HOME: home,
-    USERPROFILE: home,
-    APPDATA: join(testRoot, "appdata"),
-    LOCALAPPDATA: join(testRoot, "localappdata"),
-    GH_CONFIG_DIR: join(testRoot, "gh-config"),
-    CLAUDE_PROJECT_DIR: "",
-    UT_TDD_PROJECT_DIR: "",
-    UT_TDD_CLAUDE_SESSIONS_DIR: join(testRoot, "claude-sessions"),
-    UT_TDD_CODEX_SESSIONS_DIR: join(testRoot, "codex-sessions"),
-    CODEX_HOME: join(testRoot, "codex-home"),
-  };
-}
-
-function consumerTreeSnapshot(root: string): string[] {
-  const environmentState = ISOLATED_USER_STATE_PATHS.flatMap((name) => {
-    const path = join(dirname(root), name);
-    return existsSync(path)
-      ? fileTreeSnapshot(path).map((entry) => `isolated:${name}:${entry}`)
-      : [];
-  });
-  return [...fileTreeSnapshot(root), ...environmentState];
-}
-
-function consumerActivePointer(root: string): {
-  readonly path: string;
-  readonly bundlePath: string;
-  readonly bytes: Buffer;
-} {
-  const path = join(root, ".ut-tdd", "runtime", "activation", "active.json");
-  const bytes = readFileSync(path);
-  const pointer = JSON.parse(bytes.toString("utf8")) as { bundle_path: string };
-  return { path, bundlePath: pointer.bundle_path, bytes };
-}
-
-function copyInstallerCase(fixture: RuntimeInstallerFixture): {
-  readonly root: string;
-  readonly releaseDir: string;
-  readonly consumerRoot: string;
-} {
-  const root = mkdtempSync(join(tmpdir(), "ut-tdd-packrt-installer-case-"));
-  const releaseDir = join(root, "release");
-  const consumerRoot = join(root, "consumer");
-  mkdirSync(releaseDir, { recursive: true });
-  mkdirSync(consumerRoot, { recursive: true });
-  for (const name of readdirSync(fixture.releaseDir))
-    cpSync(join(fixture.releaseDir, name), join(releaseDir, name));
-  fixtureGit(consumerRoot, ["init", "--quiet"]);
-  return { root, releaseDir, consumerRoot };
-}
-
-function runInstallerIn(
-  fixture: RuntimeInstallerFixture,
-  releaseDir: string,
-  consumerRoot: string,
-  anchor: string | undefined,
-) {
-  return runRuntimeInstaller(fixture, {
-    releaseDir,
-    consumerRoot,
-    ...(anchor === undefined ? { anchor: "" } : { anchor }),
-  });
-}
-
-function makeInstallerFixtureWritable(path: string): void {
-  let stat: ReturnType<typeof lstatSync>;
-  try {
-    stat = lstatSync(path);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
-    throw error;
-  }
-  if (stat.isSymbolicLink()) {
-    unlinkSync(path);
-    return;
-  }
-  if (stat.isDirectory()) {
-    chmodSync(path, (stat.mode & 0o777) | 0o700);
-    for (const name of readdirSync(path)) makeInstallerFixtureWritable(join(path, name));
-  } else if (stat.isFile()) {
-    chmodSync(path, (stat.mode & 0o777) | 0o200);
-  }
-}
-
-function removeInstallerFixtureTree(root: string): void {
-  const resolvedRoot = resolve(root);
-  const relativeRoot = relative(resolve(tmpdir()), resolvedRoot);
-  if (
-    !relativeRoot ||
-    relativeRoot === ".." ||
-    relativeRoot.startsWith(`..${sep}`) ||
-    dirname(relativeRoot) !== "." ||
-    !basename(relativeRoot).startsWith("ut-tdd-packrt-installer-")
-  )
-    throw new Error("installer fixture cleanup target is outside its owned temp root");
-  makeInstallerFixtureWritable(resolvedRoot);
-  rmSync(resolvedRoot, { recursive: true, force: true });
 }
 
 describe("Pack consumer runtime release producer contract", () => {
@@ -1069,8 +566,15 @@ describe("Pack consumer runtime release producer contract", () => {
       { tagIndex: 2, channel: "stable", source: "stable" },
       { tagIndex: 3, channel: "stable", source: "stable" },
     ] as const)("binds tag case $tagIndex to its channel and release", async (testCase) => {
-      const sharedFixture = fixture;
-      if (!sharedFixture) throw new Error("shared v2 fixture was not initialized");
+      const baseFixture = fixture;
+      if (!baseFixture) throw new Error("shared v2 fixture was not initialized");
+      // #2272: the stable tags share one stable source commit, whose package.json version can
+      // match only one tag. Each stable tag therefore gets its own v2 fixture whose version is that
+      // tag's version; the canary case keeps the shared fixture (canary.2 matches its tag).
+      const sharedFixture =
+        testCase.tagIndex === 0
+          ? baseFixture
+          : await createPackrt012Fixture("v2", baseFixture.tags[testCase.tagIndex].slice(1));
       expect(sharedFixture.canaryReleaseId).not.toBe(sharedFixture.stableReleaseId);
       const expected = {
         tag: sharedFixture.tags[testCase.tagIndex],
@@ -1125,6 +629,8 @@ describe("Pack consumer runtime release producer contract", () => {
         ).toBe(true);
       } finally {
         rmSync(outDir, { recursive: true, force: true });
+        if (sharedFixture !== baseFixture)
+          rmSync(sharedFixture.root, { recursive: true, force: true });
       }
     });
 
@@ -2126,11 +1632,10 @@ describe("Pack consumer runtime release installer", () => {
       );
       expectUnboundRepositorySetup(installed);
       const pointer = consumerActivePointer(pointerCase.consumerRoot);
-      const pointerMode = Number(statSync(pointer.path, { bigint: true }).mode & 0o777n);
+      const pointerMode = Number(readFileWithBigStat(pointer.path).stat.mode & 0o777n);
       const value = JSON.parse(pointer.bytes.toString("utf8")) as { bundle_digest: string };
-      const digestStart = "sha256:".length;
-      const digestChar = value.bundle_digest[digestStart];
-      value.bundle_digest = `${value.bundle_digest.slice(0, digestStart)}${digestChar === "0" ? "1" : "0"}${value.bundle_digest.slice(digestStart + 1)}`;
+      const digestChar = value.bundle_digest["sha256:".length];
+      value.bundle_digest = `${value.bundle_digest.slice(0, 7)}${digestChar === "0" ? "1" : "0"}${value.bundle_digest.slice(8)}`;
       chmodSync(pointer.path, pointerMode | 0o200);
       writeFileSync(pointer.path, `${JSON.stringify(value)}\n`);
       chmodSync(pointer.path, pointerMode);

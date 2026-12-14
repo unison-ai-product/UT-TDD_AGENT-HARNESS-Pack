@@ -54,7 +54,7 @@ export const STANDARD_ORCHESTRATION_EXPECTATION = {
 } as const;
 
 /** モデル capability rank (family 比較用。数値が大きいほど上位帯)。 */
-const MODEL_CAPABILITY_RANK: Record<string, number> = {
+export const MODEL_CAPABILITY_RANK: Record<string, number> = {
   [MODEL_IDS.claude.fable]: 4,
   [MODEL_IDS.claude.opus]: 3,
   [MODEL_IDS.claude.sonnet]: 2,

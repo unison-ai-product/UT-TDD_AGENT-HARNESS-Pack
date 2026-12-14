@@ -323,12 +323,13 @@ describe("issue #2111 Red: roadmap next 黒箱 (実 CLI、fake の gh は常に�
 
   const cliRoadmap = () => commandOnly(defaultRoadmap());
 
-  // #2151 (Green slice 1) の時点では期待 Red のまま: 取得の層 (next-inputs.ts) は、snapshot の形と入口を
-  // 定める契約の補足 (#2125) の後に実装する。(9) の正本の欠陥は 030 と同じ経路で既に通る。
-  it.fails("CANDIDATE-U-RMNEXT-005 (AC-098 e): GitHub unreachable without a usable cache is unavailable (not an empty result), exit 0", () => {
+  // #2125 で取得の層 (next-inputs.ts) を実装し、it に戻した。cache の再生 ((1)(2)(4)〜(8)) は
+  // tests/roadmap-next-inputs.test.ts。(9) の正本の欠陥は 030 と同じ経路で通る。
+  it("CANDIDATE-U-RMNEXT-005 (AC-098 e): GitHub unreachable without a usable cache is unavailable (not an empty result), exit 0", () => {
     const base = roadmapJson(cliRoadmap());
     for (const cache of [undefined, "not json"]) {
-      const files: Record<string, string> = { [ROADMAP_PATH]: base };
+      // catalog (checkRoadmap) は package.json を読む。無いと正本の欠陥 (invalid) と区別できない。
+      const files: Record<string, string> = { [ROADMAP_PATH]: base, "package.json": "{}\n" };
       if (cache !== undefined) files[SNAPSHOT_PATH] = cache;
       withProject(files, ({ dir, ghLog }) => {
         const out = runCli(dir, ghLog, ["--lane", "claude"]);
@@ -345,7 +346,8 @@ describe("issue #2111 Red: roadmap next 黒箱 (実 CLI、fake の gh は常に�
       expect(out.status).toBe(3);
       expect(out.ghCalls).toEqual([]);
     });
-  });
+    // 実 CLI を 3 回起動する。負荷の高い環境では既定の 30 秒を超えうる。
+  }, 120_000);
 
   it("CANDIDATE-U-RMNEXT-016: a bad --lane is a usage error (exit 2) before any fetch", () => {
     const bad = [
@@ -385,13 +387,16 @@ describe("issue #2111 Red: roadmap next 黒箱 (実 CLI、fake の gh は常に�
   };
 
   it("CANDIDATE-U-RMNEXT-030: a defective roadmap is roadmap-invalid (exit 3) without fetching or using the cache", () => {
-    // 対照: 欠陥の無い正本は意味検査を通り、roadmap-invalid にならず取得の層へ進む (取得の層は未実装なので標準出力は空)
+    // 対照: 欠陥の無い正本は意味検査を通り、roadmap-invalid にならず取得の層へ進む
+    // (#2125 で取得の層を実装した。fake の gh は失敗し、cache は破損なので unavailable)
     withProject(
       { ...SOUND_PROJECT, [ROADMAP_PATH]: roadmapJson(cliRoadmap()), [SNAPSHOT_PATH]: "not json" },
       ({ dir, ghLog }) => {
         const out = runCli(dir, ghLog, ["--lane", "claude"]);
         expect(out.stdout).not.toContain(INVALID_LINE);
-        expect(out.stderr).toContain("next-inputs");
+        expect(lines(out.stdout)).toEqual([UNAVAILABLE_LINE]);
+        expect(out.status).toBe(0);
+        expect(out.ghCalls.length).toBeGreaterThan(0);
       },
     );
     const dupParent = cliRoadmap();
@@ -430,26 +435,17 @@ describe("issue #2111 Red: 取得の層・実ポート・session 配線 (入口�
     );
   }
 
-  it.fails("CANDIDATE-U-RMNEXT-005 (cache replay): a cached input is re-selected with the current lane, marked stale, exit 0", async () => {
-    // L7 005 の (1)(2)(4)(5)(6)(7)(8): 有効な cache の形 (schema_version の値と保存構造) は L6 §8 が定めていない。
-    // 契約の補足 (別 Issue) と、実装の保存経路を通す fake gh の注入が決まるまで body を具体化できない。
-    // それまでこの項目は「常に fail」であり、cache の再生を検査した実績にならない (Green の完了条件に含める)。
-    await pendingAdapter();
-  });
+  // 005 (cache の再生)・024・028・031 と 029 の実 command は #2125 で Green にした
+  // (tests/roadmap-next-inputs.test.ts)。下の 2 件は理由つきで Red のまま残す。
 
-  it.fails("CANDIDATE-U-RMNEXT-024: snapshot is written atomically from the input, blockedBy paging, 10 second budget", async () => {
-    await pendingAdapter();
-  });
+  // 026: session start の配線は、FR-005 の実 port (027) が Green になるまで繋がない (#2125 の advisor 合意)。
+  // 未接続の start 検査は全件 unknown で、session の開始に毎回 `ready なし` を出すことになるため。
   it.fails("CANDIDATE-U-RMNEXT-026: session start continues when roadmap next exits 1 / 2 or exceeds 10 seconds", async () => {
     await pendingAdapter();
   });
+  // 027: FR-005 (二重着手の検査) の実装が src に無い。取得の層は startCheck を port で受け、既定は全件
+  // unknown (L6 §10 Q2、fail-close)。FR-005 の実装 Issue で実 port を繋いだときに body を具体化する。
   it.fails("CANDIDATE-U-RMNEXT-027: real FR-005 / FR-081 ports feed startStatus and members", async () => {
-    await pendingAdapter();
-  });
-  it.fails("CANDIDATE-U-RMNEXT-028: the real formatStallLines output reaches stderr unmodified", async () => {
-    await pendingAdapter();
-  });
-  it.fails("CANDIDATE-U-RMNEXT-031: orphans come from all open issues; members come from deriveStageMembers", async () => {
     await pendingAdapter();
   });
 });

@@ -54,6 +54,8 @@ export interface ReviewAttestationRequest {
   exactHead: string;
   reviewRevision: string;
   authorFamily: "codex" | "claude";
+  /** author の model (自己申告、#2480)。identity (v2) と request digest に含まれる。 */
+  authorModel?: string;
   requestedAt: string;
   invocationNonce?: string;
 }
@@ -114,9 +116,9 @@ export function reviewRequestDigest(request: ReviewAttestationRequest): string {
   return reviewIdentityDigest(request);
 }
 
-export function canonicalizeReviewRequest(
-  request: ReviewAttestationRequest,
-): ReviewAttestationRequest {
+export function canonicalizeReviewRequest<T extends ReviewAttestationRequest>(
+  request: T,
+): T & ReviewAttestationRequest {
   const revision = request.reviewRevision.startsWith("rv1-")
     ? request.reviewRevision
     : canonicalReviewRevision(request);
@@ -126,22 +128,15 @@ export function canonicalizeReviewRequest(
   return { ...request, reviewRevision: revision, invocationNonce };
 }
 
-function persist(input: {
-  repoRoot: string;
-  category: "requests" | "receipts";
-  value: unknown;
-  digestSource?: unknown;
-}): {
+function persist(input: { repoRoot: string; category: "requests" | "receipts"; value: unknown }): {
   path: string;
   digest: string;
 } {
   const { repoRoot, category, value } = input;
   const valueDigest =
     input.category === "requests"
-      ? reviewRequestDigest((input.digestSource ?? value) as ReviewAttestationRequest)
-      : createHash("sha256")
-          .update(canonicalJson(input.digestSource ?? value), "utf8")
-          .digest("hex");
+      ? reviewRequestDigest(value as ReviewAttestationRequest)
+      : createHash("sha256").update(canonicalJson(value), "utf8").digest("hex");
   const directory = join(repoRoot, ".ut-tdd", "review", category);
   ensureDir(directory, { recursive: true });
   const path = join(directory, `${valueDigest}.json`);
@@ -427,22 +422,11 @@ export function issueReviewRequest(input: {
     // instead of letting JSON.parse escape through the reviewer CLI.
     return { ok: false, reason: "attempt_outcome_indeterminate" };
   }
-  // request digest は安定識別子 (pr / exactHead / reviewRevision / authorFamily / memoryId)
-  // のみで構成する。`requestedAt` を digest に入れると、同一レビュー要求の retry が別 request
-  // ファイルとして併存し、D1 (`review-dispatch.ts`) の duplicate_request_conflict を偶発させる。
-  // retry は同 digest → 同 path への上書き = 冪等 (requestedAt は本文 metadata として更新される)。
-  const persisted = persist({
-    repoRoot: input.repoRoot,
-    category: "requests",
-    value: request,
-    digestSource: {
-      memoryId: request.memoryId,
-      pr: request.pr,
-      exactHead: request.exactHead,
-      reviewRevision: request.reviewRevision,
-      authorFamily: request.authorFamily,
-    } as ReviewAttestationRequest,
-  });
+  // request digest は reviewIdentityDigest (review-identity.ts) そのもので、安定識別子だけから成る。
+  // `requestedAt` を入れると retry が別 request ファイルとして併存し、D1 (`review-dispatch.ts`) の
+  // duplicate_request_conflict を偶発させる。retry は同 digest → 同 path への上書き = 冪等。
+  // 識別子を別に列挙すると identity (authorModel を含む v2) と食い違うので、本文から直接計算する (#2480)。
+  const persisted = persist({ repoRoot: input.repoRoot, category: "requests", value: request });
   return { ok: true, request, ...persisted };
 }
 

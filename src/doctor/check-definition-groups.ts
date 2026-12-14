@@ -1,10 +1,12 @@
 import { acceptanceHumanStepLintResult } from "../lint/acceptance-human-step.ts";
 import { checkAdvisoryGateAging } from "../lint/advisory-strict-gate-aging.ts";
 import { checkCodeSize } from "../lint/code-size-inputs.ts";
+import { checkDesignDocOwnerRepo } from "../lint/design-doc-owner-inputs.ts";
 import { checkDocSplit } from "../lint/doc-split-inputs.ts";
 import { checkErasableSyntax } from "../lint/erasable-syntax.ts";
 import { checkImportSpecifiers } from "../lint/import-specifier.ts";
 import type { LintResult } from "../lint/lint-result.ts";
+import { checkTestRepositoryIsolation } from "./analyze-test-repository-isolation.ts";
 import { checkClaudeVersionFloor } from "./claude-version-floor-check.ts";
 import {
   checkAgentContractDetection,
@@ -25,6 +27,7 @@ import {
   checkResourceKernelFixtureManifest,
   checkResourceKernelPairMapping,
 } from "./doc-registry.ts";
+import { checkFilePlacementForRepo } from "./file-placement.ts";
 import {
   checkAssetDrift,
   checkBranchKind,
@@ -46,7 +49,9 @@ import {
   checkL6Completion,
   checkL6FrCoverage,
   checkL7Completion,
+  checkL8DiscrepancyGateDoctor,
   checkL14CloseAudit,
+  checkLayerRegistryDoctor,
   checkPlaceholderDeps,
   checkRuleAutomationClosure,
   checkScreenImplPairFreeze,
@@ -81,6 +86,7 @@ import { checkRuntimeStateLocation } from "./runtime-state-location.ts";
 import {
   checkCodexHookAdapter,
   checkCodexWrapperParity,
+  checkGitHooksPath,
   checkGithubCiPolicy,
   checkProjectHooks,
 } from "./runtime-surface.ts";
@@ -90,7 +96,6 @@ import {
   checkOracleTestTrace,
   checkTrackedCanonical,
 } from "./source-trace.ts";
-import { checkTestRepositoryIsolation } from "./test-repository-isolation.ts";
 import { checkToolchainPin } from "./toolchain.ts";
 import { checkWindowsHide } from "./windows-hide.ts";
 import {
@@ -182,6 +187,8 @@ export function buildDoctorCheckDefinitionGroups(
       definitions: [
         full("propagation", () => checkPropagation(deps.repoRoot)),
         full("pair-freeze", () => checkPairFreeze(deps.repoRoot)),
+        full("layer-registry", () => checkLayerRegistryDoctor(deps.repoRoot)),
+        full("l8-discrepancy-gate", () => checkL8DiscrepancyGateDoctor(deps.repoRoot)),
         full("test-design-naming", () => checkTestDesignNaming(deps.repoRoot)),
         full("module-drift", () => checkModuleDrift(deps.repoRoot)),
         full("memory-sync", () => checkMemorySync(deps.repoRoot)),
@@ -199,6 +206,7 @@ export function buildDoctorCheckDefinitionGroups(
       definitions: [
         full("coding-rules", () => checkCodingRules(deps.repoRoot)),
         full("design-language", () => checkDesignLanguage(deps.repoRoot)),
+        full("design-doc-owner", () => checkDesignDocOwnerRepo(deps.repoRoot)),
         full("ddd-tdd-rules", () => checkDddTddRules(deps.repoRoot)),
         full("runtime-portability", () => checkRuntimePortability(deps.repoRoot)),
         full("import-specifier", () => checkImportSpecifiers(deps.repoRoot)),
@@ -224,8 +232,10 @@ export function buildDoctorCheckDefinitionGroups(
       id: "runtime-surface",
       definitions: [
         full("runtime-state-location", () => checkRuntimeStateLocation(deps.repoRoot)),
+        full("file-placement", () => checkFilePlacementForRepo(deps.repoRoot)),
         full("test-repository-isolation", () => checkTestRepositoryIsolation(deps.repoRoot)),
         full("project-hook", () => checkProjectHooks(deps.repoRoot)),
+        full("git-hooks-path", () => checkGitHooksPath(deps.repoRoot)),
         full("github-ci-policy", () => checkGithubCiPolicy(deps.repoRoot)),
         full("codex-hook-adapter", () => checkCodexHookAdapter(deps.repoRoot)),
         full("codex-wrapper-parity", () => checkCodexWrapperParity(deps)),

@@ -292,6 +292,9 @@ describe("snapshot runner lock: block B acquisition and release", () => {
       const h = makeLockHarness({ maxWaitMs: 4000, observeIdentity: () => observation });
       const result = acquireSnapshotLock(h.options, h.deps);
       t.expect(result.kind).toBe("unavailable");
+      t.expect(result.kind === "unavailable" ? result.reason : undefined).toBe(
+        observation === "query_failed" ? "query_failed" : "identity_unavailable",
+      );
       t.expect(h.fs.writeOpCount()).toBe(0);
       // stub は identity を観測せずに unavailable を返す。実装は自分の identity を 1 回観測した上で書かずに終える。
       t.expect(h.observed).toHaveLength(1);

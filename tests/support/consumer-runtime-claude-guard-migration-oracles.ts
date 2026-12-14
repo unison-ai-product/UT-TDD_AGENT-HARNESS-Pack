@@ -12,6 +12,7 @@ import {
 } from "./consumer-runtime-update-fixture.ts";
 import { runtimePointerIo } from "./consumer-runtime-update-fs-spy.ts";
 import type { runConsumerRuntimeUpdateRetentionOracle } from "./consumer-runtime-update-red-helper.ts";
+import { readFileWithBigStat } from "./fs-handle.ts";
 
 type RuntimeUpdateOracle = (
   options?: Partial<Parameters<typeof runConsumerRuntimeUpdateRetentionOracle>[0]>,
@@ -279,8 +280,9 @@ export async function runClaudeGuardSameVersionRecoveryOracle(
       expect(readFileSync(historyPath)).toEqual(beforeHistory);
 
       const assertNoOpSettingsReplay = async (expectedRaw: string): Promise<void> => {
-        const bytesBefore = readFileSync(path);
-        const mtimeBefore = statSync(path, { bigint: true }).mtimeNs;
+        const before = readFileWithBigStat(path);
+        const bytesBefore = before.bytes;
+        const mtimeBefore = before.stat.mtimeNs;
         const pointerBefore = runtimeUpdateActivePointer(consumerRoot).bytes;
         const historyBeforeReplay = readFileSync(historyPath);
 
@@ -299,9 +301,10 @@ export async function runClaudeGuardSameVersionRecoveryOracle(
           noOpStatuses.push(noOpReplay.status);
           expect(runtimePointerIo.settingsDirectWrites).toEqual([]);
           expect(runtimePointerIo.settingsRenameCalls).toEqual([]);
-          expect(readFileSync(path)).toEqual(bytesBefore);
-          expect(readFileSync(path, "utf8")).toBe(expectedRaw);
-          expect(statSync(path, { bigint: true }).mtimeNs).toBe(mtimeBefore);
+          const after = readFileWithBigStat(path);
+          expect(after.bytes).toEqual(bytesBefore);
+          expect(after.bytes.toString("utf8")).toBe(expectedRaw);
+          expect(after.stat.mtimeNs).toBe(mtimeBefore);
           expect(runtimeUpdateActivePointer(consumerRoot).bytes).toEqual(pointerBefore);
           expect(readFileSync(historyPath)).toEqual(historyBeforeReplay);
         } finally {

@@ -165,40 +165,49 @@ function biomeBinary(): string | null {
   }
 }
 
-function makeTools(root: string): AutofixTools {
+export function makeTools(root: string): AutofixTools {
   const bin = biomeBinary();
-  const run = (args: string[], cwd: string, input?: string) =>
+  const run = (args: string[], cwd: string) =>
     spawnSync(process.execPath, [bin ?? "", ...args], {
       cwd,
-      input,
       encoding: "utf8",
       windowsHide: true,
       maxBuffer: 64 * 1024 * 1024,
     });
-  const stdinTool =
+  /** 一時 dir に biome 設定と対象 file を UTF-8 で置いて use を呼ぶ。`--stdin-file-path` 経路は非 ASCII (U+26A0 等) を "!" に化かすので使わない。 */
+  const inTempDir = <T>(path: string, text: string, use: (dir: string) => T): T => {
+    const dir = mkdtempSync(join(tmpdir(), "utautofix-biome-"));
+    try {
+      for (const name of ["biome.json", "biome.jsonc"])
+        if (existsSync(join(root, name))) copyFileSync(join(root, name), join(dir, name));
+      mkdirSync(dirname(join(dir, path)), { recursive: true });
+      writeFileSync(join(dir, path), text, "utf8");
+      return use(dir);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  const writeTool =
     (sub: string[]) =>
     (path: string, text: string): ToolText => {
       if (bin === null) return { kind: "unavailable" };
-      const out = run([...sub, `--stdin-file-path=${path}`], root, text);
-      if (out.error !== undefined || out.status === null) return { kind: "unavailable" };
-      return out.status === 0 ? { kind: "ok", text: out.stdout } : { kind: "rejected" };
+      return inTempDir(path, text, (dir) => {
+        const out = run([...sub, "--write", path], dir);
+        if (out.error !== undefined || out.status === null) return { kind: "unavailable" };
+        return out.status === 0
+          ? { kind: "ok", text: readFileSync(join(dir, path), "utf8") }
+          : { kind: "rejected" };
+      });
     };
   return {
-    format: stdinTool(["format"]),
-    safeFix: stdinTool(["check", "--write"]),
+    format: writeTool(["format"]),
+    safeFix: writeTool(["check"]),
     hasDiagnostics: (path, text) => {
       if (bin === null) return null;
-      const dir = mkdtempSync(join(tmpdir(), "utautofix-biome-"));
-      try {
-        for (const name of ["biome.json", "biome.jsonc"])
-          if (existsSync(join(root, name))) copyFileSync(join(root, name), join(dir, name));
-        mkdirSync(dirname(join(dir, path)), { recursive: true });
-        writeFileSync(join(dir, path), text);
+      return inTempDir(path, text, (dir) => {
         const out = run(["check", "--error-on-warnings", path], dir);
         return out.error !== undefined || out.status === null ? null : out.status !== 0;
-      } finally {
-        rmSync(dir, { recursive: true, force: true });
-      }
+      });
     },
   };
 }

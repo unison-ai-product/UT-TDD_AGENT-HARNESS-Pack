@@ -205,12 +205,12 @@ function positionOf(self: QueueEntry, waiters: readonly QueueEntry[]): string {
   return `${queue.findIndex((entry) => entry.lockId === self.lockId) + 1}/${queue.length}`;
 }
 
-/** 手順 1: 自分の identity (I4)。startToken が文字列で得られなければ null (何も書かない)。 */
-function selfClaim(options: SnapshotLockOptions, deps: SnapshotLockDeps) {
+function createSelfClaim(
+  options: SnapshotLockOptions,
+  deps: SnapshotLockDeps,
+  identity: { pid: number; startToken: string },
+) {
   const selfPid = options.pid ?? process.pid;
-  const identity = deps.observeIdentity(selfPid);
-  if (identity === null || identity === "query_failed" || !isNonEmptyString(identity.startToken))
-    return null;
   const startToken = identity.startToken;
   const startedMs = deps.now();
   const self: QueueEntry = { lockId: randomUUID(), queuedAt: new Date(startedMs).toISOString() };
@@ -226,7 +226,22 @@ function selfClaim(options: SnapshotLockOptions, deps: SnapshotLockDeps) {
   return { self, startedMs, recordOf };
 }
 
-type SelfClaim = NonNullable<ReturnType<typeof selfClaim>>;
+type SelfClaim = ReturnType<typeof createSelfClaim>;
+
+/** 手順 1: 観測失敗と process 不在は固定 reason で区別し、どちらも何も書かない (I4)。 */
+function selfClaim(
+  options: SnapshotLockOptions,
+  deps: SnapshotLockDeps,
+): { claim: SelfClaim } | { reason: "query_failed" | "identity_unavailable" } {
+  const selfPid = options.pid ?? process.pid;
+  const identity = deps.observeIdentity(selfPid);
+  if (identity === "query_failed") return { reason: "query_failed" };
+  if (identity === null || !isNonEmptyString(identity.startToken))
+    return { reason: "identity_unavailable" };
+  return {
+    claim: createSelfClaim(options, deps, { pid: selfPid, startToken: identity.startToken }),
+  };
+}
 
 /** 手順 2〜5 (待ち・順番・link・解放の handle)。1 回の取得の状態を持つ。 */
 class AcquireSession {
@@ -370,10 +385,13 @@ export function acquireSnapshotLock(
   if (current.kind === "unavailable") return unavailable(current.reason);
   const early = resolveAfterRead(current, options, deps);
   if (early !== null) return early;
-  const claim = selfClaim(options, deps);
-  if (claim === null) return unavailable("identity_unavailable");
+  const identity = selfClaim(options, deps);
+  if ("reason" in identity) return unavailable(identity.reason);
   const prepared = store.prepare();
   if (!prepared.ok) return unavailable(prepared.reason);
-  const session = new AcquireSession(store, deps, { maxWaitMs: options.maxWaitMs, claim });
+  const session = new AcquireSession(store, deps, {
+    maxWaitMs: options.maxWaitMs,
+    claim: identity.claim,
+  });
   return session.publish() ?? session.run(current);
 }

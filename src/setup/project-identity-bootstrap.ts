@@ -1,11 +1,12 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, lstatSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { realpathSync } from "node:fs";
 import { join } from "node:path";
 import {
   canonicalProjectIdentityBytes,
   loadProjectIdentityFromHead,
   repositoryIdentityFromOrigin,
 } from "../kernel/project-identity.ts";
+import { readRegularFileSync, writeFileIfAbsentSync } from "../shared/fs.ts";
 
 export { canonicalProjectIdentityBytes, repositoryIdentityFromOrigin };
 
@@ -86,12 +87,15 @@ export function bootstrapProjectIdentity(repoRoot: string): ProjectIdentityBoots
   const bytes = canonicalProjectIdentityBytes(repositoryIdentity);
 
   try {
-    if (existsSync(identityPath)) {
-      const stat = lstatSync(identityPath);
-      if (!stat.isFile() || stat.isSymbolicLink()) {
+    // setup owns this write; no commit, add, or other history mutation is made.
+    // Exclusive create: a concurrent or pre-existing file is compared, never overwritten.
+    const created = writeFileIfAbsentSync(identityPath, bytes);
+    if (!created) {
+      const existing = readRegularFileSync(identityPath, { rejectSymlink: true });
+      if (existing.kind !== "file") {
         return fail("identity_stale_worktree", "existing project identity is not a regular file");
       }
-      if (!Buffer.from(readFileSync(identityPath)).equals(Buffer.from(bytes))) {
+      if (!Buffer.from(existing.bytes).equals(Buffer.from(bytes))) {
         return fail("identity_stale_worktree", "existing untracked identity does not match origin");
       }
       return {
@@ -102,8 +106,6 @@ export function bootstrapProjectIdentity(repoRoot: string): ProjectIdentityBoots
         commitRequired: true,
       };
     }
-    // setup owns this write; no commit, add, or other history mutation is made.
-    writeFileSync(identityPath, bytes);
     return {
       ok: true,
       repositoryIdentity,

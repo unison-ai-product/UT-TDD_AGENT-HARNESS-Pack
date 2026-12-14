@@ -52,7 +52,12 @@ describe("gh timeout and prompt boundary exceptions", () => {
     const root = fixtureRoot("ut-gh-timeout-delegation-");
     const cwd = vi.spyOn(process, "cwd").mockReturnValue(root);
     const previousPromptDisabled = process.env.GH_PROMPT_DISABLED;
+    const previousCodexBin = process.env.UT_TDD_CODEX_BIN;
     delete process.env.GH_PROMPT_DISABLED;
+    // 解決できない provider は起動しない (L6 provider-command-resolution §3)。CI に codex が無いので fake を置く。
+    const fakeCodex = join(root, "codex");
+    writeFileSync(fakeCodex, "");
+    process.env.UT_TDD_CODEX_BIN = fakeCodex;
     const plan: AdapterPlan = {
       provider: "codex",
       available: true,
@@ -90,6 +95,11 @@ describe("gh timeout and prompt boundary exceptions", () => {
       expect(spawnOptions?.env?.GH_PROMPT_DISABLED).toBeUndefined();
     } finally {
       cwd.mockRestore();
+      if (previousCodexBin === undefined) {
+        delete process.env.UT_TDD_CODEX_BIN;
+      } else {
+        process.env.UT_TDD_CODEX_BIN = previousCodexBin;
+      }
       if (previousPromptDisabled === undefined) {
         delete process.env.GH_PROMPT_DISABLED;
       } else {

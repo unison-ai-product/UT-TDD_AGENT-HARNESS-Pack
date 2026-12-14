@@ -1,4 +1,4 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync } from "node:fs";
 import { join, win32 } from "node:path";
 import { compare } from "semver";
@@ -19,6 +19,7 @@ import {
 } from "./adapter-policy.ts";
 import { CODEX_WORKSPACE_WRITE_ROLES } from "./agent-guard-policy.ts";
 import type { ExecutionMode } from "./detect.ts";
+import { findOnPath, type PathFs } from "./path-lookup.ts";
 
 export type AdapterProvider = "claude" | "codex";
 
@@ -95,11 +96,7 @@ export type InvokeResult =
 export interface ProviderCommandResolutionOptions {
   env?: NodeJS.ProcessEnv;
   platform?: NodeJS.Platform;
-  runPathLookup?: (
-    finder: string,
-    args: string[],
-    options: { encoding: "utf8"; env: NodeJS.ProcessEnv; windowsHide: true },
-  ) => string;
+  pathFs?: PathFs;
 }
 
 export interface ProviderInvocation {
@@ -206,23 +203,12 @@ export function newestVersioned(candidates: VersionedCandidate[]): string | null
 }
 
 function firstOnPath(command: string, opts: ProviderCommandResolutionOptions = {}): string | null {
-  const platform = opts.platform ?? process.platform;
-  const env = opts.env ?? process.env;
-  const finder =
-    platform === "win32"
-      ? win32.join(env.SystemRoot ?? "C:\\Windows", "System32", "where.exe")
-      : "which";
-  try {
-    const runPathLookup =
-      opts.runPathLookup ?? ((path, args, options) => execFileSync(path, args, options));
-    const found = runPathLookup(finder, [command], { encoding: "utf8", env, windowsHide: true })
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter(Boolean);
-    return found[0] ?? null;
-  } catch {
-    return null;
-  }
+  return findOnPath({
+    command,
+    env: opts.env ?? process.env,
+    platform: opts.platform ?? process.platform,
+    fs: opts.pathFs,
+  });
 }
 
 export function resolveClaudeNativeCommand(
@@ -312,9 +298,12 @@ function quoteCmdToken(arg: string): string {
 }
 
 export function buildProviderInvocation(input: ProviderInvocationInput): ProviderInvocation {
-  const { provider, command, args, opts = {} } = input;
+  const { provider, args, opts = {} } = input;
   const platform = opts.platform ?? process.platform;
-  const resolved = resolveProviderCommand(provider, command, opts);
+  // 解決できなければ素の名前を起動に使わない (L6 provider-command-resolution §3)。
+  const resolved =
+    provider === "claude" ? resolveClaudeNativeCommand(opts) : resolveCodexNativeCommand(opts);
+  if (resolved === null) throw new Error("provider_command_unresolved");
   if (platform === "win32" && isWindowsCommandScript(resolved)) {
     // cmd.exe は引用符内でも %VAR% を展開するため、quote / join より前に拒否する。
     if ([resolved, ...args].some((token) => token.includes("%"))) {

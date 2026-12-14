@@ -80,11 +80,13 @@ export async function runConsumerRuntimeUpdateRetentionOracle(input: {
     input: {
       readonly consumerRoot: string;
       readonly priorPointer: ReturnType<typeof runtimeUpdateActivePointer>;
+      readonly nextFixture: RuntimeFixture;
     },
-  ) => void;
+  ) => void | Promise<void>;
   readonly updateFault?: (barrier: string) => void;
   readonly sameReleaseIdWithDifferentCompiledArtifact?: boolean;
   readonly useWrongUpdateAnchor?: boolean;
+  readonly advanceGenerationId?: boolean;
 }): Promise<void> {
   const testCase = input.copyInstallerCase(input.fixture);
   try {
@@ -105,6 +107,10 @@ export async function runConsumerRuntimeUpdateRetentionOracle(input: {
     const nextRevision = input.sameReleaseIdWithDifferentCompiledArtifact
       ? input.fixture.runtime.release.source_revision
       : "f".repeat(40);
+    const nextGenerationId =
+      input.advanceGenerationId && !input.sameReleaseIdWithDifferentCompiledArtifact
+        ? `${input.fixture.runtime.generation.generation_id}-update`
+        : input.fixture.runtime.generation.generation_id;
     const priorReceipt = JSON.parse(
       Buffer.from(
         input.fixture.runtime.generation.node_bootstrap_receipt_base64,
@@ -113,6 +119,7 @@ export async function runConsumerRuntimeUpdateRetentionOracle(input: {
     ) as { compiled_cli: { sha256: string } };
     const nextReceiptValue = {
       ...input.receiptUnsigned,
+      generation_id: nextGenerationId,
       subject_revision: nextRevision,
       compiled_cli: {
         ...input.receiptUnsigned.compiled_cli,
@@ -155,6 +162,7 @@ export async function runConsumerRuntimeUpdateRetentionOracle(input: {
       release: { ...input.fixture.runtime.release, tag: nextTag, source_revision: nextRevision },
       generation: {
         ...input.fixture.runtime.generation,
+        generation_id: nextGenerationId,
         subject_revision: nextRevision,
         compiled_esm_digest: `sha256:${hashHex(nextCompiledBytes)}`,
         node_bootstrap_receipt_base64: nextReceipt.toString("base64"),
@@ -206,7 +214,11 @@ export async function runConsumerRuntimeUpdateRetentionOracle(input: {
       expect(result).toMatchObject({ status: "installed" });
     } catch (error) {
       if (!input.expectUpdateError) throw error;
-      input.expectUpdateError(error, { consumerRoot: testCase.consumerRoot, priorPointer });
+      await input.expectUpdateError(error, {
+        consumerRoot: testCase.consumerRoot,
+        priorPointer,
+        nextFixture,
+      });
       return;
     }
     const nextPointer = input.activePointer(testCase.consumerRoot);

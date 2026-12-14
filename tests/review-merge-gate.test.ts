@@ -1,13 +1,5 @@
 import { execFileSync } from "node:child_process";
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Command } from "commander";
@@ -17,211 +9,23 @@ import { analyzeReviewDispatch } from "../src/feedback/review-dispatch.ts";
 import {
   createGhPrMergePorts,
   evaluateMergeGate,
-  type GhPrMergePorts,
-  type MergeGateFacts,
   runPrMerge,
 } from "../src/feedback/review-merge-gate.ts";
 
-const head = "a".repeat(40);
-const otherHead = "b".repeat(40);
-const now = "2026-08-07T01:00:00.000Z";
-
-function facts(overrides: Partial<MergeGateFacts> = {}): MergeGateFacts {
-  return {
-    pr: 465,
-    headSha: head,
-    evaluatedHeadSha: head,
-    state: "OPEN",
-    checksGreen: true,
-    ...overrides,
-  };
-}
-
-function seedReview(root: string, verdict?: "PASS" | "FLAG", reviewHead = head): void {
-  const requests = join(root, ".ut-tdd", "review", "requests");
-  const receipts = join(root, ".ut-tdd", "review", "receipts");
-  mkdirSync(requests, { recursive: true });
-  mkdirSync(receipts, { recursive: true });
-  writeFileSync(
-    join(requests, "request.json"),
-    JSON.stringify({
-      memoryId: "review:465:head:1",
-      pr: 465,
-      exactHead: reviewHead,
-      reviewRevision: "review-r1",
-      authorFamily: "claude",
-      requestedAt: "2026-08-07T00:30:00.000Z",
-    }),
-    { encoding: "utf8", flag: "w" },
-  );
-  if (verdict) {
-    writeFileSync(
-      join(receipts, "receipt.json"),
-      JSON.stringify({
-        memoryId: "review:465:head:1",
-        pr: 465,
-        head: reviewHead,
-        reviewRevision: "review-r1",
-        reviewerFamily: "codex",
-        kind: "verdict",
-        verdict,
-        blockingFindings: verdict === "FLAG" ? ["finding"] : [],
-        at: "2026-08-07T00:45:00.000Z",
-      }),
-      { encoding: "utf8", flag: "w" },
-    );
-  }
-}
-
-function writeRequest(
-  root: string,
-  input: {
-    file: string;
-    memoryId: string;
-    reviewRevision: string;
-    exactHead?: string;
-    authorFamily?: "claude" | "codex";
-  },
-): void {
-  const requests = join(root, ".ut-tdd", "review", "requests");
-  mkdirSync(requests, { recursive: true });
-  writeFileSync(
-    join(requests, input.file),
-    JSON.stringify({
-      memoryId: input.memoryId,
-      pr: 465,
-      exactHead: input.exactHead ?? head,
-      reviewRevision: input.reviewRevision,
-      authorFamily: input.authorFamily ?? "claude",
-      requestedAt: "2026-08-07T00:30:00.000Z",
-    }),
-    "utf8",
-  );
-}
-
-function writeVerdict(
-  root: string,
-  input: {
-    file: string;
-    memoryId: string;
-    reviewRevision: string;
-    verdict: "PASS" | "FLAG";
-    head?: string;
-    reviewerFamily?: "claude" | "codex";
-  },
-): void {
-  const receipts = join(root, ".ut-tdd", "review", "receipts");
-  mkdirSync(receipts, { recursive: true });
-  writeFileSync(
-    join(receipts, input.file),
-    JSON.stringify({
-      memoryId: input.memoryId,
-      pr: 465,
-      head: input.head ?? head,
-      reviewRevision: input.reviewRevision,
-      reviewerFamily: input.reviewerFamily ?? "codex",
-      kind: "verdict",
-      verdict: input.verdict,
-      blockingFindings: input.verdict === "FLAG" ? ["finding"] : [],
-      at: "2026-08-07T00:45:00.000Z",
-    }),
-    "utf8",
-  );
-}
-
-function seedHistoricalReview(root: string): void {
-  writeRequest(root, {
-    file: "old-request.json",
-    memoryId: "review:465:old-head",
-    exactHead: otherHead,
-    reviewRevision: "review-old",
-  });
-  writeRequest(root, {
-    file: "current-request.json",
-    memoryId: "review:465:current-head",
-    exactHead: head,
-    reviewRevision: "review-current",
-  });
-  writeVerdict(root, {
-    file: "old-flag.json",
-    memoryId: "review:465:old-head",
-    reviewRevision: "review-old",
-    head: otherHead,
-    verdict: "FLAG",
-  });
-  writeVerdict(root, {
-    file: "current-pass.json",
-    memoryId: "review:465:current-head",
-    reviewRevision: "review-current",
-    verdict: "PASS",
-  });
-}
-
-function ports(
-  input: { getFacts?: () => MergeGateFacts; merge?: () => void } = {},
-): GhPrMergePorts {
-  return {
-    getPullRequest: input.getFacts ?? (() => facts()),
-    mergePullRequest: input.merge ?? (() => undefined),
-    checkBaselineConflict: () => null,
-  };
-}
-
-function seedRefactorReview(
-  root: string,
-  input: {
-    headSha?: string;
-    memoryId?: string;
-    reviewRevision?: string;
-    verdict?: "PASS" | "FLAG";
-    refactorJudgement?: string;
-  } = {},
-): void {
-  const reviewHead = input.headSha ?? head;
-  const memoryId = input.memoryId ?? "review:465:refactor";
-  const reviewRevision = input.reviewRevision ?? "review-refactor";
-  writeRequest(root, {
-    file: `${memoryId.replaceAll(":", "-")}-request.json`,
-    memoryId,
-    exactHead: reviewHead,
-    reviewRevision,
-  });
-  writeVerdict(root, {
-    file: `${memoryId.replaceAll(":", "-")}-receipt.json`,
-    memoryId,
-    head: reviewHead,
-    reviewRevision,
-    verdict: input.verdict ?? "PASS",
-  });
-  if (input.refactorJudgement !== undefined) {
-    const receiptPath = join(
-      root,
-      ".ut-tdd",
-      "review",
-      "receipts",
-      `${memoryId.replaceAll(":", "-")}-receipt.json`,
-    );
-    const receiptValue = JSON.parse(readFileSync(receiptPath, "utf8")) as Record<string, unknown>;
-    receiptValue.refactorJudgement = input.refactorJudgement;
-    writeFileSync(receiptPath, JSON.stringify(receiptValue), "utf8");
-  }
-}
-
-function refactorPorts(
-  input: { changes?: () => unknown; getFacts?: () => MergeGateFacts; merge?: () => void } = {},
-): GhPrMergePorts {
-  return {
-    ...ports(input),
-    getPullRequestChanges: input.changes ?? (() => [{ kind: "modified", path: "src/a.ts" }]),
-  } as never;
-}
-
-function receipt(root: string): Record<string, unknown> {
-  const log = readdirSync(join(root, ".ut-tdd", "logs")).find((name) => name.endsWith(".jsonl"));
-  if (!log) throw new Error("merge receipt not written");
-  const text = readFileSync(join(root, ".ut-tdd", "logs", log), "utf8").trim();
-  return JSON.parse(text.split("\n").at(-1) ?? "") as Record<string, unknown>;
-}
+import {
+  facts,
+  head,
+  now,
+  otherHead,
+  ports,
+  receipt,
+  refactorPorts,
+  seedHistoricalReview,
+  seedRefactorReview,
+  seedReview,
+  writeRequest,
+  writeVerdict,
+} from "./support/review-merge-gate-fixture.ts";
 
 describe("D2-B PR merge gate", () => {
   it("U-RVHEAD-001: old HEAD FLAG は現 HEAD PASSを妨げず、監査entryは保持する", () => {
@@ -312,7 +116,7 @@ describe("D2-B PR merge gate", () => {
     }
   });
 
-  it("U-RVHEAD-003: HEAD変更後にcurrent receiptが無ければold evidenceだけでは許可しない", () => {
+  it("U-RVHEAD-003 (UTV4-AC-022): HEAD変更後にcurrent receiptが無ければold evidenceだけでは許可しない", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-rvmg-"));
     try {
       writeRequest(root, {
@@ -528,7 +332,7 @@ describe("D2-B PR merge gate", () => {
     }
   });
 
-  it("U-RVMG-014: deny receipt は候補の順序・入力形に依存せず未確定なら束縛しない", () => {
+  it("U-RVMG-014 (UTV4-AC-033): deny receipt は候補の順序・入力形に依存せず未確定なら束縛しない", () => {
     const cases = ["review:465:head:a", "review:465:head:b"] as const;
     const receipts = cases.map((flagMemoryId) => {
       const root = mkdtempSync(join(tmpdir(), "ut-tdd-rvmg-"));

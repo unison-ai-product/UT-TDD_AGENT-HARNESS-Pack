@@ -5,8 +5,9 @@
  * from `<home>/.ut-tdd/privacy-denylist.txt`; its contents never leave the parsed regexes.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { realpathSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
+import { readRegularFileSync } from "../shared/fs.ts";
 import {
   analyzePrivacyScan,
   PRIVACY_SCAN_BASELINE_PATH,
@@ -269,13 +270,14 @@ export function readPrivacyDenylistFile(input: {
 }): PrivacyDenylistState {
   const path = join(input.homeDirectory, ...PRIVACY_DENYLIST_RELATIVE_PATH);
   if (isWithin(input.repoRoot, path)) return { kind: "in-repo" };
-  if (!existsSync(path)) return { kind: "absent" };
   try {
+    const file = readRegularFileSync(path);
+    if (file.kind === "absent") return { kind: "absent" };
     // A junction or symlink can place the file inside the repo; compare the real paths too.
     if (isWithin(realpathSync.native(input.repoRoot), realpathSync.native(path)))
       return { kind: "in-repo" };
-    if (!statSync(path).isFile()) return { kind: "unreadable" };
-    return parsePrivacyDenylist(readFileSync(path, "utf8"));
+    if (file.kind !== "file") return { kind: "unreadable" };
+    return parsePrivacyDenylist(file.bytes.toString("utf8"));
   } catch {
     return { kind: "unreadable" };
   }

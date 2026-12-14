@@ -21,11 +21,11 @@
 
 ### drive (専門職) を詳しく — 「どの専門職を招集するか」
 
-drive は「**その PLAN にどの専門職 (specialist) / 専門エージェントを招集するか**」を表す。これで **L10 UX 磨きの要否 / owner role / mandatory_agents / orchestration_mode** が変わる (concept §2.6.4)。**入口パターンは driveでなく駆動モデル (mode) が担う** (両者は別軸)。
+drive は「**その PLAN にどの専門職 (specialist) / 専門エージェントを招集するか**」を表す。これで **L11 UX 検証の要否 / owner role / mandatory_agents / orchestration_mode** が変わる (concept §2.6.4)。**入口パターンは driveでなく駆動モデル (mode) が担う** (両者は別軸)。
 
 **drive = 専門職 5 種** (V7 再設計済、§1.6):
 
-| drive | 専門職 | L10 (UX 磨き) |
+| drive | 専門職 | L11 (UX 検証) |
 |-------|--------|---------------|
 | `be` | バックエンド / API / ロジック | UI 変更時のみ |
 | `fe` | フロント / UI / モック駆動 | 常に必要 |

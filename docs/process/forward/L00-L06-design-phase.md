@@ -82,7 +82,7 @@
 | 目的 | ワイヤーモック / 画面要求を確定 (L1 のフェーズ分離: 画面要求→要求/要件 L1/L3、画面詳細→L5 詳細設計に分配)。UX 方向性を L4 へ feed-forward |
 | 主要成果物 ① | 4 sub-doc: screen-list / screen-flow / wireframe / ui-element |
 | ③ テスト設計ペア | ワイヤーモック自体が「UX テスト基準」として機能 (→ L10 で実施) |
-| V-pair (右腕) | **L10** UX 磨き |
+| V-pair (右腕) | **L11** UX 検証 |
 | 主要ゲート | **G2** 画面凍結 |
 | 入口 | G1 exit 後 |
 | 出口 | G2 通過 (モック or 画面要求凍結) |
@@ -109,7 +109,7 @@
 | 目的 | システム機能要件 (FR-*) + 受入条件 (AC-*) を確定し、設計への入力とする |
 | 主要成果物 ① | 3 sub-doc: functional-requirement / business-requirement / nfr-grade |
 | ③ テスト設計ペア | 受入テスト設計 (→ L12 で実施) |
-| V-pair (右腕) | **L12** デプロイ+受入 |
+| V-pair (右腕) | **L12** 受入 |
 | 主要ゲート | **G3** 要件凍結 (FR+AC ⇔ 受入テスト設計 ペア凍結) |
 | 入口 | G1/G2 exit 後 (L1 業務要求 BR-* が入力) |
 | 出口 | G3 通過 (FR+AC 全件確定 + 受入テスト設計 pair 揃い) |
@@ -125,13 +125,13 @@
 | 項目 | 内容 |
 |------|------|
 | 名称 | 基本設計 / 外部設計 (Architecture Design) |
-| 目的 | アーキテクチャ方針・ADR を確定し、総合テスト設計をペアで凍結する |
+| 目的 | アーキテクチャ方針・ADR を確定し、システムテスト設計をペアで凍結する |
 | 主要成果物 ① | 5 sub-doc: architecture / function / data / external-if / screen (drive 選択) |
-| ③ テスト設計ペア | 総合テスト設計 (→ L9 で実施) |
-| V-pair (右腕) | **L9** 総合テスト |
+| ③ テスト設計ペア | システムテスト設計 (→ L10 で実施) |
+| V-pair (右腕) | **L10** システムテスト |
 | 主要ゲート | **G4** 基本設計凍結 (tl + pm + tl-advisor 必須) |
 | 入口 | G3 exit 後 |
-| 出口 | G4 通過 (アーキ/ADR ⇔ 総合テスト設計 pair 揃い + threat model 確認) |
+| 出口 | G4 通過 (アーキ/ADR ⇔ システムテスト設計 pair 揃い + threat model 確認) |
 | 主要 role | `tl` 必須 |
 
 **sub-doc 必須 / 選択区分**:
@@ -184,8 +184,8 @@ architecture sub-doc は arc42 §4 (Solution Strategy) + §9 (ADR) を必須 art
 | 名称 | 機能設計 (Function Design) |
 | 目的 | 関数 signature / エッジケース / WBS を確定し、単体テスト設計をペアで凍結する |
 | 主要成果物 ① | 3 sub-doc: function-spec / edge-case / class-design (drive 選択) |
-| ③ テスト設計ペア | 単体テスト設計 (→ L7 実装スプリント内で TDD Red として実施) |
-| V-pair (右腕) | **L7** 実装スプリント内 単体テスト |
+| ③ テスト設計ペア | 単体テスト設計 (→ L7 スプリント内で TDD Red として実施) |
+| V-pair (右腕) | **L7** スプリント内 単体テスト |
 | 主要ゲート | **G6** 機能設計凍結 (関数 signature 確定 + WBS 完備) |
 | 入口 | G5 exit 後 |
 | 出口 | G6 通過 (関数 sig + WBS + 単体テスト設計 pair 揃い) → L7 へ |

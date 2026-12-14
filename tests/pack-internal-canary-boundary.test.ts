@@ -477,8 +477,8 @@ describe("#418 Pack-only internal canary boundary (PR-1 / first layer)", () => {
         consumerHead,
         "--revision",
         "canary-418-review",
-        "--author-family",
-        "codex",
+        "--author-family=codex",
+        "--author-model=gpt-6-luna",
       ]);
       expect(reviewDispatch.status, processDiagnostic(reviewDispatch)).toBe(1);
       expect(reviewDispatch.stdout.trim(), processDiagnostic(reviewDispatch)).toBe(

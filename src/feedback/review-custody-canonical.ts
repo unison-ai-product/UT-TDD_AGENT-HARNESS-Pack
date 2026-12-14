@@ -1,3 +1,4 @@
+// review custody の正本の判定 (issue #873)。
 /**
  * D3 trusted custody の canonicalization (PLAN-L7-465 §D3c freeze「Receipt envelope」)。
  *

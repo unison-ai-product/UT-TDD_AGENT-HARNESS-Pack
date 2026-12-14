@@ -1,3 +1,4 @@
+// worktree の安全な回収の store (issue #384 / #2039)。
 import { WorktreeLifecycleError } from "./errors.ts";
 import { reduceLifecycle } from "./reducer.ts";
 import type {

@@ -25,23 +25,23 @@ type Denied = { ok: false; finding: Finding };
 type ReadOutcome = Denied | { ok: true; revision: number; record: Record<string, unknown> };
 type WriteOutcome = Denied | { ok: true; revision: number; text: string };
 
-interface InstalledRecord {
+export interface InstalledRecord {
   path: string;
   schema_id: string;
   schema_revision: number | null;
 }
 
-interface Inventory {
+export interface Inventory {
   records: InstalledRecord[];
   allRecordPaths: string[];
 }
 
-interface UpgradeDecision {
+export interface UpgradeDecision {
   allowStart: boolean;
   findings: Finding[];
 }
 
-interface Backup {
+export interface Backup {
   record_path: string;
   schema_id: string;
   schema_revision: number;
@@ -56,7 +56,7 @@ interface BlockedRecord {
   reason: string;
 }
 
-interface RollbackDecision {
+export interface RollbackDecision {
   allow: boolean;
   readable: string[];
   restorable: string[];

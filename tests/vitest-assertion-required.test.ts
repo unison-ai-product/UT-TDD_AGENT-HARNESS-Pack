@@ -3,6 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "n
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { detachLinksBeforeRemove } from "../src/runtime/safe-remove.ts";
 
 // #1452 / L7-vitest-assertion-required-test-design.md の候補 oracle。
 // 開発リポジトリの vitest 実行設定を通した独立 fixture を CLI 子プロセスで実行する。
@@ -85,7 +86,11 @@ const CTRL = `it("control ok", () => { expect(1).toBe(1); });
 const SETUP_TIMEOUT = 150_000;
 
 afterAll(() => {
-  for (const d of created) rmSync(d, { recursive: true, force: true });
+  // #661: node_modules junction を先にリンク自体として外す (再帰削除が primary を消さない)。
+  for (const d of created) {
+    detachLinksBeforeRemove(d);
+    rmSync(d, { recursive: true, force: true });
+  }
 });
 
 // 反転の外で検証する: 子プロセスの完了、reporter の解析、期待ケースの実行、成功の対照。

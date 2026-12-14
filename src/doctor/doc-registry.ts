@@ -19,8 +19,8 @@ import {
   parseFreezeAttributeRows,
   parseLaneDeclarations,
   parseRealRunnerTotal,
-  resourceKernelPairMappingMessages,
 } from "../lint/resource-kernel-pair-mapping.ts";
+import { resourceKernelPairMappingMessages } from "../lint/resource-kernel-pair-mapping-messages.ts";
 
 const RGK_L8_DOC = "docs/test-design/harness/L8-integration-test-design.md";
 const RGK_FIXTURE_MANIFEST = "docs/test-design/harness/resource-kernel-fixture-manifest.yaml";

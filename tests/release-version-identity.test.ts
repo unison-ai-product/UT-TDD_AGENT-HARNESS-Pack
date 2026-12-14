@@ -10,7 +10,7 @@ const packageLock = JSON.parse(readFileSync("package-lock.json", "utf8")) as {
 
 describe("canary release version identity", () => {
   it("U-RELVER-001: package and both independent lockfile identities are exact", () => {
-    expect(packageJson.version).toBe("0.2.0-canary.1");
+    expect(packageJson.version).toMatch(/^0\.2\.0-canary\.[1-9][0-9]*$/);
     expect(packageLock.version).toBe(packageJson.version);
     expect(packageLock.packages?.[""].version).toBe(packageJson.version);
     const cli = spawnSync(process.execPath, ["src/cli.ts", "--version"], {

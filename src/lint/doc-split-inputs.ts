@@ -24,12 +24,16 @@ const SOURCE_ROOTS = ["docs/design/harness", "docs/test-design/harness"] as cons
 export const DOC_SPLIT_BASELINE_PATH = "docs/governance/doc-split-baseline.json";
 
 /** `git merge-base HEAD origin/main` の commit id。解決できなければ null。 */
-function mergeBaseCommit(repoRoot: string): string | null {
+export function mergeBaseCommit(repoRoot: string): string | null {
   return boundedGit(repoRoot, ["merge-base", "HEAD", "origin/main"], "merge_base")?.trim() || null;
 }
 
 /** merge-base の commit にある path の内容。無ければ "absent"、git が失敗したら null。 */
-function showAtCommit(repoRoot: string, commit: string, path: string): string | "absent" | null {
+export function showAtCommit(
+  repoRoot: string,
+  commit: string,
+  path: string,
+): string | "absent" | null {
   const listed = boundedGit(repoRoot, ["ls-tree", "--name-only", commit, "--", path], "ls_tree");
   if (listed === null) return null;
   if (listed.trim() === "") return "absent";

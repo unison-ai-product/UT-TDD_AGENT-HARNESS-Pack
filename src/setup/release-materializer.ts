@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { posix } from "node:path";
 import {
+  authoringSourcePath,
   projectTrackedTeamBlob,
   validateAuthoringArtifactSet,
 } from "./authoring-template-inventory.ts";
@@ -152,8 +153,19 @@ export function materializeReleaseArtifacts(
     if (excluded.has(source)) continue;
     const destination = artifactPath(source);
     const previous = destinations.get(destination);
-    if (previous !== undefined && previous !== source)
-      return { ok: false, error: "invalid_distribution_plan" };
+    // clean Pack の tree には、explicit authoring projection の source (例: vmodel/L6-function-spec.md) と
+    // その出力である artifact path が同居しうる (#2427)。この組だけは衝突ではなく、artifact 自身が
+    // 唯一の source になる (cleanDistributionSourceResolver と同じ順序)。それ以外の異なる source 同士は
+    // dedupe 前に拒否する (U-RELMAN-011)。
+    if (previous !== undefined && previous !== source) {
+      const projectionSource = authoringSourcePath(destination);
+      const projectionPair =
+        projectionSource !== null &&
+        ((previous === destination && source === projectionSource) ||
+          (source === destination && previous === projectionSource));
+      if (!projectionPair) return { ok: false, error: "invalid_distribution_plan" };
+      if (previous === destination) continue;
+    }
     destinations.set(destination, source);
   }
 

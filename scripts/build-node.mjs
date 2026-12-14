@@ -36,6 +36,9 @@ const oracleBaselinePath = "docs/governance/oracle-test-trace-baseline.json";
 const oracleBaselineAliases = {
   "ut-tdd-oracle-test-trace-baseline": resolve(root, oracleBaselinePath),
 };
+const bunDebtAllowlistAliases = {
+  "ut-tdd-bun-debt-allowlist": resolve(root, "docs/governance/bun-debt-allowlist.json"),
+};
 const vmodelTemplatePaths = execFileSync(
   "git",
   ["ls-files", "-z", "--", "docs/templates/vmodel", "docs/governance/vmodel-document-catalog.md"],
@@ -67,7 +70,7 @@ try {
     format: "esm",
     target: "node24",
     loader: { ".md": "text", ".yaml": "text", ".yml": "text", ".json": "text" },
-    alias: { ...skillAliases, ...gateAliases, ...oracleBaselineAliases, ...vmodelTemplateAliases },
+    alias: { ...skillAliases, ...gateAliases, ...oracleBaselineAliases, ...bunDebtAllowlistAliases, ...vmodelTemplateAliases },
     define: { __UT_TDD_BUNDLED__: "true" },
     // commander is CommonJS and uses a dynamic builtin require. Provide the
     // Node ESM bridge so the sealed output is executable by the Node authority.

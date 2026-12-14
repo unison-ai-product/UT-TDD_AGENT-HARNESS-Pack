@@ -39,6 +39,7 @@ const DELAY_MODULE =
   "  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);\n}\n";
 const CLOSE_WAIT_MS = 10_000;
 const SETTLE_MS = 3_000;
+const SURVIVOR_DEADLINE_MS = 15_000;
 
 export function findRegisteredGuard(settings, guard) {
   const entry = (settings?.hooks?.PreToolUse ?? []).find((e) => e.matcher === guard.matcher);
@@ -121,6 +122,19 @@ export const alive = (pid) => {
   } catch (e) {
     return e?.code !== "ESRCH";
   }
+};
+
+// The host reaps the hook's processes asynchronously after it cuts the hook, and under load that can take longer
+// than the fixed settle. Poll until every pid is gone or the deadline passes, so only a process that is still
+// there at the deadline counts as a survivor (#2160).
+export const waitForSurvivorsGone = async (pids, { deadlineMs, pollMs = 250 }) => {
+  const deadline = Date.now() + deadlineMs;
+  let left = pids.filter(alive);
+  while (left.length > 0 && Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, pollMs));
+    left = left.filter(alive);
+  }
+  return left;
 };
 
 // Every *.lock under the git directories git itself resolves (works for linked worktrees too).
@@ -305,8 +319,8 @@ function runHostTimeout({ root, claude, guard, registered, delayModule, over, mo
       done = true;
       clearTimeout(cap);
       const { use, result } = parseHostStream(lines.map((x) => x.text), guard.tool);
-      setTimeout(() => {
-        const survivors = hookPids.filter(alive);
+      setTimeout(async () => {
+        const survivors = await waitForSurvivorsGone(hookPids, { deadlineMs: SURVIVOR_DEADLINE_MS });
         killTree(child.pid);
         resolveRun({
           pid: child.pid, startedAt: new Date(startedAt).toISOString(), endedAt: new Date().toISOString(),

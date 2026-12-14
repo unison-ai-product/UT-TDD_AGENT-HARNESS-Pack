@@ -62,12 +62,12 @@ S0 Backlog → S1 Plan → S2 実装 → S3 Verify (ユーザーレビュー) �
 |-----------------|--------|
 | 確定した要求・要件 | L1 要求定義 / L3 要件定義 |
 | 実装された設計 (方式・機能・データ) | L4 基本設計 / L5 詳細設計 / L6 機能設計 |
-| 実装済みのテスト | L8 結合テスト / L9 総合テスト |
+| 実装済みのテスト | L9 結合テスト / L10 システムテスト |
 | 運用・受入・文書整合 | L11-L14 |
 
 完成機能の文書化は **`kind=reverse` (fullback type)** を経由し、F0-F4 成果物 (evidence / contracts / as-is review / handover checklist / routing) から各工程ドキュメントへ整備する。
 
-> **昇華経路の正確化 (IMP-044)**: Reverse fullback の `forward_routing` は設計層 **L1/L3/L4/L5** のみ (reverse.md §4。L7/L8-L11 は V-model 規律で routing 先から意図的に除外)。よって上表の「L8/L9 結合・総合テスト」「L11-L14」は **routing 先ではなく、設計層へ再入し ①⇔③ を pair-freeze した後に Forward 進行で順次実施される右腕工程**である。Scrum increment の実装済テストは Reverse §2.1 で as-is-test-design (③) として復元 → 再入先 (L4/L5 等) の G4/G5 でペア凍結 → L8/L9 で ④ 実施。**直接 L8-L14 へ routing しない** (forward_routing enum に L8-L14 が無いのは欠落でなく設計の帰結)。
+> **昇華経路の正確化 (IMP-044)**: Reverse fullback の `forward_routing` は設計層 **L1/L3/L4/L5** のみ (reverse.md §4。L7/L8-L11 は V-model 規律で routing 先から意図的に除外)。よって上表の「L9/L10 結合・システムテスト」「L11-L14」は **routing 先ではなく、設計層へ再入し ①⇔③ を pair-freeze した後に Forward 進行で順次実施される右腕工程**である。Scrum increment の実装済テストは Reverse §2.1 で as-is-test-design (③) として復元 → 再入先 (L4/L5 等) の G4/G5 でペア凍結 → L9/L10 で ④ 実施。**直接 L8-L14 へ routing しない** (forward_routing enum に L8-L14 が無いのは欠落でなく設計の帰結)。
 
 ---
 

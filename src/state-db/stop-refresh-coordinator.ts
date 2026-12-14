@@ -13,6 +13,7 @@ import {
 } from "node:fs";
 import { hostname } from "node:os";
 import { isAbsolute, join, relative, resolve } from "node:path";
+import { readRegularTextSync } from "../shared/fs.ts";
 
 const UNVERIFIABLE_OWNER_TTL_MS = 15 * 60 * 1000;
 const SELF_PROCESS_BIRTH = `${process.pid}:${Date.now() - Math.floor(process.uptime() * 1000)}`;
@@ -122,9 +123,9 @@ function digestPayload(payload: OwnerPayload): string {
 
 function parseOwner(path: string, expectedGeneration?: string): StopRefreshOwner | undefined {
   try {
-    const stat = lstatSync(path);
-    if (!stat.isFile() || stat.isSymbolicLink()) return undefined;
-    const raw = JSON.parse(readFileSync(path, "utf8")) as Partial<StopRefreshOwner>;
+    const ownerText = readRegularTextSync(path);
+    if (ownerText === undefined) return undefined;
+    const raw = JSON.parse(ownerText) as Partial<StopRefreshOwner>;
     if (
       typeof raw.generation !== "string" ||
       typeof raw.pid !== "number" ||
@@ -462,9 +463,9 @@ export function recordStopRefreshFailureOnce(options: {
       return true;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") return false;
-      const stat = lstatSync(path);
-      if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 4096) return false;
-      const existing = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
+      const existingText = readRegularTextSync(path);
+      if (existingText === undefined || Buffer.byteLength(existingText) > 4096) return false;
+      const existing = JSON.parse(existingText) as Record<string, unknown>;
       const { digest: existingDigest, ...payload } = existing;
       return (
         existing.id === id &&
@@ -620,8 +621,7 @@ function secureSubdirectory(repoRoot: string, name: string): string {
 
 function markerValid(path: string): boolean {
   try {
-    const stat = lstatSync(path);
-    return stat.isFile() && !stat.isSymbolicLink() && readFileSync(path, "utf8") === "dirty\n";
+    return readRegularTextSync(path) === "dirty\n";
   } catch {
     return false;
   }

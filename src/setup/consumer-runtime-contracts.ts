@@ -1,3 +1,4 @@
+import type { RecordSchemaConfig } from "../records/record-inventory.ts";
 import type { ConsumerLocalRuntimeAdmission } from "./consumer-local-runtime-admission.ts";
 import type {
   ConsumerNodeRuntimeBundle,
@@ -6,6 +7,8 @@ import type {
   ConsumerNodeRuntimeOperationKind,
   ConsumerNodeRuntimePriorPointer,
 } from "./consumer-node-runtime.ts";
+import type { ConsumerRuntimePin } from "./consumer-worktree-runtime.ts";
+import type { SetupDeps } from "./index.ts";
 import type { ProjectIdentityBootstrapResult } from "./project-identity-bootstrap.ts";
 
 export interface SetupConsumerRuntimeInput {
@@ -24,6 +27,8 @@ export interface SetupConsumerRuntimeInput {
   readonly prior_attestation?: Uint8Array;
   readonly fault?: (barrier: string) => void;
   readonly verifySealedAggregate?: () => void;
+  readonly recordSchema?: RecordSchemaConfig;
+  readonly platform?: NodeJS.Platform;
 }
 
 export interface SetupConsumerRuntimeInstall {
@@ -47,3 +52,18 @@ export type ConsumerRuntimeReleaseInstallResult =
       readonly cacheCreated?: boolean;
       readonly cacheWarning?: string;
     };
+
+export interface ConsumerRuntimeReleaseInstallInput {
+  readonly releaseDirectory: string;
+  readonly expectedConsumerDigest: string;
+  readonly consumerRoot: string;
+  readonly tag: string;
+  readonly executingModulePath: string;
+  readonly setupDeps?: () => SetupDeps;
+  readonly expectedPin?: ConsumerRuntimePin;
+  readonly isLinkedWorktree?: boolean;
+  readonly runtimeOnly?: boolean;
+  readonly recordSchema?: RecordSchemaConfig;
+  readonly platform?: NodeJS.Platform;
+  readonly fault?: (barrier: string) => void;
+}

@@ -793,15 +793,15 @@ describe("issue #1002 現行 main で既に成立する境界 (回帰 oracle)", 
         tool_input: { subagent_type: "general-purpose", model: "sonnet" },
       };
       expect(shim(pass).status).toBe(0);
-      expect(existsSync(state)).toBe(true);
+      expect(readdirSync(box.repo)).toContain(".ut-tdd");
       rmSync(state, { recursive: true, force: true });
       expect(shim({ tool_name: "Agent", tool_input: { model: "sonnet" } }).status).toBe(0);
-      expect(existsSync(state)).toBe(false);
+      expect(readdirSync(box.repo)).not.toContain(".ut-tdd");
       expect(
         shim({ tool_name: "Agent", tool_input: { subagent_type: "foo", model: "fable" } }).status,
       ).toBe(2);
-      expect(existsSync(state)).toBe(false);
-      writeFileSync(state, "not a directory", "utf8");
+      // "wx" は既存の .ut-tdd があれば EEXIST で止まり、存在しないことを書き込みと同時に確かめる。
+      writeFileSync(state, "not a directory", { encoding: "utf8", flag: "wx" });
       expect(shim(pass).status).toBe(0);
     });
   });

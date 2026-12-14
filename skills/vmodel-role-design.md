@@ -647,7 +647,7 @@ verifySignature(req) → if seen(event_id): return OK  // 冪等<br>  tx: update
 
 | 指標 | 閾値 | 計測手段 | 発火時の扱い |
 | --- | --- | --- | --- |
-| 循環的複雑度 | 関数あたり15超 | lint(radon/eslint) | 負債台帳(14)へ登録し次スプリントで計画 |
+| 循環的複雑度 | 目安と Refactor 候補の発火点は docs/governance/coding-rules.md §量・分割・Refactor の目安 を参照 | lint(radon/eslint) | 負債台帳(14)へ登録し次スプリントで計画 |
 | 重複コード率 | 5%超 | jscpd等 | 共通化候補として31_共通部品設計と突合 |
 | テスト実行時間 | 単体10分超 | CI計測 | テスト分割・fixture整理を計画 |
 | 変更失敗率 | 同一モジュールで直近3回中2回リグレッション | 14課題管理 | 即時リファクタ対象(優先High) |

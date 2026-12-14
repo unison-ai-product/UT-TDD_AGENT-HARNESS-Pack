@@ -62,6 +62,18 @@ describe("module-drift lint (U-MDRIFT)", () => {
     expect(moduleDriftMessages(analyzeModuleDrift(docs(["cli"], ["cli"])))[0]).toMatch(/OK/);
   });
 
+  it("moduleDriftMessages: 追加先ファイルと表行の雛形を出す (#2286)", () => {
+    const msg = moduleDriftMessages(analyzeModuleDrift(docs(["cli"], ["cli", "placement"])))[0];
+    expect(msg).toContain("docs/design/harness/L4-basic-design/architecture.md");
+    expect(msg).toContain("| **placement** |");
+  });
+
+  it("moduleDriftMessages: back-fill 指示 (設計 doc へ back-fill (impl→design) + feedback token) を含む", () => {
+    const msg = moduleDriftMessages(analyzeModuleDrift(docs(["cli"], ["cli", "placement"])))[0];
+    expect(msg).toContain("設計 doc へ back-fill (impl→design)");
+    expect(msg).toContain("[[feedback_impl_must_backfill_to_design]]");
+  });
+
   // U-MDRIFT-005: 実 repo 完全性ガード — 実在 src/ module はすべて architecture §3.1 に列挙 (孤児0)。
   // back-fill 漏れ (handover/setup/web を「将来」のまま放置する meta-drift) を CI で fail-close に近づける回帰網。
   it("U-MDRIFT-005: 実 repo は孤児0 (src/ 実在 ⊆ architecture §3.1)", () => {

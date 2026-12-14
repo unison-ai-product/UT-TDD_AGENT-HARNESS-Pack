@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# UT-TDD tracked commit-msg hook (FR-084 の配線、Issue #2074 の後続)。
+#
+# 有効化: `git config core.hooksPath scripts/git-hooks` (`ut-tdd setup` が設定する)。
+# CLAUDE.md の Git Rules は Conventional Commits を要求する。1 行目だけを検査し、
+# git が自動で作る次の message は通す (移行前の hook は merge message を拒否していた)。
+#   Merge branch / Merge remote-tracking branch / Merge pull request / Merge tag ...
+#   Revert "..." / fixup! / squash! / amend!
+
+msg_file="${1:?commit message file path is required}"
+first_line="$(head -n 1 "$msg_file" | tr -d '\r')"
+
+types='feat|fix|docs|style|refactor|perf|test|chore|ci|build|revert'
+conventional="^(${types})(\([^)]+\))?!?: .+"
+git_generated='^(Merge |Revert "|fixup! |squash! |amend! )'
+
+if [[ "$first_line" =~ $conventional ]] || [[ "$first_line" =~ $git_generated ]]; then
+  exit 0
+fi
+
+{
+  echo "エラー: commit message の 1 行目は Conventional Commits 形式で書いてください。"
+  echo "  例: feat: 新機能追加"
+  echo "  例: fix(auth): ログインバグ修正"
+  echo "  type: feat|fix|docs|style|refactor|perf|test|chore|ci|build|revert"
+  echo "  (git が作る Merge / Revert / fixup! / squash! / amend! は許可)"
+} >&2
+exit 1

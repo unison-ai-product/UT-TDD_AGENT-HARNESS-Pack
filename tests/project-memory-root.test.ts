@@ -218,8 +218,8 @@ describe("project-scoped Memory routing integration (PLAN-L7-512 Slice 2)", () =
         "a".repeat(40),
         "--revision",
         "issue424-linked-review",
-        "--author-family",
-        "codex",
+        "--author-family=codex",
+        "--author-model=gpt-6-luna",
         "--json",
       ]);
       expect(process.exitCode).toBe(0);

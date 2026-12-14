@@ -165,7 +165,7 @@ const COMPATIBILITY_PATHS = new Set([
 
 const BUN_TOKEN = /\b(?:bun|bunx)\b/iu;
 const BUN_TOKEN_FALLBACK = "bun";
-const BUN_PATH_TOKEN = /(?:^|[./_-])bunx?(?:$|[./_-])|(?:^|[./_-])bun\.lock(?:b)?$/iu;
+const BUN_PATH_TOKEN = /(?:^|[./_-])bunx?(?:$|[./_-](?!debt-allowlist))|(?:^|[./_-])bun\.lockb?$/iu;
 const ACTIVE_INSTRUCTION =
   /\b(?:use|run|install|build|execute|exec|command|filesystem|script|setup|launch|invoke|start)\b/iu;
 const RETIRED_POLICY =
@@ -187,7 +187,7 @@ function gitTrackedBunLines(repoRoot: string): GitBunLine[] {
   try {
     const output = execFileSync(
       "git",
-      ["-C", repoRoot, "grep", "-n", "-I", "-i", "-E", "\\b(bun|bunx)\\b", "HEAD", "--", "."],
+      ["-C", repoRoot, "grep", "-nIiP", "\\b(bun|bunx)\\b(?!-debt-allowlist)", "HEAD", "--", "."],
       {
         encoding: "utf8",
         stdio: ["ignore", "pipe", "ignore"],

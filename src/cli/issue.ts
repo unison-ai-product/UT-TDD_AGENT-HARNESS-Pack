@@ -1,8 +1,10 @@
 import type { Command } from "commander";
 import { defaultHarnessDbPath, openHarnessDb } from "../state-db/index.ts";
+import { registerChangeUnitCommands } from "./change-unit.ts";
 
 /** external issue dry-run queue (`ut-tdd issue ...`). Registered from src/cli.ts. */
 export function registerIssueCommands(program: Command): void {
+  registerChangeUnitCommands(program);
   const issue = program.command("issue").description("external issue dry-run queue");
   issue
     .command("queue")

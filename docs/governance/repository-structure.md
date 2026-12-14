@@ -16,9 +16,9 @@ UT-TDD-agent-harness/
 ├── .codex/                       # Codex CLI project-local config / hooks (trusted project layer)
 │   ├── config.toml               #   enables project-local hooks
 │   └── hooks.json                #   hook adapter (.claude/settings.json guard parity, PLAN-L7-139)
-├── .vscode/                      # editor workspace recommendations/settings (tracked, non-runtime)
 ├── README.md                     # project overview / onboarding entrypoint
 ├── CHANGELOG.md                  # Pack release 履歴 (clean 配布に同梱、v0.1.4 で導入)
+├── SECURITY.md                   # 脆弱性の報告方針 (GitHub private vulnerability reporting。Pack 配布物には含めない)
 ├── package.json                  # sealed Node identity (npm scripts + engines pin)
 ├── package-lock.json             # reviewed npm dependency graph (tracked)
 ├── .node-version                 # reviewed Node runtime exact pin

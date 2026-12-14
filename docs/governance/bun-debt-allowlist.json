@@ -1,0 +1,21 @@
+{
+  "schema_version": "bun-debt-allowlist.v1",
+  "rules": {
+    "spawn": {
+      "src/cli/distribution.ts": 2,
+      "tests/dependency-drift.test.ts": 1,
+      "tests/runtime-portability.test.ts": 11,
+      "tests/doctor-setup-smoke.test.ts": 1,
+      "tests/doctor.test.ts": 1,
+      "src/lint/runtime-portability.ts": 4
+    },
+    "import": {
+      "tests/runtime-portability.test.ts": 5
+    },
+    "global": {
+      "tests/runtime-portability.test.ts": 7,
+      "tests/doctor-test-repository-isolation.test.ts": 2,
+      "src/lint/runtime-portability.ts": 3
+    }
+  }
+}

@@ -224,7 +224,9 @@ describe("PR-2a release consumer skills", () => {
       }
       expect(materializeFailure).toBeInstanceOf(Error);
       const stderr = String((materializeFailure as { stderr?: unknown }).stderr ?? "");
-      expect(stderr).toMatch(/EISDIR|EPERM|illegal operation on a directory/i);
+      expect(stderr).toMatch(
+        /EISDIR|EPERM|illegal operation on a directory|embedded-skill-path-not-file/i,
+      );
       const eventFile = join(root, ".ut-tdd", "logs", "session", `${sessionId}.jsonl`);
       expect(existsSync(eventFile)).toBe(true);
       const eventTypes = readFileSync(eventFile, "utf8")
@@ -329,6 +331,7 @@ describe("PR-2a release consumer skills", () => {
     if (!targetAsset) throw new Error("tracked bundle is missing SKILL_MAP.md");
     const target = join(root, ".ut-tdd", "assets", "skills", targetAsset.path);
     try {
+      mkdirSync(join(root, "docs"));
       runBundledCli(generation, root, ["db", "rebuild"]);
       writeFileSync(target, "tampered\n");
       runBundledCli(generation, root, ["db", "rebuild"]);

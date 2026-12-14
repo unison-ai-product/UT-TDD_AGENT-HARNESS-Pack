@@ -328,7 +328,7 @@ export function clone(parsed: Workflow): Workflow {
   return JSON.parse(JSON.stringify(parsed)) as Workflow;
 }
 const NEEDS_IF = ex(
-  "always() && (github.event_name != 'pull_request' || (needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success'))",
+  "!cancelled() && (github.event_name != 'pull_request' || (needs.harness-check-pr-discipline.result == 'success' && needs.harness-check-static.result == 'success'))",
 );
 export function installNeedsMethod(parsed: Workflow): Workflow {
   const wf = clone(parsed);
@@ -371,7 +371,7 @@ export function installGateMethod(parsed: Workflow): Workflow {
 }
 // ---- 022・023: 集約の受け入れ step と shadow の step の構造 ----
 const NODE_CALL = /(^|[ ;&|(])node[ ]+[^ ]+/;
-const SWALLOW = /[|][|][ ]*(true|echo|:)|set[ ]+[+]e|;[ ]*(true|exit[ ]+0)[ ]*$/m;
+const SWALLOW = /[|][|][ ]*(?:\btrue\b|\becho\b|:)|\bset[ ]+[+]e\b|;[ ]*(?:true|exit[ ]+0)[ ]*$/m;
 const EXPECT_FROM_WORKFLOW =
   /--expect[a-z-]*[ =][^ \n]*([.]github[/]workflows|harness-check[.]yml)/;
 const stripComments = (text: string) => text.replace(/(^|[ ])#.*$/gm, "");

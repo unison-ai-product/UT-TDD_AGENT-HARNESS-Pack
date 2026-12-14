@@ -16,6 +16,13 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { compare } from "semver";
 import { ensureDir } from "../shared/fs.ts";
+import { validateConsumerNodeRuntimeBundle } from "./consumer-node-runtime.ts";
+import { type PackageSemver, parsePackageSemver } from "./package-semver.ts";
+
+export type { PackageSemver } from "./package-semver.ts";
+export { parsePackageSemver } from "./package-semver.ts";
+
+declare const __UT_TDD_BUNDLED__: boolean;
 
 export const UPDATE_CHECK_TTL_MS = 24 * 60 * 60 * 1000;
 export const UPDATE_CHECK_CACHE_PATH = join(".ut-tdd", "state", "update-check.json");
@@ -71,6 +78,14 @@ export function gitLsRemoteInvocation(
 export interface UpdateCheckDeps {
   /** Harness checkout root, not consumer cwd. */
   harnessRoot: string;
+  /** Local identity resolved for this execution form; package.json remains the source fallback. */
+  localVersion?: string;
+  /** The local version came from an installed release tag and includes its `v` prefix. */
+  localVersionIsReleaseTag?: boolean;
+  /** Sealed consumers do not write an implicit cache under the consumer root. */
+  cacheEnabled?: boolean;
+  /** Sealed consumers may use only the explicit remote override, never nearby package.json or git. */
+  remoteOverrideOnly?: boolean;
   nowMs: () => number;
   readText: (path: string) => string | null;
   writeText: (path: string, content: string) => void;
@@ -95,15 +110,6 @@ export interface UpdateCheckResult {
   detail: string | null;
 }
 
-/** Canonical package.json SemVer, including prerelease/build identifiers. */
-export interface PackageSemver {
-  readonly major: number;
-  readonly minor: number;
-  readonly patch: number;
-  readonly prerelease: readonly string[];
-  readonly build: readonly string[];
-}
-
 interface UpdateCheckCache {
   checkedAtMs: number;
   latestVersion: string | null;
@@ -123,48 +129,75 @@ export function parseSemver(tag: string): [number, number, number] | null {
   return [Number(m[1]), Number(m[2]), Number(m[3])];
 }
 
-const PACKAGE_SEMVER =
-  /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
+export interface CliVersionSource {
+  readonly bundled: boolean;
+  readonly entryDirectory: string;
+  readonly sourceHarnessRoot: string | null;
+}
 
-/** Parse a package.json version without accepting tag prefixes or whitespace coercion. */
-export function parsePackageSemver(value: unknown): PackageSemver | null {
-  if (typeof value !== "string") return null;
-  const match = PACKAGE_SEMVER.exec(value);
-  if (!match) return null;
-  const prerelease = match[4]?.split(".") ?? [];
-  if (
-    prerelease.some(
-      (identifier) =>
-        /^\d+$/.test(identifier) && identifier.length > 1 && identifier.startsWith("0"),
-    )
-  )
-    return null;
-  const major = Number(match[1]);
-  const minor = Number(match[2]);
-  const patch = Number(match[3]);
-  if (![major, minor, patch].every(Number.isSafeInteger)) return null;
+export interface SealedVersionIdentity {
+  /** Validated tag with its leading `v` removed. */
+  readonly release_tag: string | null;
+  readonly release_id: string;
+}
+
+function isBundledBuild(): boolean {
+  return typeof __UT_TDD_BUNDLED__ !== "undefined" && __UT_TDD_BUNDLED__ === true;
+}
+
+function currentVersionSource(harnessRoot: string | null): CliVersionSource {
   return {
-    major,
-    minor,
-    patch,
-    prerelease,
-    build: match[5]?.split(".") ?? [],
+    bundled: isBundledBuild(),
+    entryDirectory: dirname(fileURLToPath(import.meta.url)),
+    sourceHarnessRoot: harnessRoot,
   };
 }
 
-/** Compare canonical package SemVer values; build metadata has no precedence. */
-export function comparePackageSemver(a: PackageSemver, b: PackageSemver): number {
-  for (const key of ["major", "minor", "patch"] as const) {
-    if (a[key] !== b[key]) return a[key] - b[key];
+/** Read only a bundle manifest whose identity and canonical digest validate. */
+export function readSealedVersionIdentity(entryDirectory: string): SealedVersionIdentity | null {
+  try {
+    const parsed = JSON.parse(
+      readFileSync(join(entryDirectory, "bundle-manifest.json"), "utf8"),
+    ) as {
+      identity?: unknown;
+    };
+    if (validateConsumerNodeRuntimeBundle(parsed) !== null) return null;
+    const identity = (parsed as { identity: { release_tag?: string; release_id: string } })
+      .identity;
+    return {
+      release_tag: identity.release_tag?.slice(1) ?? null,
+      release_id: identity.release_id,
+    };
+  } catch {
+    return null;
   }
-  if (a.prerelease.length === 0 || b.prerelease.length === 0) {
-    if (a.prerelease.length === b.prerelease.length) return 0;
-    return a.prerelease.length === 0 ? 1 : -1;
+}
+
+/** Resolve the displayed version without falling back from a sealed bundle to its surroundings. */
+export function resolveCliVersion(source: CliVersionSource): string {
+  try {
+    if (source.bundled) {
+      const identity = readSealedVersionIdentity(source.entryDirectory);
+      if (!identity) return "unknown";
+      if (identity.release_tag) return identity.release_tag;
+      return `unknown (release_id=${identity.release_id})`;
+    }
+    return readHarnessVersion(source.sourceHarnessRoot);
+  } catch {
+    return "unknown";
   }
-  const length = Math.max(a.prerelease.length, b.prerelease.length);
+}
+
+export function currentCliVersion(): string {
+  return resolveCliVersion(currentVersionSource(defaultHarnessRoot()));
+}
+
+/** Compare prerelease identifiers by SemVer precedence without `semver` (long inputs only). */
+function comparePrereleaseFallback(a: readonly string[], b: readonly string[]): number {
+  const length = Math.max(a.length, b.length);
   for (let i = 0; i < length; i++) {
-    const left = a.prerelease[i];
-    const right = b.prerelease[i];
+    const left = a[i];
+    const right = b[i];
     if (left === undefined) return -1;
     if (right === undefined) return 1;
     if (left === right) continue;
@@ -178,6 +211,31 @@ export function comparePackageSemver(a: PackageSemver, b: PackageSemver): number
     return left < right ? -1 : 1;
   }
   return 0;
+}
+
+function packageSemverString(v: PackageSemver): string {
+  const core = `${v.major}.${v.minor}.${v.patch}`;
+  return v.prerelease.length === 0 ? core : `${core}-${v.prerelease.join(".")}`;
+}
+
+/**
+ * Compare canonical package SemVer values; build metadata has no precedence.
+ * Delegates to `semver.compare` except where it throws (string length > 256) or
+ * rounds (numeric identifier of 16+ digits); those use the identifier fallback.
+ */
+export function comparePackageSemver(a: PackageSemver, b: PackageSemver): number {
+  const left = packageSemverString(a);
+  const right = packageSemverString(b);
+  const unsafe = (v: PackageSemver, s: string) =>
+    s.length > 256 || v.prerelease.some((id) => /^\d{16,}$/.test(id));
+  if (!unsafe(a, left) && !unsafe(b, right)) return compare(left, right);
+  for (const key of ["major", "minor", "patch"] as const) {
+    if (a[key] !== b[key]) return a[key] - b[key];
+  }
+  if (a.prerelease.length === 0 || b.prerelease.length === 0) {
+    return a.prerelease.length === b.prerelease.length ? 0 : a.prerelease.length === 0 ? 1 : -1;
+  }
+  return comparePrereleaseFallback(a.prerelease, b.prerelease);
 }
 
 /**
@@ -229,7 +287,7 @@ function readManifest(deps: UpdateCheckDeps): HarnessManifest {
   try {
     const parsed = JSON.parse(raw) as { version?: unknown; repository?: unknown };
     const version =
-      typeof parsed.version === "string" && parsePackageSemver(parsed.version)
+      typeof parsed.version === "string" && parsePackageSemver(parsed.version) !== null
         ? parsed.version
         : null;
     return { version, repositoryUrl: normalizeRepositoryUrl(parsed.repository), readable: true };
@@ -239,6 +297,7 @@ function readManifest(deps: UpdateCheckDeps): HarnessManifest {
 }
 
 function readCache(deps: UpdateCheckDeps): UpdateCheckCache | null {
+  if (deps.cacheEnabled === false) return null;
   const raw = deps.readText(cachePath(deps));
   if (raw === null) return null;
   try {
@@ -276,6 +335,7 @@ export function updateCheckDisabled(reason = UPDATE_CHECK_DISABLE_ENV): UpdateCh
 
 function configuredRemote(deps: UpdateCheckDeps, manifest: HarnessManifest): string | null {
   const override = deps.remoteOverride?.();
+  if (deps.remoteOverrideOnly) return override ?? null;
   if (override) return override;
   if (manifest.repositoryUrl) return manifest.repositoryUrl;
   return deps.hasOwnGit() ? "origin" : null;
@@ -289,12 +349,26 @@ function configuredRemote(deps: UpdateCheckDeps, manifest: HarnessManifest): str
 export function checkForUpdate(deps: UpdateCheckDeps): UpdateCheckResult {
   let localVersion: string | null = null;
   try {
-    const manifest = readManifest(deps);
-    localVersion = manifest.version;
-    if (!manifest.readable) return failOpen(null, "harness package.json unreadable");
-    if (localVersion === null) {
+    const manifest = deps.remoteOverrideOnly
+      ? { version: null, repositoryUrl: null, readable: false }
+      : readManifest(deps);
+    const explicitlyResolved = deps.localVersion !== undefined;
+    const resolvedVersion = deps.localVersion ?? manifest.version;
+    if (!explicitlyResolved && !manifest.readable)
+      return failOpen(null, "harness package.json unreadable");
+    if (resolvedVersion === null) {
       return failOpen(null, "harness package.json version is not a release version");
     }
+    if (/^unknown(?:\s|$)/.test(resolvedVersion))
+      return failOpen(resolvedVersion, "harness version unknown");
+    const normalizedLocalVersion =
+      deps.localVersionIsReleaseTag && resolvedVersion.startsWith("v")
+        ? resolvedVersion.slice(1)
+        : resolvedVersion;
+    const local = parsePackageSemver(normalizedLocalVersion);
+    if (!local)
+      return failOpen(resolvedVersion, "harness package.json version is not a release version");
+    localVersion = normalizedLocalVersion;
 
     const remote = configuredRemote(deps, manifest);
     if (remote === null) {
@@ -323,14 +397,15 @@ export function checkForUpdate(deps: UpdateCheckDeps): UpdateCheckResult {
       latestVersion = latestReleaseTag(tags);
       source = "remote";
       const next: UpdateCheckCache = { checkedAtMs: deps.nowMs(), latestVersion, remote };
-      try {
-        deps.writeText(cachePath(deps), JSON.stringify(next));
-      } catch {
-        // Fail-open: cache write failure only means the next status run checks remote again.
+      if (deps.cacheEnabled !== false) {
+        try {
+          deps.writeText(cachePath(deps), JSON.stringify(next));
+        } catch {
+          // Fail-open: cache write failure only means the next status run checks remote again.
+        }
       }
     }
 
-    const local = parsePackageSemver(localVersion);
     const latestStable = latestVersion ? parseSemver(latestVersion) : null;
     const latest = latestStable
       ? {
@@ -375,25 +450,34 @@ export function defaultHarnessRoot(): string | null {
   }
 }
 
-/** Harness package.json version for CLI --version. Fail-open to 0.0.0. */
+/** Source checkout package.json version for CLI --version. */
 export function readHarnessVersion(harnessRoot: string | null): string {
-  if (harnessRoot === null) return "0.0.0";
+  if (harnessRoot === null) return "unknown";
   try {
     const parsed = JSON.parse(readFileSync(join(harnessRoot, "package.json"), "utf8")) as {
       version?: unknown;
     };
-    return typeof parsed.version === "string" ? parsed.version : "0.0.0";
+    return typeof parsed.version === "string" ? parsed.version : "unknown";
   } catch {
-    return "0.0.0";
+    return "unknown";
   }
 }
 
 export function nodeUpdateCheckDeps(
   harnessRoot: string | null = defaultHarnessRoot(),
 ): UpdateCheckDeps {
-  if (harnessRoot === null) {
+  const source = currentVersionSource(harnessRoot);
+  const updateCheckRoot = source.bundled ? source.entryDirectory : harnessRoot;
+  const cacheOverride = process.env[UPDATE_CHECK_CACHE_DIR_ENV]?.trim() || null;
+  const cacheEnabled = !source.bundled || cacheOverride !== null;
+  const localVersion = resolveCliVersion(source);
+  if (updateCheckRoot === null) {
     return {
       harnessRoot: "",
+      localVersion,
+      localVersionIsReleaseTag: source.bundled,
+      cacheEnabled,
+      remoteOverrideOnly: source.bundled,
       nowMs: () => Date.now(),
       readText: () => null,
       writeText: () => {},
@@ -404,7 +488,11 @@ export function nodeUpdateCheckDeps(
     };
   }
   return {
-    harnessRoot,
+    harnessRoot: updateCheckRoot,
+    localVersion,
+    localVersionIsReleaseTag: source.bundled,
+    cacheEnabled,
+    remoteOverrideOnly: source.bundled,
     nowMs: () => Date.now(),
     readText: (p) => {
       try {
@@ -417,13 +505,13 @@ export function nodeUpdateCheckDeps(
       ensureDir(dirname(p), { recursive: true });
       writeFileSync(p, c);
     },
-    hasOwnGit: () => existsSync(join(harnessRoot, ".git")),
+    hasOwnGit: () => !source.bundled && existsSync(join(updateCheckRoot, ".git")),
     remoteOverride: () => process.env[UPDATE_CHECK_REMOTE_ENV]?.trim() || null,
     cacheRoot: () => process.env[UPDATE_CHECK_CACHE_DIR_ENV]?.trim() || null,
     listRemoteTags: (remote) => {
       const invocation = gitLsRemoteInvocation(remote);
       const res = spawnSync(invocation.command, invocation.args, {
-        cwd: harnessRoot,
+        cwd: updateCheckRoot,
         encoding: "utf8",
         timeout: LS_REMOTE_TIMEOUT_MS,
         stdio: ["ignore", "pipe", "ignore"],

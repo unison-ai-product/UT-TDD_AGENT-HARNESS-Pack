@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { loadProjectIdentityFromHead } from "../kernel/project-identity.ts";
+import { writeFileIfAbsentSync } from "../shared/fs.ts";
 import { FileProviderJudgmentEvidenceAdapter } from "./adapters/provider-judgment-evidence.ts";
 import type { ProviderJudgmentAttemptIdentity } from "./ports/provider-judgment-evidence.ts";
 import { type ProviderJudgmentResult, produceProviderJudgment } from "./provider-judgment.ts";
@@ -237,13 +238,10 @@ function writeEvidenceEnvelope(input: {
   const bytes = Buffer.from(`${JSON.stringify(envelope, null, 2)}\n`, "utf8");
   try {
     mkdirSync(dirname(path), { recursive: true });
-    const existing = existsSync(path) ? readFileSync(path) : undefined;
-    if (existing)
-      return existing.equals(bytes)
-        ? { ok: true, created: false }
-        : { ok: false, reason: "evidence_conflict" };
-    writeFileSync(path, bytes, { encoding: "utf8", flag: "wx", mode: 0o600 });
-    return { ok: true, created: true };
+    if (writeFileIfAbsentSync(path, bytes, { mode: 0o600 })) return { ok: true, created: true };
+    return readFileSync(path).equals(bytes)
+      ? { ok: true, created: false }
+      : { ok: false, reason: "evidence_conflict" };
   } catch {
     try {
       const existing = readFileSync(path);

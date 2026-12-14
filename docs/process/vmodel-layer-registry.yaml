@@ -1,0 +1,27 @@
+# v4 の層の registry (UTV4-FR-066 / AC-079、Issue #2338)。
+# gate・証跡・pair_layers の正本は vmodel-contract.yaml。ここは層番号・名称・対の宣言だけを持つ。
+schema_version: ut-tdd.vmodel-layer-registry/v1
+freeze_ref: "#1791"
+layers:
+  - { layer: L7, name: 単体テスト, v31_layers: [L7], pairs: [] }
+  - { layer: L8, name: 仕様書作成 (as-built), v31_layers: [], pairs: [L4, L5, L6] }
+  - { layer: L9, name: 結合テスト, v31_layers: [L8], pairs: [L5] }
+  - { layer: L10, name: システムテスト, v31_layers: [L9], pairs: [L4] }
+  - { layer: L11, name: UX 検証, v31_layers: [L10], pairs: [] }
+  - { layer: L12, name: 受入 (UAT を含む), v31_layers: [L11, L12], pairs: [] }
+  - { layer: L13, name: デプロイ後検証, v31_layers: [L13], pairs: [] }
+  - { layer: L14, name: 運用検証, v31_layers: [L14], pairs: [] }
+left_arm_pairs:
+  - { layer: L4, pairs: [L10, L8] }
+  - { layer: L5, pairs: [L9, L8] }
+  - { layer: L6, pairs: [L8] }
+retired_layers:
+  - v31_layer: L11
+    name: 総合レビュー # v3.1 の層名
+    split_into:
+      - { layer: L1, review_gate: G1 }
+      - { layer: L3, review_gate: G3 }
+      - { layer: L4, review_gate: G4 }
+      - { layer: L5, review_gate: G5 }
+      - { layer: L6, review_gate: G6 }
+      - { layer: L7, review_gate: G7 }

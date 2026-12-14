@@ -177,16 +177,14 @@ describe("U-PACKBUN-006 structural supplements (PLAN-L7-522 §3.3)", () => {
   });
 
   it("freezes the runtime-portability Bun debt allowlist paths and pins", () => {
-    const source = lintSource("runtime-portability.ts");
-    const block = (name: string): ReadonlyArray<readonly [string, number]> => {
-      const start = source.indexOf(`const ${name} = new Map<string, number>([`);
-      expect(start).toBeGreaterThan(-1);
-      const end = source.indexOf("]);", start);
-      return [...source.slice(start, end).matchAll(/\["([^"]+)",\s*(\d+)\]/g)].map(
-        (m) => [m[1], Number(m[2])] as const,
-      );
+    const registry = JSON.parse(
+      readFileSync(join(process.cwd(), "docs", "governance", "bun-debt-allowlist.json"), "utf8"),
+    ) as {
+      schema_version: string;
+      rules: Record<"spawn" | "import" | "global", Record<string, number>>;
     };
-    expect(Object.fromEntries(block(`${BU.toUpperCase()}_SPAWN_DEBT_ALLOWLIST`))).toEqual({
+    expect(registry.schema_version).toBe("bun-debt-allowlist.v1");
+    expect(registry.rules.spawn).toEqual({
       "src/cli/distribution.ts": 2,
       "tests/dependency-drift.test.ts": 1,
       "tests/runtime-portability.test.ts": 11,
@@ -194,10 +192,10 @@ describe("U-PACKBUN-006 structural supplements (PLAN-L7-522 §3.3)", () => {
       "tests/doctor.test.ts": 1,
       "src/lint/runtime-portability.ts": 4,
     });
-    expect(Object.fromEntries(block(`${BU.toUpperCase()}_IMPORT_DEBT_ALLOWLIST`))).toEqual({
+    expect(registry.rules.import).toEqual({
       "tests/runtime-portability.test.ts": 5,
     });
-    expect(Object.fromEntries(block(`${BU.toUpperCase()}_GLOBAL_DEBT_ALLOWLIST`))).toEqual({
+    expect(registry.rules.global).toEqual({
       "tests/runtime-portability.test.ts": 7,
       "tests/doctor-test-repository-isolation.test.ts": 2,
       "src/lint/runtime-portability.ts": 3,
