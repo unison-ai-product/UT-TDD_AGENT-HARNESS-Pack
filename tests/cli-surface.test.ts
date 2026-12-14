@@ -1170,8 +1170,9 @@ describe("L7 CLI surface closure", () => {
   });
 
   it("exposes GitHub branch-type guard as a JSON command surface", () => {
-    const body = join(tmpdir(), `ut-tdd-pr-body-${Date.now()}.md`);
-    const commits = join(tmpdir(), `ut-tdd-commits-${Date.now()}.txt`);
+    const dir = mkdtempSync(join(tmpdir(), "ut-tdd-pr-guard-"));
+    const body = join(dir, "pr-body.md");
+    const commits = join(dir, "commits.txt");
     writeFileSync(body, "## Summary\nPatch only.\n", "utf8");
     writeFileSync(commits, "fix: patch production regression\n", "utf8");
     try {
@@ -1198,8 +1199,7 @@ describe("L7 CLI surface closure", () => {
         expect.arrayContaining([expect.objectContaining({ code: "hotfix-postmortem-missing" })]),
       );
     } finally {
-      rmSync(body, { force: true });
-      rmSync(commits, { force: true });
+      removeTestTree(dir);
     }
   });
 

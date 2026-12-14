@@ -152,6 +152,8 @@ function excludeReason(
   if (Number.isNaN(Date.parse(issue.createdAt))) return "created-invalid";
   const lane = laneOf(issue.labels);
   if ("lane" in lane && lane.lane !== input.lane) return "other-lane";
+  // AC-046 (b) / UTV4-FR-035: AI が起草した draft は、人間が draft ラベルを外すまで着手できない。
+  if (issue.labels.includes("draft")) return "draft";
   if (!issue.blockedByComplete || issue.blockedBy.some((b) => b.state === "OPEN"))
     return "dependency-unresolved";
   const entry = input.entryStatus[stage as string] ?? "unknown";
@@ -163,7 +165,7 @@ function excludeReason(
 }
 
 /** PR の本文から参照する Issue 番号を読む (code fence の中と `>` の引用行は読まない)。 */
-function referencedIssues(pr: PrSnapshot): number[] {
+export function referencedIssues(pr: PrSnapshot): number[] {
   const refs = new Set<number>(pr.closingIssues);
   let fenced = false;
   for (const line of pr.body.split(/\r?\n/)) {

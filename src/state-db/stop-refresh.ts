@@ -1,3 +1,4 @@
+// stop-refresh の Bun 禁止 guard 経路 (issue #1122)。
 import { spawn } from "node:child_process";
 import { basename } from "node:path";
 import {

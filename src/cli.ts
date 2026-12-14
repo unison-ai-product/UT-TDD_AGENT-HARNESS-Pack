@@ -30,7 +30,11 @@ import {
 } from "./cli/delegation.ts";
 import { registerDistributionCommands } from "./cli/distribution.ts";
 import { registerFeedbackCommands } from "./cli/feedback.ts";
-import { hookTargetPaths, parseHookInput } from "./cli/guard-hook-input.ts";
+import {
+  hookTargetPaths,
+  parseHookInput,
+  sessionTouchedFilesForGuard,
+} from "./cli/guard-hook-input.ts";
 import { registerGuardrailCommands } from "./cli/guardrail.ts";
 import { registerIssueCommands } from "./cli/issue.ts";
 import { registerLintGateCommands } from "./cli/lint-gates.ts";
@@ -58,7 +62,6 @@ import { runDesignProtectionCommand } from "./github/design-protection.ts";
 import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "./github/gh-command.ts";
 import { evaluateGithubOpsGuardWithCommitInput } from "./github/guard-commit-range.ts";
 import { collectJobSummary, renderJobSummary } from "./github/job-summary.ts";
-import { renderGithubOpsGuard } from "./github/ops-guard.ts";
 import { renderPrTraceBlock, validatePrTraceBody } from "./github/pr-trace.ts";
 import {
   diffRepositoryPolicy,
@@ -91,16 +94,15 @@ import {
 } from "./lint/bun-permanent-ban.ts";
 import { loadChangedFiles, loadStagedFiles } from "./lint/change-impact.ts";
 import { parseNodeGenerationCiEvidence } from "./lint/node-generation-ci-policy.ts";
+import { emitGuardWithRedTeam } from "./redteam/guard-output.ts";
 import { writeVModelTemplates } from "./setup/vmodel-template-writer.ts";
 import { materializeSkillAssets } from "./shared/embedded-skills.ts";
 
 export { collectFinalRetirementFindings };
 
+import { reportSetupProjectIdentity } from "./cli/setup-identity-report.ts";
 import { SystemGitCommandPort } from "./github/git-diff.ts";
-import {
-  PROJECT_IDENTITY_COMMIT_RECOVERY_COMMANDS,
-  PROJECT_IDENTITY_ORIGIN_RECOVERY_COMMANDS,
-} from "./kernel/project-identity.ts";
+import { PROJECT_IDENTITY_ORIGIN_RECOVERY_COMMANDS } from "./kernel/project-identity.ts";
 import { computeOutstandingWork, outstandingSummaryLine } from "./lint/outstanding.ts";
 import {
   analyzeRelationImpact,
@@ -162,6 +164,7 @@ import {
   runNodeInvocationProbe,
   verifyNodeGeneration,
 } from "./runtime/node-bootstrap.ts";
+import { applyPoEscalationStopCheck } from "./runtime/po-escalation-stop.ts";
 import { createPostToolUseInput } from "./runtime/post-tool-use-input.ts";
 import {
   isLinkedWorktreeCheckout,
@@ -188,6 +191,7 @@ import {
   safeName,
 } from "./runtime/session-log.ts";
 import {
+  evaluateProviderMemoryTargets,
   evaluateWorkGuardTargets,
   extractEditTargets,
   normalizeRepoRelative,
@@ -211,15 +215,8 @@ import {
   type SetupConsumerRuntimeInput,
 } from "./setup/index.ts";
 import type { ReleaseChannelAttestation } from "./setup/release-channel-adapter.ts";
-import {
-  checkForUpdate,
-  defaultHarnessRoot,
-  nodeUpdateCheckDeps,
-  readHarnessVersion,
-  renderUpdateLine,
-  UPDATE_CHECK_DISABLE_ENV,
-  updateCheckDisabled,
-} from "./setup/update-check.ts";
+import { collectStatusAdvisories } from "./setup/status-advisories.ts";
+import { currentCliVersion } from "./setup/update-check.ts";
 import { ensureDir } from "./shared/fs.ts";
 import {
   bucketRecommendations,
@@ -353,41 +350,6 @@ function readHookInput(defaultEvent: string, sessionId?: string): SessionHookInp
     hook_event_name: parsed.hook_event_name ?? defaultEvent,
     session_id: sessionId ?? parsed.session_id ?? "ut-tdd-cli",
   };
-}
-
-function sessionTouchedFilesForGuard(repoRoot: string, sessionId: string | undefined): string[] {
-  if (!sessionId) return [];
-  const safe = sessionId.replace(/[\\/]+/g, "_");
-  const file = join(repoRoot, ".ut-tdd", "logs", "session", `${safe}.jsonl`);
-  if (!existsSync(file)) return [];
-  const touched: string[] = [];
-  for (const line of readFileSync(file, "utf8").split("\n")) {
-    if (!line.trim()) continue;
-    try {
-      const ev = JSON.parse(line) as { target?: string };
-      if (ev.target) touched.push(...sessionLogTargetCandidates(ev.target, repoRoot));
-    } catch {
-      // Ignore malformed session-log rows; preflight should keep checking other rows.
-    }
-  }
-  return touched;
-}
-
-/**
- * session-log の `target` は `summarize()` (src/runtime/session-log.ts) が書く
- * `${tool_name} ${path}` 形 (path 系ツールのみ、frozen: U-SLOG-007 系)。work-guard が突合する
- * `targetPath` は path 単体なので、生の target をそのまま touched set に入れるだけでは
- * 常に不一致になる (2026-09-24 是正: own-session の apply_patch/write_file が誤って
- * foreign-uncommitted 扱いされていた)。raw 値に加え、先頭の空白区切りトークン (tool_name) を
- * 剥がした残り (= path 候補) も候補に含める。
- */
-function sessionLogTargetCandidates(target: string, repoRoot: string): string[] {
-  const candidates = [normalizeRepoRelative(target, repoRoot)];
-  const spaceIdx = target.indexOf(" ");
-  if (spaceIdx > 0) {
-    candidates.push(normalizeRepoRelative(target.slice(spaceIdx + 1), repoRoot));
-  }
-  return candidates;
 }
 
 function guardTargetsFromPatchText(patchText: string, repoRoot: string): string[] {
@@ -591,8 +553,8 @@ const program = new Command();
 program
   .name("ut-tdd")
   .description("UT-TDD Agent Harness (TypeScript core, ADR-001)")
-  // PLAN-L7-362: update-check の比較元 (harness root package.json) と同一ソースで表示する。
-  .version(readHarnessVersion(defaultHarnessRoot()));
+  // CLI と update-check は実行形態ごとの同じ identity resolver を使う。
+  .version(currentCliVersion());
 
 program
   .command("status")
@@ -604,18 +566,12 @@ program
     // IMP-139: 未了の正の集計 (非終端 PLAN 層別 + open defer) を additive に surface し
     // 「doctor green = 完了」誤読を機械照合可能にする (gate ではない informational surface)。
     const outstanding = computeOutstandingWork(process.cwd());
-    // PLAN-L7-362: update-check advisory (fail-open、gate ではない)。基準は harness checkout。
-    const update =
-      process.env[UPDATE_CHECK_DISABLE_ENV] === "1"
-        ? updateCheckDisabled(UPDATE_CHECK_DISABLE_ENV)
-        : process.env.CI === "true"
-          ? updateCheckDisabled("CI")
-          : checkForUpdate(nodeUpdateCheckDeps());
+    const { update, optionalAdapters, textLines } = collectStatusAdvisories();
     if (opts.json) {
       // 既存 6 フィールド (camelCase 公開契約) に nextAction + outstanding を additive に付加する
       // (A-138 ITEM-1、PLAN-L7-84、IMP-139、taxonomy=current)。判断ゲートの進め方 + 未了量を提示。
       process.stdout.write(
-        `${JSON.stringify({ ...d, nextAction, outstanding, update }, null, 2)}\n`,
+        `${JSON.stringify({ ...d, nextAction, outstanding, update, optional_adapters: optionalAdapters }, null, 2)}\n`,
       );
     } else {
       process.stdout.write(
@@ -623,7 +579,7 @@ program
       );
       process.stdout.write(`next: ${nextAction}\n`);
       process.stdout.write(`${outstandingSummaryLine(outstanding)}\n`);
-      process.stdout.write(`${renderUpdateLine(update)}\n`);
+      process.stdout.write(`${textLines.join("\n")}\n`);
     }
   });
 
@@ -1116,14 +1072,13 @@ session
     const repoRoot = requireRuntimeRepoRoot();
     dispatch(input, nodeDeps(repoRoot, gitHead), "Stop");
     writeHandoverWarnings();
-    // PLAN-L7-365 Step 2 (issue #78): Stop 境界で on-disk harness.db を自動追従。
-    // Stop hook の timeout 予算 (5s) を消費しないよう detached で fire-and-forget 起動し、
-    // fail-open — 起動失敗は警告のみで session 終了 (exit 0) を妨げない。
+    // PLAN-L7-365 Step 2 (#78): Stop 境界で harness.db を detached 起動で追従 (fail-open、timeout 予算を消費しない)。
     const refresh = spawnDetachedStopRefresh({ repoRoot });
     if (!refresh.launched && !refresh.coalesced) {
       process.stderr.write(`session-log: db refresh not launched (${refresh.reason})\n`);
     }
     process.stdout.write(`session-log: summary ${input.session_id ?? "ut-tdd-cli"}\n`);
+    applyPoEscalationStopCheck(input, repoRoot); // #1554 (fail-open、既定 observe)
   });
 
 session
@@ -1266,10 +1221,24 @@ hook
   .action(() => {
     const repoRoot = requireRuntimeRepoRoot();
     const finishReceipt = beginE4GuardReceipt("work-guard");
-    const input = parseHookInput<{ tool_input?: unknown; session_id?: string }>(readStdin());
+    const input = parseHookInput<{ tool_input?: unknown; session_id?: string; cwd?: string }>(
+      readStdin(),
+    );
     if (!input) {
       // Work guard remains fail-open on malformed hook I/O, matching the repo-local shim.
       process.exitCode = 0;
+      return;
+    }
+    // AC-091 (a): provider 標準メモリ書き込みは foreign 判定・override に関係なく拒否 (repo-local shim と共有判定)。
+    const providerMemory = evaluateProviderMemoryTargets({
+      toolInput: input.tool_input,
+      homeDir: homedir(),
+      cwd: typeof input.cwd === "string" ? input.cwd : undefined,
+    });
+    if (providerMemory) {
+      finishReceipt?.(input, 2, providerMemory.message);
+      process.stderr.write(`${providerMemory.message}\n`);
+      process.exitCode = 2;
       return;
     }
     const override = resolveForeignEditOverride({
@@ -1489,7 +1458,7 @@ db.command("status")
       `db status: schema v${s.schemaVersion}${stale}, tables ${s.tableCount}, rows ${s.totalRows}, orphan trace_edges ${s.orphanTraceEdges}\n`,
     );
     if (s.missingTables.length > 0) {
-      process.stdout.write(`  ⚠ missing tables: ${s.missingTables.join(", ")}\n`);
+      process.stdout.write(`  \u26A0 missing tables: ${s.missingTables.join(", ")}\n`);
     }
   });
 db.command("rebuild")
@@ -3324,9 +3293,7 @@ github
         commitFile: opts.commitFile,
         cwd: process.cwd(),
       });
-      if (opts.json) process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
-      else process.stdout.write(renderGithubOpsGuard(result));
-      process.exitCode = result.ok ? 0 : 1;
+      process.exitCode = emitGuardWithRedTeam({ result, baseRef: opts.baseRef, json: opts.json });
     },
   );
 
@@ -3536,6 +3503,10 @@ program
   .option("--team", "Phase 0-B (team) を強制 (自動提案の上書き)")
   .option("--dry-run", "生成物一覧のみ表示 (書き込まない)")
   .option("--apply-branch-protection", "branch protection を対話下で適用 (既定は emit-only)")
+  .option(
+    "--enable-git-hooks",
+    "core.hooksPath=scripts/git-hooks を明示的に設定 (tracked hook を持つ repo のみ)",
+  )
   .option("--tl-team <slug>", "CODEOWNERS の TL team slug")
   .option("--qa-team <slug>", "CODEOWNERS の QA team slug")
   .option("--po-team <slug>", "CODEOWNERS の PO team slug")
@@ -3555,6 +3526,7 @@ program
       team?: boolean;
       dryRun?: boolean;
       applyBranchProtection?: boolean;
+      enableGitHooks?: boolean;
       tlTeam?: string;
       qaTeam?: string;
       poTeam?: string;
@@ -3733,6 +3705,7 @@ program
         ...(phase ? { phase } : {}),
         dryRun: Boolean(opts.dryRun),
         applyBranchProtection: Boolean(opts.applyBranchProtection),
+        enableGitHooks: Boolean(opts.enableGitHooks),
         ...(teams ? { teams } : {}),
         ...(consumerRuntime ? { consumerRuntime } : {}),
       };
@@ -3750,22 +3723,7 @@ program
           "  → scripts/setup-branch-protection.sh を生成。admin 権限の人間が実行してください (本番 merge ゲート変更)\n",
         );
       }
-      if (r.projectIdentity) {
-        if (!r.projectIdentity.ok) {
-          process.stderr.write(
-            `identity: denied (${r.projectIdentity.error.ruleId}): ${r.projectIdentity.error.message}\n`,
-          );
-          for (const command of PROJECT_IDENTITY_ORIGIN_RECOVERY_COMMANDS) {
-            process.stderr.write(`recovery: ${command}\n`);
-          }
-          process.exitCode = 2;
-        } else if (r.projectIdentity.commitRequired) {
-          process.stdout.write(`identity: commit required (${r.projectIdentity.path})\n`);
-          for (const command of PROJECT_IDENTITY_COMMIT_RECOVERY_COMMANDS) {
-            process.stdout.write(`  ${command}\n`);
-          }
-        }
-      }
+      reportSetupProjectIdentity(r.projectIdentity);
     },
   );
 

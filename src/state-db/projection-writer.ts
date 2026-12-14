@@ -78,6 +78,7 @@ import {
 } from "./gate-run-evidence-projection.ts";
 import { defaultHarnessDbPath, type HarnessDb, openHarnessDb } from "./index.ts";
 import { migrate, rowCounts } from "./migration.ts";
+import { projectionInputFailure } from "./projection-input-guard.ts";
 import {
   projectRuntimeGuardrailDecisionFromSessionEvent as projectRuntimeGuardrailDecisionFromSessionEventCore,
   projectRuntimeSkillInvocationFromSessionEvent as projectRuntimeSkillInvocationFromSessionEventCore,
@@ -137,14 +138,6 @@ export interface RebuildHarnessDbResult {
   /** repo スコープ token telemetry ingest の走査統計 (issue #82、可視化用)。 */
   tokenIngest?: RepoScopeIngestStats;
 }
-
-export {
-  type ArtifactProgressColor,
-  type ArtifactProgressDecision,
-  type ArtifactProgressDecisionInput,
-  type ArtifactProgressState,
-  deriveArtifactProgressDecision,
-} from "./artifact-progress-decision.ts";
 
 interface SessionLogProjection {
   ts?: string;
@@ -1815,6 +1808,11 @@ function projectScreens(repoRoot: string, db: HarnessDb): void {
 
 export function rebuildHarnessDb(input: RebuildHarnessDbInput = {}): RebuildHarnessDbResult {
   const repoRoot = input.repoRoot ?? process.cwd();
+  const missing = projectionInputFailure(
+    repoRoot,
+    input.db?.path ?? defaultHarnessDbPath(repoRoot),
+  );
+  if (missing) return missing;
   materializeSkillAssets(repoRoot);
   const ownsDb = input.db === undefined;
   const db = input.db ?? openHarnessDb(defaultHarnessDbPath(repoRoot), { repoRoot });

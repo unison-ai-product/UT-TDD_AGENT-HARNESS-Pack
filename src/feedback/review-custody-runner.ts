@@ -1,3 +1,4 @@
+// review custody の runner (issue #873)。
 /**
  * D3d の workflow 側 entrypoint (PLAN-L7-465 §D3c freeze「発行・検証境界」)。
  *

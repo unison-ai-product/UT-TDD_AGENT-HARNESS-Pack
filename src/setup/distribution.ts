@@ -7,6 +7,7 @@ import {
   authoringSourcePath,
   validateAuthoringTemplateInventory,
 } from "./authoring-template-inventory.ts";
+import { CLEAN_ALLOW_FILES } from "./clean-allow-files.ts";
 import {
   type ConsumerNodeRuntimeReadinessInput,
   type ConsumerRuntimeDenyReason,
@@ -95,6 +96,7 @@ const CLEAN_REQUIRED_PATHS = [
   "package.json",
   ".node-version",
   "docs/governance/oracle-test-trace-baseline.json",
+  "docs/governance/bun-debt-allowlist.json",
   "src/cli.ts",
   "src/setup/index.ts",
   ...COMMON_FILES.filter((entry) => entry.template.startsWith("adapter/")).map(
@@ -136,34 +138,6 @@ const CLEAN_ALLOW_PREFIXES = [
   "src/",
   "tests/",
 ];
-const CLEAN_ALLOW_FILES = new Set([
-  ".editorconfig",
-  ".gitattributes",
-  ".gitignore",
-  // toolchain-pin (doctor) reads .node-version; the Pack CI runs the same check.
-  ".node-version",
-  ".github/workflows/harness-check.yml",
-  "CHANGELOG.md",
-  "LICENSE",
-  "NOTICE",
-  "README.md",
-  "biome.json",
-  "package-lock.json",
-  "docs/governance/README.md",
-  "docs/governance/audit-framework.md",
-  "docs/governance/coding-rules.md",
-  "docs/governance/ddd-tdd-rules.md",
-  "docs/governance/document-system-map.md",
-  "docs/governance/gate-design.md",
-  "docs/governance/recovery-workflow.md",
-  "docs/governance/repository-structure.md",
-  "docs/governance/ut-tdd-agent-harness-concept_v3.1.md",
-  "docs/governance/ut-tdd-agent-harness-requirements_v1.2.md",
-  "docs/governance/oracle-test-trace-baseline.json",
-  "package.json",
-  "tsconfig.json",
-  "vitest.config.ts",
-]);
 
 function normalizeDistributionPath(path: string): string {
   return path.replace(/\\/g, "/").replace(/^\.\/+/, "");

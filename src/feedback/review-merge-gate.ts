@@ -1,10 +1,6 @@
-import { execFileSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { checkBaselineConflictWithPreview } from "./baseline-conflict.ts";
+import { join } from "node:path";
 import type { BaselinePreview } from "./baseline-preview.ts";
-import { emitMergeProgress, GIT_TIMEOUT_MS, isGitTimeout } from "./pr-merge-progress.ts";
-import { resolveRepositoryRoot } from "./repository-root.ts";
 import {
   analyzeReviewDispatch,
   type ReviewDispatchEntry,
@@ -12,7 +8,9 @@ import {
   type ReviewRequest,
   type ReviewVerdict,
 } from "./review-dispatch.ts";
+import { reviewInputRoots } from "./review-input-roots.ts";
 import {
+  type AdmissionIdentity,
   createGhPrMergePorts,
   type GhPrMergePorts,
   type MergeGateFacts,
@@ -47,7 +45,38 @@ export interface MergeExecutionReceipt {
   reason: string;
   timestamp: string;
   authorizedEntry: AuthorizedReviewEntry | null;
+  /** merge を実行した (admit した) GitHub login。取得できなければ null。 */
+  admitter: string | null;
+  /** author = admitter なら true (印)。author / admitter のどちらかが不明なら "unknown"。 */
+  selfAdmission: boolean | "unknown";
   preview?: MergeResultPreview;
+}
+
+export interface AdmissionMark {
+  admitter: string | null;
+  selfAdmission: boolean | "unknown";
+}
+
+const UNKNOWN_ADMISSION: AdmissionMark = { admitter: null, selfAdmission: "unknown" };
+
+/** author と admitter から自己 admission の印を導く。1 人運用では常に true になる。 */
+export function deriveAdmissionMark(identity: AdmissionIdentity): AdmissionMark {
+  const { author, admitter } = identity;
+  if (author === null || admitter === null) return { admitter, selfAdmission: "unknown" };
+  return { admitter, selfAdmission: author.toLowerCase() === admitter.toLowerCase() };
+}
+
+/** author = admitter なのに印が無ければ deny の理由を返す。それ以外は null。 */
+export function checkSelfAdmissionMark(
+  identity: AdmissionIdentity,
+  mark: AdmissionMark,
+): string | null {
+  const { author, admitter } = identity;
+  if (author === null || admitter === null) return "admission_identity_unresolved";
+  if (author.toLowerCase() === admitter.toLowerCase() && mark.selfAdmission !== true) {
+    return "self_admission_mark_missing";
+  }
+  return null;
 }
 
 export interface MergeResultPreview extends BaselinePreview {
@@ -83,7 +112,7 @@ export interface PrMergeResult {
 const REVIEW_LOG_PATH = join(".ut-tdd", "logs", "review-merge-gate.jsonl");
 const REVIEW_INPUT_CATEGORIES = ["requests", "receipts"] as const;
 
-function errorMessage(error: unknown): string {
+export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
@@ -91,46 +120,6 @@ function errorCode(error: unknown): unknown {
   return error !== null && typeof error === "object" && "code" in error
     ? (error as { code?: unknown }).code
     : undefined;
-}
-
-/**
- * Review requests/receipts are runtime evidence, not worktree-local source.
- * A linked worktree may receive the request while the merge command runs from
- * another linked worktree, so the gate must inspect every worktree belonging
- * to the same Git common directory. Non-Git fixture roots retain the old
- * single-root behavior.
- */
-function reviewInputRoots(repoRoot: string): string[] {
-  // Callers normalize the Git root at the public boundary before loading
-  // linked-worktree evidence. Keeping this helper single-purpose prevents a
-  // second idempotent root resolution from masquerading as a separate guard.
-  const roots = new Map<string, string>();
-  const add = (candidate: string): void => {
-    if (!existsSync(candidate)) return;
-    const resolved = resolve(candidate);
-    const key = process.platform === "win32" ? resolved.toLowerCase() : resolved;
-    if (!roots.has(key)) roots.set(key, resolved);
-  };
-  add(repoRoot);
-  // Vitest uses non-Git temporary roots for isolated fixtures. A real
-  // checkout must not silently fall back to a worktree-local evidence set if
-  // Git cannot enumerate its linked worktrees.
-  if (!existsSync(join(repoRoot, ".git"))) return [...roots.values()];
-  try {
-    const output = execFileSync("git", ["-C", repoRoot, "worktree", "list", "--porcelain"], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-      windowsHide: true,
-      timeout: GIT_TIMEOUT_MS.local,
-    });
-    for (const line of String(output).split(/\r?\n/)) {
-      if (line.startsWith("worktree ")) add(line.slice("worktree ".length));
-    }
-  } catch (error) {
-    if (isGitTimeout(error)) throw new Error("git_timeout:worktree_list");
-    throw new Error("review_input_worktree_enumeration_failed");
-  }
-  return [...roots.values()].sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
 }
 
 function readReviewFiles<T>(
@@ -153,7 +142,7 @@ function readReviewFiles<T>(
     .map(([, value]) => value);
 }
 
-function loadReviewInputs(repoRoot: string): {
+export function loadReviewInputs(repoRoot: string): {
   requests: ReviewRequest[];
   receipts: ReviewReceipt[];
 } {
@@ -281,7 +270,7 @@ export function evaluateMergeGate(input: {
   };
 }
 
-function writeReceipt(repoRoot: string, receipt: MergeReceipt): string {
+export function writeReceipt(repoRoot: string, receipt: MergeReceipt): string {
   const directory = join(repoRoot, ".ut-tdd", "logs");
   mkdirSync(directory, { recursive: true });
   const path = join(repoRoot, REVIEW_LOG_PATH);
@@ -289,14 +278,22 @@ function writeReceipt(repoRoot: string, receipt: MergeReceipt): string {
   return path;
 }
 
-function makeResult(input: {
+export function makeResult(input: {
   result: Omit<PrMergeResult, "receiptPath">;
   repoRoot: string;
   timestamp: string;
   authorizedEntry?: AuthorizedReviewEntry | null;
+  admission?: AdmissionMark;
   preview?: MergeResultPreview;
 }): PrMergeResult {
-  const { result, repoRoot, timestamp, authorizedEntry = null, preview } = input;
+  const {
+    result,
+    repoRoot,
+    timestamp,
+    authorizedEntry = null,
+    admission = UNKNOWN_ADMISSION,
+    preview,
+  } = input;
   const receipt: MergeExecutionReceipt = {
     receiptKind: "merge_result",
     pr: result.pr,
@@ -306,6 +303,8 @@ function makeResult(input: {
     reason: result.reason,
     timestamp,
     authorizedEntry,
+    admitter: admission.admitter,
+    selfAdmission: admission.selfAdmission,
     ...(preview === undefined ? {} : { preview }),
   };
   try {
@@ -318,7 +317,7 @@ function makeResult(input: {
   }
 }
 
-function buildMergedPreview(
+export function buildMergedPreview(
   preview: BaselinePreview | null,
   ports: GhPrMergePorts,
   pr: number,
@@ -342,7 +341,7 @@ function buildMergedPreview(
   }
 }
 
-function attemptMerge(
+export function attemptMerge(
   ports: GhPrMergePorts,
   pr: number,
   headSha: string,
@@ -369,126 +368,4 @@ function attemptMerge(
   }
 }
 
-export function runPrMerge(input: {
-  repoRoot: string;
-  pr: number;
-  ports: GhPrMergePorts;
-  now?: () => string;
-}): PrMergeResult {
-  const timestamp = input.now?.() ?? new Date().toISOString();
-  let repoRoot = input.repoRoot;
-  const deny = (
-    reason: string,
-    from: Partial<Pick<MergeGateDecision, "headSha" | "verdict" | "authorizedEntry">> & {
-      preview?: MergeResultPreview;
-    } = {},
-  ): PrMergeResult => {
-    const { headSha = null, verdict = null, authorizedEntry = null, preview } = from;
-    const result = { ok: false, pr: input.pr, headSha, verdict, decision: "deny", reason } as const;
-    return makeResult({
-      result,
-      repoRoot,
-      timestamp,
-      authorizedEntry,
-      ...(preview === undefined ? {} : { preview }),
-    });
-  };
-  try {
-    repoRoot = resolveRepositoryRoot(input.repoRoot);
-  } catch (error) {
-    return deny(`review_input_failed:${errorMessage(error)}`);
-  }
-  if (!Number.isInteger(input.pr) || input.pr <= 0) {
-    return deny("invalid_pr");
-  }
-
-  emitMergeProgress("facts", `pr=#${input.pr}`);
-  let facts: MergeGateFacts;
-  try {
-    facts = input.ports.getPullRequest(input.pr);
-  } catch (error) {
-    return deny(`gh_fetch_failed:${errorMessage(error)}`);
-  }
-
-  emitMergeProgress("review-inputs");
-  let decision: MergeGateDecision;
-  try {
-    const reviewInputs = loadReviewInputs(repoRoot);
-    decision = evaluateMergeGate({ ...reviewInputs, pr: input.pr, facts, now: timestamp });
-  } catch (error) {
-    return deny(`review_input_failed:${errorMessage(error)}`, { headSha: facts.headSha });
-  }
-  if (!decision.ok) {
-    return deny(decision.reasons.join(",") || "merge_not_ready", decision);
-  }
-
-  if (decision.headSha === null || decision.verdict === null || decision.authorizedEntry === null) {
-    return deny("merge_authorization_incomplete", {
-      headSha: decision.headSha,
-      verdict: decision.verdict,
-    });
-  }
-
-  emitMergeProgress("baseline", `head=${decision.headSha}`);
-  const baselineCheck = input.ports.checkBaselineConflict
-    ? { reason: input.ports.checkBaselineConflict(repoRoot, decision.headSha), preview: null }
-    : checkBaselineConflictWithPreview(repoRoot, decision.headSha, { pr: input.pr });
-  if (baselineCheck.reason !== null) {
-    return deny(baselineCheck.reason, {
-      ...decision,
-      ...(baselineCheck.preview?.cleanup === "failed" ? { preview: baselineCheck.preview } : {}),
-    });
-  }
-
-  try {
-    writeReceipt(repoRoot, {
-      receiptKind: "merge_intent",
-      pr: input.pr,
-      headSha: decision.headSha,
-      verdict: decision.verdict,
-      decision: "merge",
-      reason: "merge_ready",
-      timestamp,
-      authorizedEntry: decision.authorizedEntry,
-      ...(baselineCheck.preview === null ? {} : { preview: baselineCheck.preview }),
-    });
-  } catch (error) {
-    const reason = `intent_receipt_write_failed:${errorMessage(error)}`;
-    process.stderr.write(`review merge: ${reason}\n`);
-    return deny(reason, { headSha: decision.headSha, verdict: decision.verdict });
-  }
-
-  emitMergeProgress("merge", `pr=#${input.pr}`);
-  const attempt = attemptMerge(input.ports, input.pr, decision.headSha);
-  if (!attempt.ok) {
-    return makeResult({
-      result: {
-        ok: false,
-        pr: input.pr,
-        headSha: decision.headSha,
-        verdict: decision.verdict,
-        decision: "merge_failed",
-        reason: attempt.reason,
-      },
-      repoRoot,
-      timestamp,
-      authorizedEntry: decision.authorizedEntry,
-    });
-  }
-  emitMergeProgress("post-merge");
-  const resultPreview = buildMergedPreview(baselineCheck.preview, input.ports, input.pr);
-  return makeResult({
-    result: {
-      ok: true,
-      pr: input.pr,
-      headSha: decision.headSha,
-      verdict: decision.verdict,
-      decision: "merge",
-      reason: attempt.reason,
-    },
-    repoRoot,
-    timestamp,
-    authorizedEntry: decision.authorizedEntry,
-    ...(resultPreview === undefined ? {} : { preview: resultPreview }),
-  });
-}
+export { runPrMerge } from "./run-pr-merge.ts";

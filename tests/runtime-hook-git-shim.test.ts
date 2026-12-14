@@ -9,8 +9,12 @@ import {
   classifyHookGitCommand,
   summarizeHookGitSources,
 } from "./support/hook-git-command-profile.ts";
+import { deriveHookGitFileExemptions } from "./support/hook-git-derived-exemptions.ts";
 import { readHookGitInvocations } from "./support/hook-git-entry-closure.ts";
-import { compareHookGitExemptions } from "./support/hook-git-file-exemptions.ts";
+import {
+  compareHookGitExemptions,
+  hookGitReasonedExemptions,
+} from "./support/hook-git-file-exemptions.ts";
 import { gitFixture } from "./support/runtime-hook-git-fixture.ts";
 import { createRuntimeGitShim } from "./support/runtime-hook-git-shim.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
@@ -57,6 +61,7 @@ function inputFor(event: string, matcher: string | undefined, sessionId: string)
 describe("HGIT-006 runtime Git environment regression", () => {
   let fixture: ReturnType<typeof gitFixture>;
   let runs: HookRun[] = [];
+  let derivedExemptions: ReturnType<typeof deriveHookGitFileExemptions>["exemptions"] = [];
 
   beforeAll(() => {
     const root = workspaceRead({
@@ -66,6 +71,12 @@ describe("HGIT-006 runtime Git environment regression", () => {
       reason: "Run the actual registered hook entries from the writable test execution snapshot.",
     });
     const invocations = readHookGitInvocations(root);
+    derivedExemptions = deriveHookGitFileExemptions(
+      root,
+      [...new Set(invocations.map(({ entry }) => entry))],
+      undefined,
+      hookGitReasonedExemptions,
+    ).exemptions;
     fixture = gitFixture();
     const { repo, git } = fixture;
     git(["remote", "add", "origin", "https://github.com/hgit/fixture.git"]);
@@ -172,7 +183,12 @@ describe("HGIT-006 runtime Git environment regression", () => {
   });
 
   it("rejects runtime Git calls from sites exempted as outside the hook path", () => {
-    expect(compareHookGitExemptions(runs.flatMap(({ calls }) => calls))).toEqual([]);
+    expect(
+      compareHookGitExemptions(
+        runs.flatMap(({ calls }) => calls),
+        derivedExemptions,
+      ),
+    ).toEqual([]);
   });
 
   it("classifies every observed Git argv fail-closed and retains runner attribution", () => {

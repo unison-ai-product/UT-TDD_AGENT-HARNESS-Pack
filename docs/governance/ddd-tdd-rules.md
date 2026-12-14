@@ -56,7 +56,7 @@ boundary checks は意図的に保守的にする。2 領域をまたいで shar
 - Forward L6: L7 実装開始前に domain boundary、invariant、rule ID を定義または更新する。
 - Add-feature `add-design`: domain boundary、invariant、workflow evidence、test 粒度を変更する feature は、この SSoT を更新するか、影響なしを明示する。
 - L7 Red: TDD を要求する `add-impl` plan は、review evidence を freeze-ready と扱う前に Red-first evidence を記録する。
-- L8 integration: すべての IT-* row は Given/When/Then を使う。placeholder integration row は carry に限り、confirmable として数えない。
+- L9 integration: すべての IT-* row は Given/When/Then を使う。placeholder integration row は carry に限り、confirmable として数えない。
 - 定量/定性の分離: qualitative review の前に mechanical check (`vitest`、`doctor`、lint) を実行する。critical な DDD/TDD point は quantitative evidence と agent/human review evidence の両方を持つ。
 - Doctor/CI: `checkDddTddRules` は `ut-tdd doctor` と doctor command 経由の shared harness check pipeline で実行する。
 

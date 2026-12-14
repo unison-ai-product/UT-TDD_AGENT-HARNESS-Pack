@@ -1,8 +1,9 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { readFileWithStat } from "./support/fs-handle.ts";
 import { heavyAfterAll, heavyBeforeAll } from "./support/hook-bounds.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
@@ -21,8 +22,9 @@ describe("U-GATE-011: human gate evidence warning uses stderr", () => {
     // gate_runs evidence directory while leaving the gate itself runnable.
     writeFileSync(join(fixtureRoot, ".ut-tdd"), "not a directory", "utf8");
     const blockerPath = join(fixtureRoot, ".ut-tdd");
-    expect(lstatSync(blockerPath).isFile()).toBe(true);
-    expect(readFileSync(blockerPath, "utf8")).toBe("not a directory");
+    const blocker = readFileWithStat(blockerPath);
+    expect(blocker.stat.isFile()).toBe(true);
+    expect(blocker.bytes.toString("utf8")).toBe("not a directory");
     expect(existsSync(join(blockerPath, "gate_runs"))).toBe(false);
 
     const run = spawnSync(

@@ -17,6 +17,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import ts from "typescript";
+import { readRegularFileSync } from "../shared/fs.ts";
 import { ORACLE_ID_DUPLICATE_BASELINE } from "./oracle-id-duplicate-baseline.ts";
 import { collectOracleCitationSites, type OracleCitationSite } from "./oracle-test-citation.ts";
 
@@ -547,11 +548,9 @@ function collectIds(dir: string, ext: string, acc: Set<string>): void {
   }
   for (const e of entries) {
     const full = join(dir, e);
-    if (statSync(full).isDirectory()) {
-      collectIds(full, ext, acc);
-    } else if (e.endsWith(ext)) {
-      for (const id of oracleMatches(readFileSync(full, "utf8"))) acc.add(id);
-    }
+    const file = e.endsWith(ext) ? readRegularFileSync(full) : undefined;
+    if (file?.kind === "file") for (const id of oracleMatches(file.bytes.toString())) acc.add(id);
+    else if (statSync(full).isDirectory()) collectIds(full, ext, acc);
   }
 }
 

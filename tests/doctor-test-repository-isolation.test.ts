@@ -2,26 +2,51 @@ import { describe, expect, it } from "vitest";
 import {
   analyzeTestRepositoryIsolation,
   checkTestRepositoryIsolation,
-} from "../src/doctor/test-repository-isolation.ts";
+} from "../src/doctor/analyze-test-repository-isolation.ts";
+import { REPOSITORY_READ_CONTRACTS } from "../src/doctor/test-repository-isolation.ts";
 
 describe("doctor test repository isolation", () => {
-  it("U-TESTHYGIENE-013: rejects a new unclassified live repository read", () => {
-    const result = analyzeTestRepositoryIsolation({
+  it("U-TESTHYGIENE-013: derives mode without a ledger row and rejects live root or mixed modes", () => {
+    const isolated = analyzeTestRepositoryIsolation({
+      files: [{ path: "tests/new.test.ts", source: "const root = process" + ".cwd();" }],
+      contracts: {},
+    });
+    expect(isolated.ok).toBe(true);
+    const live = analyzeTestRepositoryIsolation({
       files: [
         {
-          path: "tests/new.test.ts",
-          source: "const root = process" + ".cwd();",
+          path: "tests/live.test.ts",
+          source: "const root = process.cwd(); const live = process.env.INIT_CWD;",
         },
       ],
       contracts: {},
     });
-    expect(result.ok).toBe(false);
-    expect(result.messages).toContain(
-      "test-repository-isolation - violation: unclassified:tests/new.test.ts:repository-read=1",
+    expect(live.ok).toBe(false);
+    expect(live.messages).toContain(
+      "test-repository-isolation - violation: forbidden-live-root-source:tests/live.test.ts",
     );
+    const mixedSource = "const a = headSnapshotRoot(); check(a); const b = process.cwd();";
+    const mixed = analyzeTestRepositoryIsolation({
+      files: [{ path: "tests/mixed.test.ts", source: mixedSource }],
+      contracts: {},
+    });
+    expect(mixed.ok).toBe(false);
+    expect(mixed.messages).toContain(
+      "test-repository-isolation - violation: mixed-mode-undeclared:tests/mixed.test.ts",
+    );
+    const declared = analyzeTestRepositoryIsolation({
+      files: [{ path: "tests/mixed.test.ts", source: mixedSource }],
+      contracts: {
+        "tests/mixed.test.ts": {
+          mode_calls: { head_snapshot: 1, isolated_fixture: 1 },
+          reason: "the HEAD input is compared with an isolated mutation fixture",
+        },
+      },
+    });
+    expect(declared.ok).toBe(true);
   });
 
-  it("U-TESTHYGIENE-024: rejects implicit cwd repository reads without process.cwd", () => {
+  it("U-TESTHYGIENE-024: classifies implicit cwd repository reads by exact count", () => {
     const result = analyzeTestRepositoryIsolation({
       files: [
         {
@@ -30,51 +55,39 @@ describe("doctor test repository isolation", () => {
         },
         { path: "tests/bun.test.ts", source: "Bun.file('src/cli.ts');" },
       ],
-      contracts: {},
+      contracts: {
+        "tests/fs.test.ts": { mode: "isolated_fixture", calls: 1, reason: "literal fs read" },
+        "tests/bun.test.ts": { mode: "isolated_fixture", calls: 1, reason: "literal Bun read" },
+      },
     });
-    expect(result.messages).toEqual(
-      expect.arrayContaining([
-        "test-repository-isolation - violation: unclassified:tests/fs.test.ts:repository-read=1",
-        "test-repository-isolation - violation: unclassified:tests/bun.test.ts:repository-read=1",
-      ]),
-    );
+    expect(result.ok).toBe(true);
   });
 
-  it("U-TESTHYGIENE-025: rejects composed paths and alternate process references", () => {
+  it("U-TESTHYGIENE-025: counts composed paths and alternate process references as isolated reads, live root as hard violation", () => {
     const result = analyzeTestRepositoryIsolation({
       files: [
-        {
-          path: "tests/join.test.ts",
-          source: "readFileSync(join('docs', 'README.md'));",
-        },
-        {
-          path: "tests/resolve.test.ts",
-          source: "readFileSync(resolve('src/cli.ts'));",
-        },
+        { path: "tests/join.test.ts", source: "readFileSync(join('docs', 'README.md'));" },
+        { path: "tests/resolve.test.ts", source: "readFileSync(resolve('src/cli.ts'));" },
         { path: "tests/global.test.ts", source: "globalThis.process.cwd();" },
-        {
-          path: "tests/require.test.ts",
-          source: "require('node:process').cwd();",
-        },
+        { path: "tests/require.test.ts", source: "require('node:process').cwd();" },
         {
           path: "tests/destructure.test.ts",
           source: "const { cwd } = process; cwd();",
         },
       ],
-      contracts: {},
+      contracts: {
+        "tests/join.test.ts": { mode: "isolated_fixture", calls: 1, reason: "join path" },
+        "tests/resolve.test.ts": { mode: "isolated_fixture", calls: 1, reason: "resolve path" },
+        "tests/global.test.ts": { mode: "isolated_fixture", calls: 1, reason: "global process" },
+        "tests/require.test.ts": { mode: "isolated_fixture", calls: 1, reason: "require process" },
+      },
     });
-    expect(result.messages).toEqual(
-      expect.arrayContaining([
-        "test-repository-isolation - violation: unclassified:tests/join.test.ts:repository-read=1",
-        "test-repository-isolation - violation: unclassified:tests/resolve.test.ts:repository-read=1",
-        "test-repository-isolation - violation: unclassified:tests/global.test.ts:repository-read=1",
-        "test-repository-isolation - violation: unclassified:tests/require.test.ts:repository-read=1",
-        "test-repository-isolation - violation: forbidden-live-root-source:tests/destructure.test.ts",
-      ]),
-    );
+    expect(result.messages).toEqual([
+      "test-repository-isolation - violation: forbidden-live-root-source:tests/destructure.test.ts",
+    ]);
   });
 
-  it("U-TESTHYGIENE-029: rejects read aliases, async reads, and bracket live-root access", () => {
+  it("U-TESTHYGIENE-029: canonicalizes read aliases and async reads, rejects bracket live-root access", () => {
     const result = analyzeTestRepositoryIsolation({
       files: [
         {
@@ -92,17 +105,27 @@ describe("doctor test repository isolation", () => {
         { path: "tests/env-bracket.test.ts", source: "process.env['PWD'];" },
         { path: "tests/global-bracket.test.ts", source: "globalThis['process'].cwd();" },
       ],
-      contracts: {},
+      contracts: {
+        "tests/import-alias.test.ts": {
+          mode: "isolated_fixture",
+          calls: 1,
+          reason: "import alias",
+        },
+        "tests/const-alias.test.ts": { mode: "isolated_fixture", calls: 1, reason: "const alias" },
+        "tests/destructure-read.test.ts": {
+          mode: "isolated_fixture",
+          calls: 1,
+          reason: "destructured alias",
+        },
+      },
     });
     expect(result.messages).toEqual(
       expect.arrayContaining([
-        "test-repository-isolation - violation: unclassified:tests/import-alias.test.ts:repository-read=1",
-        "test-repository-isolation - violation: unclassified:tests/const-alias.test.ts:repository-read=1",
-        "test-repository-isolation - violation: unclassified:tests/destructure-read.test.ts:repository-read=1",
         "test-repository-isolation - violation: forbidden-live-root-source:tests/env-bracket.test.ts",
         "test-repository-isolation - violation: forbidden-live-root-source:tests/global-bracket.test.ts",
       ]),
     );
+    expect(result.messages.filter((m) => !m.includes("forbidden-live-root-source"))).toEqual([]);
   });
 
   it("U-TESTHYGIENE-031: does not let a bare headSnapshotRoot decoy satisfy a contract", () => {
@@ -124,10 +147,7 @@ describe("doctor test repository isolation", () => {
   it("U-TESTHYGIENE-035: traces local path/read/process aliases and rejects root decoys", () => {
     const result = analyzeTestRepositoryIsolation({
       files: [
-        {
-          path: "tests/path-alias.test.ts",
-          source: "const p='docs/README.md'; readFileSync(p);",
-        },
+        { path: "tests/path-alias.test.ts", source: "const p='docs/README.md'; readFileSync(p);" },
         {
           path: "tests/local-alias.test.ts",
           source: "function f(){ const load=readFileSync; load('src/cli.ts'); }",
@@ -136,29 +156,25 @@ describe("doctor test repository isolation", () => {
           path: "tests/process-alias.test.ts",
           source: "const p=require('node:process'); p.cwd();",
         },
-        {
-          path: "tests/void-root.test.ts",
-          source: "void headSnapshotRoot();",
-        },
-        {
-          path: "tests/unused-root.test.ts",
-          source: "const unused=headSnapshotRoot();",
-        },
+        { path: "tests/void-root.test.ts", source: "void headSnapshotRoot();" },
+        { path: "tests/unused-root.test.ts", source: "const unused=headSnapshotRoot();" },
       ],
       contracts: {
+        "tests/path-alias.test.ts": { mode: "isolated_fixture", calls: 1, reason: "path alias" },
+        "tests/local-alias.test.ts": { mode: "isolated_fixture", calls: 1, reason: "local alias" },
+        "tests/process-alias.test.ts": {
+          mode: "isolated_fixture",
+          calls: 1,
+          reason: "process alias",
+        },
         "tests/void-root.test.ts": { mode: "head_snapshot", calls: 1, reason: "decoy" },
-        "tests/unused-root.test.ts": { mode: "head_snapshot", calls: 1, reason: "decoy" },
+        "tests/unused-root.test.ts": { mode: "head_snapshot", calls: 1, reason: "decoy two" },
       },
     });
-    expect(result.messages).toEqual(
-      expect.arrayContaining([
-        "test-repository-isolation - violation: unclassified:tests/path-alias.test.ts:repository-read=1",
-        "test-repository-isolation - violation: unclassified:tests/local-alias.test.ts:repository-read=1",
-        "test-repository-isolation - violation: unclassified:tests/process-alias.test.ts:repository-read=1",
-        "test-repository-isolation - violation: stale-contract:tests/void-root.test.ts",
-        "test-repository-isolation - violation: stale-contract:tests/unused-root.test.ts",
-      ]),
-    );
+    expect(result.messages).toEqual([
+      "test-repository-isolation - violation: stale-contract:tests/void-root.test.ts",
+      "test-repository-isolation - violation: stale-contract:tests/unused-root.test.ts",
+    ]);
   });
 
   it("U-TESTHYGIENE-037: separates read provenance modes and rejects derived HEAD mutation sinks", () => {
@@ -336,7 +352,93 @@ describe("doctor test repository isolation", () => {
     );
   });
 
-  it("U-TESTHYGIENE-015: classifies every real repository test access", () => {
+  it("U-TESTHYGIENE-014: a ledger row does not exempt a live root read", () => {
+    const result = analyzeTestRepositoryIsolation({
+      files: [
+        { path: "tests/row.test.ts", source: "process.cwd(); const x = process.env.INIT_CWD;" },
+      ],
+      contracts: {
+        "tests/row.test.ts": { mode: "isolated_fixture", calls: 1, reason: "row with live read" },
+      },
+    });
+    expect(result.messages).toContain(
+      "test-repository-isolation - violation: forbidden-live-root-source:tests/row.test.ts",
+    );
+  });
+
+  it("U-TESTHYGIENE-015: holds on the real repository and closes env alias and unclassified gaps", () => {
     expect(checkTestRepositoryIsolation(process.cwd()).ok).toBe(true);
+    const reasons = Object.values(REPOSITORY_READ_CONTRACTS).map((row) => row.reason);
+    expect(new Set(reasons).size).toBe(reasons.length);
+
+    const dup = analyzeTestRepositoryIsolation({
+      files: [
+        { path: "tests/a.test.ts", source: "process.cwd();" },
+        { path: "tests/b.test.ts", source: "process.cwd();" },
+      ],
+      contracts: {
+        "tests/a.test.ts": { mode: "isolated_fixture", calls: 1, reason: "same sentence" },
+        "tests/b.test.ts": { mode: "isolated_fixture", calls: 1, reason: "same sentence" },
+      },
+    });
+    expect(dup.messages).toContain(
+      "test-repository-isolation - violation: duplicate-reason:same sentence",
+    );
+
+    const aliasSources = [
+      'const env = process.env; readFileSync(resolve(process.cwd(), env.INIT_CWD, "docs/governance/README.md"), "utf8");',
+      'readFileSync(resolve(process.cwd(), process.env.INIT_CWD, "docs/governance/README.md"), "utf8");',
+      "const { INIT_CWD } = process.env; process.cwd();",
+      'const env = process.env; env["INIT_CWD"]; process.cwd();',
+    ];
+    for (const [index, source] of aliasSources.entries()) {
+      const result = analyzeTestRepositoryIsolation({
+        files: [{ path: `tests/alias${index}.test.ts`, source }],
+        contracts: {},
+      });
+      expect(result.messages).toContain(
+        `test-repository-isolation - violation: forbidden-live-root-source:tests/alias${index}.test.ts`,
+      );
+    }
+
+    const unclassified = analyzeTestRepositoryIsolation({
+      files: [
+        {
+          path: "tests/u.test.ts",
+          source: "readFileSync(resolve(process.cwd(), 'a.txt')); readFileSync(unknownPath);",
+        },
+      ],
+      contracts: {},
+    });
+    expect(unclassified.ok).toBe(false);
+    expect(unclassified.messages).toContain(
+      "test-repository-isolation - violation: unclassified-read:tests/u.test.ts",
+    );
+
+    const empty = analyzeTestRepositoryIsolation({
+      files: [{ path: "tests/none.test.ts", source: "const x = 1;" }],
+      contracts: {},
+    });
+    expect(empty.ok).toBe(false);
+  });
+
+  it("U-TESTHYGIENE-015: detects each sink kind with exact mode counts", () => {
+    const files = [
+      {
+        path: "tests/sinks.test.ts",
+        source:
+          "import { readFileSync as r } from 'node:fs'; import { join } from 'node:path'; import { headSnapshotRoot as h } from '../x'; const { readdirSync: ls } = fs; r(join('docs', 'a')); ls('src/lib'); const base = h(); check(base); if (false) check(h()); process.cwd();",
+      },
+    ];
+    const result = analyzeTestRepositoryIsolation({
+      files,
+      contracts: {
+        "tests/sinks.test.ts": {
+          mode_calls: { head_snapshot: 1, isolated_fixture: 3 },
+          reason: "one fixture per sink kind",
+        },
+      },
+    });
+    expect(result.messages).toEqual([expect.stringContaining("test-repository-isolation - OK")]);
   });
 });

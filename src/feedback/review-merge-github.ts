@@ -1,5 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "../github/gh-command.ts";
+import type { HoldFacts } from "./merge-hold.ts";
+import { readGhHoldFacts } from "./merge-hold-github.ts";
 import { GIT_TIMEOUT_MS, rethrowGitTimeout } from "./pr-merge-progress.ts";
 import type { PrObservation } from "./review-dispatch.ts";
 
@@ -14,6 +16,15 @@ export interface GhPrMergePorts {
   reconcileMerge?: (pr: number, approvedHead: string) => MergeReconciliation;
   checkBaselineConflict?: (repoRoot: string, headSha: string) => string | null;
   readMergeCommitTree?: (pr: number) => string | null;
+  /** PR の author と、この merge を実行する admitter の GitHub login。取得できない値は null。 */
+  readAdmission: (pr: number) => AdmissionIdentity;
+  /** hold ラベルの事実 (#2477)。必須。省略は型で許さない。 */
+  readHoldFacts: (pr: number) => HoldFacts;
+}
+
+export interface AdmissionIdentity {
+  author: string | null;
+  admitter: string | null;
 }
 
 type MergeReconciliation = { ok: true } | { ok: false; reason: string };
@@ -227,6 +238,41 @@ function readGhMergeCommitTree(pr: number, runGh: ExecFileSync): string {
   return treeSha;
 }
 
+function readGhAdmission(pr: number, runGh: ExecFileSync): AdmissionIdentity {
+  const login = (raw: unknown): string | null => {
+    const value = String(raw).trim();
+    return value === "" ? null : value;
+  };
+  let author: string | null = null;
+  let admitter: string | null = null;
+  try {
+    const view = JSON.parse(
+      String(
+        runGh("gh", ["pr", "view", String(pr), "--json", "author"], {
+          encoding: "utf8",
+          timeout: GH_COMMAND_TIMEOUT_MS,
+          env: ghCommandEnv(process.env),
+        }),
+      ),
+    ) as { author?: { login?: unknown } | null };
+    author = typeof view.author?.login === "string" ? login(view.author.login) : null;
+  } catch {
+    author = null;
+  }
+  try {
+    admitter = login(
+      runGh("gh", ["api", "user", "--jq", ".login"], {
+        encoding: "utf8",
+        timeout: GH_COMMAND_TIMEOUT_MS,
+        env: ghCommandEnv(process.env),
+      }),
+    );
+  } catch {
+    admitter = null;
+  }
+  return { author, admitter };
+}
+
 export function createGhPrMergePorts(
   dependencies: { execFileSync?: ExecFileSync } = {},
 ): GhPrMergePorts {
@@ -242,5 +288,7 @@ export function createGhPrMergePorts(
     },
     reconcileMerge: (pr, approvedHead) => reconcileGhMerge(pr, approvedHead, runGh),
     readMergeCommitTree: (pr) => readGhMergeCommitTree(pr, runGh),
+    readAdmission: (pr) => readGhAdmission(pr, runGh),
+    readHoldFacts: (pr) => readGhHoldFacts(pr, runGh),
   };
 }

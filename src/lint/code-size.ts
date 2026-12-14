@@ -70,6 +70,11 @@ export interface CodeSizeResult {
   summary: CodeSizeSummary;
 }
 
+export interface ShrinkChange {
+  path: string;
+  kind: "shrunk" | "removed";
+}
+
 /** 関数の本体を測った結果。`extractCodeFunctions` が返し、候補側の抽出にも使う。 */
 export interface CodeFunctionSpan extends CodeFunctionMeasure {
   body: string;
@@ -290,6 +295,87 @@ export function recordForm(measure: CodeMeasure): CodeSizeBaselineRow {
   };
 }
 
+/** #2284: apply only baseline reductions justified by current measurements. */
+export function shrinkCodeSizeBaseline(input: CodeSizeInput): {
+  baseline: CodeSizeBaseline;
+  changes: ShrinkChange[];
+  untouched: string[];
+} {
+  const measures = new Map(
+    input.sources
+      .filter((source) => classifyCodeFile(source.path) !== null)
+      .map((source) => [source.path, measureCodeFile(source)]),
+  );
+  const renamedFrom = new Set(input.renames.map((rename) => rename.from));
+  const untouched = new Set<string>();
+  const next: Record<string, CodeSizeBaselineRow> = {};
+  const changes: ShrinkChange[] = [];
+  for (const rename of input.renames) {
+    if (Object.hasOwn(input.baseline, rename.from)) {
+      untouched.add(rename.from);
+      untouched.add(rename.to);
+    }
+  }
+  for (const path of Object.keys(input.baseline).sort()) {
+    const row = input.baseline[path];
+    if (!row) continue;
+    const measure = measures.get(path);
+    if (!measure) {
+      if (renamedFrom.has(path)) {
+        next[path] = row;
+        untouched.add(path);
+      } else changes.push({ path, kind: "removed" });
+      continue;
+    }
+    if (untouched.has(path)) {
+      next[path] = row;
+      continue;
+    }
+    const measured = recordForm(measure);
+    const grew = (value: number | null, previous: number | null) =>
+      value !== null && (previous === null || value > previous);
+    if (grew(measured.lines, row.lines) || grew(measured.functionExcess, row.functionExcess)) {
+      next[path] = row;
+      untouched.add(path);
+      continue;
+    }
+    const reduced = {
+      lines:
+        row.lines !== null && (measured.lines === null || measured.lines < row.lines)
+          ? measured.lines
+          : row.lines,
+      functionExcess:
+        row.functionExcess !== null &&
+        (measured.functionExcess === null || measured.functionExcess < row.functionExcess)
+          ? measured.functionExcess
+          : row.functionExcess,
+    };
+    if (reduced.lines === null && reduced.functionExcess === null) {
+      changes.push({ path, kind: "removed" });
+    } else {
+      next[path] = reduced;
+      if (reduced.lines !== row.lines || reduced.functionExcess !== row.functionExcess) {
+        changes.push({ path, kind: "shrunk" });
+      }
+    }
+  }
+  for (const measure of measures.values()) {
+    if (
+      !Object.hasOwn(input.baseline, measure.path) &&
+      checkMeasure(measure, undefined).length > 0
+    ) {
+      untouched.add(measure.path);
+    }
+  }
+  return {
+    baseline: Object.fromEntries(
+      Object.entries(next).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
+    ),
+    changes: changes.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)),
+    untouched: [...untouched].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+  };
+}
+
 const finding = (path: string, kind: string, reason: string): CodeSizeFinding => ({
   path,
   kind,
@@ -417,66 +503,6 @@ export function analyzeCodeSize(input: CodeSizeInput): CodeSizeResult {
       baseline: Object.keys(input.baseline).length,
     },
   };
-}
-
-const topicOf = (name: string): string =>
-  name
-    .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
-    .replace(/[^A-Za-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")
-    .toLowerCase() || "split";
-
-/** §7: 超過行数を埋めるまでトップレベルの文を後ろから選ぶ (最低 1 個)。 */
-function splitGuidance(measure: CodeMeasure, over: number): string {
-  const selected: CodeStatementMeasure[] = [];
-  let sum = 0;
-  for (let index = measure.topLevel.length - 1; index >= 0; index--) {
-    if (selected.length > 0 && sum >= over) break;
-    const statement = measure.topLevel[index];
-    if (statement === undefined) break;
-    selected.unshift(statement);
-    sum += statement.lines;
-  }
-  if (selected.length === 0) return "分ける宣言が無い";
-  const list = selected.map((item) => `${item.name} (${item.lines} 行)`).join(", ");
-  const topic = topicOf(selected[0]?.name ?? "split");
-  if (measure.codeClass === "tests") {
-    return `宣言 ${list} を tests/${topic}.test.ts へ分ける`;
-  }
-  const segments = measure.path.split("/");
-  const module = segments.slice(1, -1).join("/") || (segments.at(-1) ?? "").replace(/\.\w+$/, "");
-  return `宣言 ${list} を src/${module}/${topic}.ts へ移し、対のテストを tests/${topic}.test.ts へ分ける`;
-}
-
-/** §6 / §7: finding を人が読む行にする。末尾に `checked=... over=... stale=... baseline=...` を付ける。 */
-export function codeSizeMessages(input: CodeSizeInput, result: CodeSizeResult): string[] {
-  const sources = new Map(input.sources.map((source) => [source.path, source]));
-  const messages: string[] = [];
-  for (const item of result.findings) {
-    const source = sources.get(item.path);
-    if (item.kind !== REQUIRED || source === undefined) {
-      messages.push(`${item.path}:${item.kind}:${item.reason}`);
-      continue;
-    }
-    const measure = measureCodeFile(source);
-    const allowed = allowedValues(measure.codeClass, input.baseline[item.path]);
-    const excess = measure.functionExcess ?? 0;
-    messages.push(
-      `${item.path}:${item.kind}:${item.reason} lines=${measure.lines}/${allowed.lines} functionExcess=${excess}/${allowed.functionExcess}`,
-    );
-    const over = measure.lines - (allowed.lines ?? 0);
-    if (over > 0) messages.push(`  ファイル: ${splitGuidance(measure, over)}`);
-    if (excess > (allowed.functionExcess ?? 0)) {
-      for (const fn of measure.overFunctions) {
-        messages.push(
-          `  関数: ${fn.name} (${fn.line} 行目、${fn.lines}/${FUNCTION_LIMIT} 行) を helper へ分ける`,
-        );
-      }
-    }
-  }
-  const { checked, over, stale, baseline } = result.summary;
-  messages.push(`checked=${checked} over=${over} stale=${stale} baseline=${baseline}`);
-  return messages;
 }
 
 const isCount = (value: unknown): value is number | null =>

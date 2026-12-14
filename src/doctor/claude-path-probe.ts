@@ -1,11 +1,9 @@
 import { type SpawnSyncReturns, spawnSync } from "node:child_process";
-import { accessSync, constants, statSync } from "node:fs";
 import { posix, win32 } from "node:path";
+import { findOnPath } from "../runtime/path-lookup.ts";
 
 export type PathClaudeProbe = { kind: "not_found" } | { kind: "found"; version: string | null };
 
-const WINDOWS_EXTENSIONS = [".exe", ".com", ".cmd", ".bat"];
-const DEFAULT_PATHEXT = ".COM;.EXE;.BAT;.CMD";
 const FOUND_UNREADABLE: PathClaudeProbe = { kind: "found", version: null };
 
 // Windows の env は大小無視で引く (写した env は key の大小を保つ)。
@@ -19,47 +17,9 @@ function isAbsoluteEntry(entry: string, windows: boolean): boolean {
   return windows ? /^(?:[A-Za-z]:[\\/]|\\\\)/.test(entry) : posix.isAbsolute(entry);
 }
 
-function isRegularFile(path: string): boolean {
-  try {
-    return statSync(path).isFile();
-  } catch {
-    return false;
-  }
-}
-
-function isExecutableFile(path: string): boolean {
-  try {
-    accessSync(path, constants.X_OK);
-    return isRegularFile(path);
-  } catch {
-    return false;
-  }
-}
-
-/** L6 claude-version-probe §3: PATH を自分で走査し、最初の候補の絶対 path を 1 つ返す。 */
+/** L6 claude-version-probe §3: PATH の走査は runtime の findOnPath と共有する (#1694 D1)。 */
 function resolveCandidate(env: NodeJS.ProcessEnv, windows: boolean): string | null {
-  const pathValue = envValue(env, "PATH", windows) ?? envValue(env, "Path", windows) ?? "";
-  const entries = pathValue
-    .split(windows ? ";" : ":")
-    .filter((entry) => entry !== "" && isAbsoluteEntry(entry, windows));
-  if (!windows) {
-    for (const dir of entries) {
-      const file = posix.join(dir, "claude");
-      if (isExecutableFile(file)) return file;
-    }
-    return null;
-  }
-  const pathExt = (envValue(env, "PATHEXT", windows) ?? DEFAULT_PATHEXT)
-    .split(";")
-    .map((ext) => ext.toLowerCase())
-    .filter((ext) => WINDOWS_EXTENSIONS.includes(ext));
-  for (const dir of entries) {
-    for (const ext of pathExt) {
-      const file = win32.join(dir, `claude${ext}`);
-      if (isRegularFile(file)) return file;
-    }
-  }
-  return null;
+  return findOnPath({ command: "claude", env, platform: windows ? "win32" : "linux" });
 }
 
 function windowsCommandShell(env: NodeJS.ProcessEnv): string | null {

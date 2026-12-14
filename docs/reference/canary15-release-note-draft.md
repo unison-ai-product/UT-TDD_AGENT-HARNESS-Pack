@@ -1,16 +1,16 @@
 # v0.2.0-canary.15 リリースノート (下書き)
 
-> 状態: **下書き (準備段階、2026-12-07 朝の時点)**。2026-12-04 の下書きを、12/7 朝の main (`e8de1c457967f2a20793dd482680ca8ff454a510`) の merge の状況で書き直しました。未確定の値は `<TBD:...>` で置いています。公開する SHA が決まり、公開前の受入 (pack-release-runbook.md §2〜§6) を終えるまで埋めません。公開は PO の承認後で、まだ公開していません。公開 Issue は #2236 です。構成は `canary14-release-note-draft.md` に合わせています (版ごとに 1 ファイル)。
+> 状態: **公開済み (2026-12-07、PO 承認 14:55 JST)**。公開した release: https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack/releases/tag/v0.2.0-canary.15 。固定した source の SHA (0f9c7753) で公開前の受入 (pack-release-runbook.md §2〜§6) を行い、公開の条件をすべて満たしてから公開しました。受入の結果は #2236 のコメントにあります。Pack の PR (unison-ai-product/UT-TDD_AGENT-HARNESS-Pack#45) は公開の時点で未 merge で、merge は control が別途行います (tag は C2 に付けています)。構成は `canary14-release-note-draft.md` に合わせています (版ごとに 1 ファイル)。
 >
-> merge されていない PR の内容は、「入った」と書きません。12/7 13:00 JST 時点で open の PR (#2240 / #2241。#2255 は 11:37 JST、#2257 は 12:03 JST、#2232 は 12:59 JST に merge 済み) が公開する head より前に merge された場合は、この下書きを書き直します。
+> merge されていない PR の内容は、「入った」と書きません。#2240 / #2241 は、公開する SHA (0f9c7753) の時点で open のままで、canary.15 には入っていません。
 
 - tag: `v0.2.0-canary.15` (prerelease。`latest` は変えません)
 - 主題: 記録の版互換 (FR-079)、canary.14 から送った 3 件、CI の step の配線 (AC-096 / AC-100)。実際に入ったものは、下の「変更点」の各節の状態で確かめてください
-- 固定した source の SHA: `<TBD:公開する source commit の 40 桁。12/7 朝の候補は e8de1c457967f2a20793dd482680ca8ff454a510 (その push の harness-check run 47731685921 は success)>`
-- C1 (Pack の commit) の SHA: `<TBD:C1 の 40 桁>`
-- C2 (`release/` の manifest) の SHA: `<TBD:C2 の 40 桁>`
-- 直前の Pack main の SHA (`c2-manifest --previous`): `<TBD:previous の 40 桁>`
-- ビルド入力の件数: `<TBD:件数>` 件 (`pack-release-runbook.md` §4.1 の照合で、全件 `ok` であること。12/4 のリハーサルは 52 件)
+- 固定した source の SHA: `0f9c7753758552d160b6f496078d28c3e2210992` (#2232 の merge commit `efd9e98ab` と #2224 の `e8de1c457` を含む)
+- C1 (Pack の commit) の SHA: `1f9cc3f7a7e1fee889117db2906b8af30754c6cb`
+- C2 (`release/` の manifest) の SHA: `f8329811de0fcc4b6c1caadf9daa1e75bae7f104` (release id `rel-sha256:4ecbb984274c0894e42b7f2d5b0e0f95d6f7003d40802dc913e355ebe5f4f029`)
+- 直前の Pack main の SHA (`c2-manifest --previous`): `076e5ca29794b95b9ec709baff67fc792264ec6b`
+- ビルド入力の件数: 52 件 (`pack-release-runbook.md` §4.1 の照合で、全件 `ok` であったこと)
 - 版の文字列: `package.json` の `version` は `0.2.0-canary.1` のままです (U-RELVER-001 が固定。canary.8 以降、版ごとの bump はしていません)。公開版の識別は tag (`--tag v0.2.0-canary.15`) で行います。
 
 ## 公開の条件 (2026-12-07 に control が確定、#2236)
@@ -34,12 +34,12 @@
 | AC-084 slice B (FR-071) | CI での canary.10 からの in-place 版上げ | 12/4 に PR head で両 OS が pass、12/7 に main へ merge し main の push でも両 OS が success (下の節に事実を記載) | **合格** (control 判定 2026-12-07。12/4 に PR head で両 OS green、main への merge は 12/7。下の節を参照) |
 | AC-098 (FR-082) | `ut-tdd roadmap next` | #2228 (slice 1) は merge 済み。取得の層 (#2241、head `956e4489`) は 12/7 13:00 JST 時点で open。CI は全 success で CLEAN だが未 merge。部分 | **部分合格** (slice 1 のみ。取得の層は未実装。canary.16 へ送る。canary.14 → 15 → 16 の 2 回目の持ち越し) |
 | AC-077 G2 (FR-064) | 実 CI での 021 / 022 | #2240 (head `fc8e6675`) は 12/7 13:00 JST 時点で open。CI 実行中で未 merge。未達 | **未達** (canary.16 へ送る。canary.14 → 15 → 16 の 2 回目の持ち越し) |
-| AC-096 の CI step (FR-080) | `regenerate --check` の CI での fail | 設計 (#2230) は merge 済み。配線 (#2232) は 12/7 12:59:34 JST に merge 済み (merge commit `efd9e98ab0bf2f2251bb70f851b7cb853b444c8d`、全 CI success、run 47743407037)。13:00 JST の締めに間に合った | **合格** (条件: 公開する SHA が #2232 の merge commit `efd9e98ab0bf2f2251bb70f851b7cb853b444c8d` を含む。公開前に確認する) |
-| AC-100 の CI step (FR-084) | `autofix --check --base` の CI の step | #2224 が main に merge 済み (`e8de1c457967f2a20793dd482680ca8ff454a510`) | **合格** (条件: 公開する head が `e8de1c457` を含み、その head の harness-check が Green。公開前に確認する) |
+| AC-096 の CI step (FR-080) | `regenerate --check` の CI での fail | 設計 (#2230) は merge 済み。配線 (#2232) は 12/7 12:59:34 JST に merge 済み (merge commit `efd9e98ab0bf2f2251bb70f851b7cb853b444c8d`、全 CI success、run 47743407037)。13:00 JST の締めに間に合った | **合格** (公開する SHA `0f9c7753` は #2232 の merge commit `efd9e98ab0bf2f2251bb70f851b7cb853b444c8d` を含む。確認済み) |
+| AC-100 の CI step (FR-084) | `autofix --check --base` の CI の step | #2224 が main に merge 済み (`e8de1c457967f2a20793dd482680ca8ff454a510`) | **合格** (公開する head `0f9c7753` は `e8de1c457` を含み、その head の harness-check は success (run 47753579064)) |
 
 ## 変更点
 
-> **列車方式**: canary.14 の source SHA (`7b9400087131b194ade1bbb22e91e141089c0093`) から、12/7 朝の main (`e8de1c457`) までの `git log --first-parent --merges` で同乗した変更を、下の「同乗した変更の一覧」に載せました。公開する SHA を固定した時点で、この一覧を作り直します。
+> **列車方式**: canary.14 の source SHA (`7b9400087131b194ade1bbb22e91e141089c0093`) から、公開する SHA (`0f9c7753`) までの `git log --first-parent --merges` で同乗した変更を、下の「同乗した変更の一覧」に載せました。
 
 ### 記録の版互換と rollback の限界 (FR-079 / AC-095、#2098)
 
@@ -85,7 +85,7 @@
 
 - canary.15 の出口外 (#2196 の PO 決定 C')。工程④の凍結の入口条件に移りました (README 版2.14、#2243 は merge 済み)。移動表の形式と置き場の草案: #2244 (merge 済み、凍結は別途)。
 
-### 同乗した変更の一覧 (7b940008..e8de1c457、first-parent の merge)
+### 同乗した変更の一覧 (7b940008..0f9c7753、first-parent の merge)
 
 | PR | merge commit | 内容 |
 |---|---|---|
@@ -108,6 +108,18 @@
 | #2233 | `5da15d4b6` | CI の in-place 版上げ workflow (#2066 slice B) |
 | #2253 | `84d434405` | FR-079 の単体検証結果と残る受入の記録 (#2098) |
 | #2224 | `e8de1c457` | 自動修正の検査を CI に配線 (FR-084、#2074) |
+| #2255 | `2767af71b` | consumer runtime の rollback 経路の L6/L7 契約 (#481) |
+| #2264 | `eecb03882` | E4 receipt の観測区間と拒否文言 (#2163) |
+| #2260 | `170045484` | AC-077 (d) の executed_ats の供給元 (#2249) |
+| #2257 | `e4c39b54c` | E4 の拒否文言と観測時刻の照合の Red (#2163) |
+| #2273 | `08a5b87c0` | #867 の version 表示の設計の改訂 |
+| #2261 | `14fd35664` | RSUPG-016 を旧版 Release の再実体化として定め直す (#481) |
+| #2232 | `efd9e98ab` | regenerate --check を CI に配線 (FR-080、#2159) |
+| #2254 | `ae0aa7831` | codemod と影響範囲の計測の契約 (#2237) |
+| #2267 | `45d52d237` | E4 receipt を独立した host 観測に照合する (#2163) |
+| #2263 | `d698fdb15` | win32 の directory fsync の許容 (#481) |
+| #2245 | `191e1fddb` | roadmap-next の snapshot の形と取得の層の入口 (#2125) |
+| #2265 | `0f9c77537` | canary.15 リリースノート草稿の更新 |
 
 ## 未検証
 
@@ -129,9 +141,10 @@ AC-084 slice B と AC-096 の CI step は合格のため、送りません。
 ## 既知の制限
 
 - release asset から入れた環境では、`ut-tdd status` の更新通知が動きません (#867)。新しい版は Pack の Releases を Watch して知ってください。
-- **導入済み runtime で `ut-tdd --version` が `0.0.0` を表示します** (canary.14 以降で確認、canary.15 でも未修正。#867)。release asset から入れた環境の実行世代の識別 (bundle manifest) には、不透明な `release_id` (`rel-sha256:...`) と `materializer_version` だけがあり、tag (`v0.2.0-canary.N`) を持つ項目がありません。動作・更新には影響なし (canary.15 の候補の asset を新しい consumer に入れて確かめました。`ut-tdd status` の更新の行は `update: check skipped (harness package.json unreadable)` で、誤った更新の案内は出ません。更新通知が動かないことは上の項目と同じです)。`<TBD:公開する SHA の asset で同じ確認を取り直す (12/7 の確認は 12/4 のリハーサルの asset (source fe6426d3) で行った)>`
-  - 入っている版の確かめ方: `.ut-tdd/runtime/activation/active.json` の `bundle_path` が指す directory の `bundle-manifest.json` の `release_id` を、Pack の公開 tag の `release/manifest.yaml` の release id と照合します。canary.15 の `release_id` は `<TBD:公開する C2 の release id>` です。導入に使った asset 名と consumer anchor (`--expected-consumer-digest` に渡した値) でも確かめられます。
+- **導入済み runtime で `ut-tdd --version` が `0.0.0` を表示します** (canary.14 以降で確認、canary.15 でも未修正。#867)。release asset から入れた環境の実行世代の識別 (bundle manifest) には、不透明な `release_id` (`rel-sha256:...`) と `materializer_version` だけがあり、tag (`v0.2.0-canary.N`) を持つ項目がありません。動作・更新には影響なし (canary.15 の候補の asset を新しい consumer に入れて確かめました。`ut-tdd status` の更新の行は `update: check skipped (harness package.json unreadable)` で、誤った更新の案内は出ません。更新通知が動かないことは上の項目と同じです)。公開する SHA の asset で取り直した確認でも同じでした (`--version` は `0.0.0`、更新の行は上のとおり)。
+  - 入っている版の確かめ方: `.ut-tdd/runtime/activation/active.json` の `bundle_path` が指す directory の `bundle-manifest.json` の `release_id` を、Pack の公開 tag の `release/manifest.yaml` の release id と照合します。canary.15 の `release_id` は `rel-sha256:4ecbb984274c0894e42b7f2d5b0e0f95d6f7003d40802dc913e355ebe5f4f029` です。導入に使った asset 名と consumer anchor (`--expected-consumer-digest` に渡した値) でも確かめられます。
   - canary.16 で修正予定 (#867)。Windows で確認、他 OS は未検証。
+- **canary.7 → canary.11 → canary.14 と上げた環境は、canary.15 への in-place 更新で setup-smoke が 22/23 になります** (#2317、unison-ai-product/UT-TDD_AGENT-HARNESS-Pack#24)。canary.7 由来の agent-guard の登録 (旧い statusMessage、1 つ前の resolver、timeout 60) を、版上げの移行が書き換えないためです。canary.15 では未修正で、canary.16 で修正する予定です。canary.14 を新しく入れた環境からの更新は 23/23 です。
 - **linked worktree は版上げの対象外です** (#2018)。main を上げても、linked worktree は旧版のまま動きます。
 - canary.6 以前の環境は、「新しい clone へ入れ直す手順」を使ってください。canary.7 より前の launcher との互換は試していません。
 - 動作保証は Windows だけです。macOS は検証していません。Linux / WSL2 はベストエフォートです (#928)。
@@ -150,17 +163,17 @@ canary.14 は、main root でのその場の版上げに対応しています。
 
 3. `node .ut-tdd/bin/ut-tdd.mjs doctor --setup-smoke` が `OK (checked=23, failed=0)` になることを確かめます。
 
-launcher は書き換えません。`<TBD:公開する SHA の受入で、.ut-tdd/bin/ut-tdd.mjs の sha256 が更新の前後で同じであること>`
+launcher は書き換えません。canary.14 の launcher はそのまま使えます (公開する SHA の受入で、`.ut-tdd/bin/ut-tdd.mjs` の sha256 が更新の前後で同じであることを確かめました)。
 
 ### 公開前の受入の結果 (#2236 のコメント)
 
 | 項目 | 結果 |
 |---|---|
-| `doctor --setup-smoke` (canary.14 から in-place) | `<TBD:checked=?, failed=?>` (23/23 が条件) |
-| `.claude/settings.json` の差分 | `<TBD:差分の要約>` |
-| 005B (in-place で上げた consumer) | `<TBD:ok / 件数>` |
-| 公開する head の harness-check | `<TBD:run の結論と URL>` (Green が条件) |
-| 旧 pointer への戻し | `<TBD:戻した後の status と setup-smoke>` |
+| `doctor --setup-smoke` (canary.14 から in-place) | **23/23** (`checked=23, failed=0`)。rollback 後も 23/23 (23/23 が条件) |
+| `.claude/settings.json` の差分 | 差分なし (canary.14 で guard 登録は移行済み)。rollback 後の settings は更新前と `cmp` で一致 |
+| 005B (in-place で上げた consumer) | PASS (16/16 ok。forced timeout を全 guard で host 経由で観測。`.git/index.lock` は残らない) |
+| 公開する head の harness-check | **success** (https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/actions/runs/47753579064 の attempt 3) (Green が条件) |
+| 旧 pointer への戻し | 旧 pointer に戻した後も `status` が exit 0、setup-smoke 23/23 |
 
 ## 戻す手順 (rollback)
 
@@ -191,10 +204,10 @@ launcher は書き換えません。`<TBD:公開する SHA の受入で、.ut-td
 
 | asset | sha256 |
 |---|---|
-| `v0.2.0-canary.15.tar.gz` | `<TBD:sha256>` |
-| `v0.2.0-canary.15.tar.gz.sha256` | `<TBD:sha256>` |
-| `v0.2.0-canary.15.ut-tdd.mjs` | `<TBD:sha256>` |
-| `v0.2.0-canary.15.consumer-runtime.json` | `<TBD:sha256>` |
-| `v0.2.0-canary.15.consumer.sha256` | `<TBD:sha256>` |
+| `v0.2.0-canary.15.tar.gz` | `6eaf4cb6c03a57bfcad992156d12190a6238ac829fee52d976df81b3e51593d2` |
+| `v0.2.0-canary.15.tar.gz.sha256` | `86c6765103f8825814eb65cc4a39e5447dba8626674367884903d08e296525ba` |
+| `v0.2.0-canary.15.ut-tdd.mjs` | `569f09083b1f66cf549feacf250b6f39d3da8c49d5eca8ffed33d2b9c5be5434` |
+| `v0.2.0-canary.15.consumer-runtime.json` | `3a4b0b3eb3de101f95984d24edd61aa567ff761258112e92185122f7a6f15de8` |
+| `v0.2.0-canary.15.consumer.sha256` | `61f10f58a982c079c580d8f850fffe2ce0d6168936b0570e3d7ad9fe62feefdd` |
 
-consumer anchor (`sha256:...`): `<TBD:sha256: を付けた consumer anchor。package の JSON の consumerAnchorDigest>`
+consumer anchor (`sha256:...`): `sha256:61f10f58a982c079c580d8f850fffe2ce0d6168936b0570e3d7ad9fe62feefdd` (`package` の JSON の `consumerAnchorDigest`。`sha256:` を付けた形で `--expected-consumer-digest` に渡す。`consumer.sha256` の sha256 と同じ値)

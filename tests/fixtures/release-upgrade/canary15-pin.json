@@ -1,0 +1,113 @@
+{
+  "repository": "unison-ai-product/UT-TDD_AGENT-HARNESS-Pack",
+  "tag": "v0.2.0-canary.15",
+  "tag_commit_sha": "f8329811de0fcc4b6c1caadf9daa1e75bae7f104",
+  "consumer_anchor": "sha256:61f10f58a982c079c580d8f850fffe2ce0d6168936b0570e3d7ad9fe62feefdd",
+  "assets": [
+    {
+      "name": "v0.2.0-canary.15.tar.gz",
+      "sha256": "sha256:6eaf4cb6c03a57bfcad992156d12190a6238ac829fee52d976df81b3e51593d2",
+      "evidence": [
+        {
+          "kind": "release-api",
+          "sha256": "sha256:6eaf4cb6c03a57bfcad992156d12190a6238ac829fee52d976df81b3e51593d2",
+          "reference": "https://api.github.com/repos/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack/releases/tags/v0.2.0-canary.15 (assets[].digest)"
+        },
+        {
+          "kind": "issue-comment",
+          "sha256": "sha256:6eaf4cb6c03a57bfcad992156d12190a6238ac829fee52d976df81b3e51593d2",
+          "reference": "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/2236#issuecomment-7472949044"
+        },
+        {
+          "kind": "release-note",
+          "sha256": "sha256:6eaf4cb6c03a57bfcad992156d12190a6238ac829fee52d976df81b3e51593d2",
+          "reference": "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack/releases/tags/v0.2.0-canary.15 (5 つの asset と sha256 の表)"
+        }
+      ]
+    },
+    {
+      "name": "v0.2.0-canary.15.tar.gz.sha256",
+      "sha256": "sha256:86c6765103f8825814eb65cc4a39e5447dba8626674367884903d08e296525ba",
+      "evidence": [
+        {
+          "kind": "release-api",
+          "sha256": "sha256:86c6765103f8825814eb65cc4a39e5447dba8626674367884903d08e296525ba",
+          "reference": "https://api.github.com/repos/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack/releases/tags/v0.2.0-canary.15 (assets[].digest)"
+        },
+        {
+          "kind": "issue-comment",
+          "sha256": "sha256:86c6765103f8825814eb65cc4a39e5447dba8626674367884903d08e296525ba",
+          "reference": "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/2236#issuecomment-7472949044"
+        },
+        {
+          "kind": "release-note",
+          "sha256": "sha256:86c6765103f8825814eb65cc4a39e5447dba8626674367884903d08e296525ba",
+          "reference": "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack/releases/tags/v0.2.0-canary.15 (5 つの asset と sha256 の表)"
+        }
+      ]
+    },
+    {
+      "name": "v0.2.0-canary.15.ut-tdd.mjs",
+      "sha256": "sha256:569f09083b1f66cf549feacf250b6f39d3da8c49d5eca8ffed33d2b9c5be5434",
+      "evidence": [
+        {
+          "kind": "release-api",
+          "sha256": "sha256:569f09083b1f66cf549feacf250b6f39d3da8c49d5eca8ffed33d2b9c5be5434",
+          "reference": "https://api.github.com/repos/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack/releases/tags/v0.2.0-canary.15 (assets[].digest)"
+        },
+        {
+          "kind": "issue-comment",
+          "sha256": "sha256:569f09083b1f66cf549feacf250b6f39d3da8c49d5eca8ffed33d2b9c5be5434",
+          "reference": "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/2236#issuecomment-7472949044"
+        },
+        {
+          "kind": "release-note",
+          "sha256": "sha256:569f09083b1f66cf549feacf250b6f39d3da8c49d5eca8ffed33d2b9c5be5434",
+          "reference": "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack/releases/tags/v0.2.0-canary.15 (5 つの asset と sha256 の表)"
+        }
+      ]
+    },
+    {
+      "name": "v0.2.0-canary.15.consumer-runtime.json",
+      "sha256": "sha256:3a4b0b3eb3de101f95984d24edd61aa567ff761258112e92185122f7a6f15de8",
+      "evidence": [
+        {
+          "kind": "release-api",
+          "sha256": "sha256:3a4b0b3eb3de101f95984d24edd61aa567ff761258112e92185122f7a6f15de8",
+          "reference": "https://api.github.com/repos/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack/releases/tags/v0.2.0-canary.15 (assets[].digest)"
+        },
+        {
+          "kind": "issue-comment",
+          "sha256": "sha256:3a4b0b3eb3de101f95984d24edd61aa567ff761258112e92185122f7a6f15de8",
+          "reference": "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/2236#issuecomment-7472949044"
+        },
+        {
+          "kind": "release-note",
+          "sha256": "sha256:3a4b0b3eb3de101f95984d24edd61aa567ff761258112e92185122f7a6f15de8",
+          "reference": "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack/releases/tags/v0.2.0-canary.15 (5 つの asset と sha256 の表)"
+        }
+      ]
+    },
+    {
+      "name": "v0.2.0-canary.15.consumer.sha256",
+      "sha256": "sha256:61f10f58a982c079c580d8f850fffe2ce0d6168936b0570e3d7ad9fe62feefdd",
+      "evidence": [
+        {
+          "kind": "release-api",
+          "sha256": "sha256:61f10f58a982c079c580d8f850fffe2ce0d6168936b0570e3d7ad9fe62feefdd",
+          "reference": "https://api.github.com/repos/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack/releases/tags/v0.2.0-canary.15 (assets[].digest)"
+        },
+        {
+          "kind": "issue-comment",
+          "sha256": "sha256:61f10f58a982c079c580d8f850fffe2ce0d6168936b0570e3d7ad9fe62feefdd",
+          "reference": "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/2236#issuecomment-7472949044"
+        },
+        {
+          "kind": "release-note",
+          "sha256": "sha256:61f10f58a982c079c580d8f850fffe2ce0d6168936b0570e3d7ad9fe62feefdd",
+          "reference": "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack/releases/tags/v0.2.0-canary.15 (5 つの asset と sha256 の表)"
+        }
+      ]
+    }
+  ]
+}

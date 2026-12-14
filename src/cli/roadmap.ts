@@ -174,7 +174,7 @@ export function registerRoadmapCommands(program: Command): void {
       process.exitCode = result.exitCode;
     });
 
-  registerRoadmapNextCommand(roadmap, { io, catalog });
+  registerRoadmapNextCommand(roadmap, { io, catalog, root });
 
   roadmap
     .command("status")

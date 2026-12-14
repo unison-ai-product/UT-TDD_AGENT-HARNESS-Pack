@@ -4,7 +4,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readdirSync,
-  readFileSync,
   realpathSync,
   rmSync,
   statSync,
@@ -20,6 +19,7 @@ import { loadMemoryEntries, type MemoryEntry, parseMemoryFile } from "../src/mem
 import { LEGACY_MEMORY_ARCHIVE_ROOT, sha256Hex } from "../src/memory/legacy-archive-manifest.ts";
 import { loadMemoryCorpus, readMemory } from "../src/memory/service.ts";
 import { defaultHarnessDbPath, openHarnessDb } from "../src/state-db/index.ts";
+import { readFileWithStat } from "./support/fs-handle.ts";
 import { gitTextTrimmedDefaultStdio as git } from "./support/git.ts";
 import { describe, expect, heavyAfterAll, it } from "./support/hook-bounds.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
@@ -128,11 +128,10 @@ function createFixture(): Fixture {
 function snapshotDigests(dir: string): Map<string, string> {
   const out = new Map<string, string>();
   const walk = (d: string): void => {
-    for (const name of readdirSync(d)) {
-      const full = join(d, name);
-      const stat = statSync(full);
-      if (stat.isDirectory()) walk(full);
-      else out.set(relative(dir, full), sha256Hex(readFileSync(full)));
+    for (const entry of readdirSync(d, { withFileTypes: true })) {
+      const full = join(d, entry.name);
+      if (entry.isDirectory()) walk(full);
+      else out.set(relative(dir, full), sha256Hex(readFileWithStat(full).bytes));
     }
   };
   walk(dir);

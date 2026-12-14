@@ -11,7 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { setTimeout } from "node:timers/promises";
-import { removeTestTree } from "./temp-tree.ts";
+import { removeTestTree, writeFileIfAbsent } from "./temp-tree.ts";
 
 const gitTimeoutMs = 25_000;
 const tempPrefix = "ut-tdd-hook-git-locks-";
@@ -249,7 +249,7 @@ export async function interruptWorkGuardStatus() {
     }
     return { lockStayed, addStatus: staged.status };
   } finally {
-    if (!existsSync(release)) writeFileSync(release, "release");
+    writeFileIfAbsent(release, "release");
     if (child?.exitCode === null && child.signalCode === null) child.kill();
     await closed?.catch(() => {});
     if (existsSync(ready) && !existsSync(done)) await waitForFile(done);

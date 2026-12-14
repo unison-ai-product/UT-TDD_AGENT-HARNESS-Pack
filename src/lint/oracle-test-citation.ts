@@ -1,5 +1,6 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { readRegularFileSync } from "../shared/fs.ts";
 
 const ORACLE_ID = /(?<![A-Z0-9-])(?:U|IT|ST|P|M)-[A-Z0-9]+(?:-[A-Z0-9]+)*-[0-9]{2,3}(?![A-Z0-9-])/g;
 const TEST_CALLS = new Set(["describe", "it", "test"]);
@@ -221,13 +222,14 @@ function collectCitationSites(
     }
     for (const entry of entries) {
       const full = join(dir, entry);
-      if (statSync(full).isDirectory()) {
-        walk(full);
-      } else if (entry.endsWith(".ts")) {
+      const file = entry.endsWith(".ts") ? readRegularFileSync(full) : undefined;
+      if (file?.kind === "file") {
         const relativePath = full.slice(repoRoot.length + 1).replaceAll("\\", "/");
         sites.push(
-          ...scanTestLabels(readFileSync(full, "utf8"), relativePath, { idPattern, modifiers }),
+          ...scanTestLabels(file.bytes.toString("utf8"), relativePath, { idPattern, modifiers }),
         );
+      } else if (statSync(full).isDirectory()) {
+        walk(full);
       }
     }
   };

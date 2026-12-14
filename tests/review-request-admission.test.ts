@@ -169,7 +169,7 @@ function runCli(
   return { exitCode, stderr: stderr.join(""), stdout: stdout.join(""), spawnCalls };
 }
 
-function base(execute: boolean, head = HEAD): string[] {
+function base(execute: boolean, head = HEAD, authorModel = "gpt-6-luna"): string[] {
   return [
     "--role",
     "blind-reviewer",
@@ -177,7 +177,7 @@ function base(execute: boolean, head = HEAD): string[] {
     "probe admission",
     ...(execute ? ["--execute"] : []),
     "--review-pr",
-    String(PR),
+    ...[String(PR), "--review-author-model", authorModel],
     "--review-head",
     head,
   ];
@@ -218,6 +218,8 @@ function gate(head = HEAD) {
     pr: PR,
     now: () => "2026-11-11T02:00:00.000Z",
     ports: {
+      readAdmission: () => ({ author: "alice", admitter: "bob" }),
+      readHoldFacts: () => ({ prLabels: [], issues: [], unreadable: [], labelsReadable: true }),
       getPullRequest: () => ({
         pr: PR,
         headSha: head,
@@ -239,6 +241,7 @@ function expectRejectedWithoutWrite(result: CliResult, reason: string): void {
 }
 
 describe("review request admission (issue #1600)", () => {
+  // trace: UTV4-AC-066 (d) 同 family の reviewer を deny する。
   it("U-RVADM-001: 族分離の拒否は request を残さない", () => {
     const result = runCli("claude", "claude", [
       ...base(true),
@@ -333,7 +336,7 @@ describe("review request admission (issue #1600)", () => {
 
   it("U-RVADM-006: codex runtime でも明示の claude が記録される", () => {
     runCli("codex", "codex", [
-      ...base(true),
+      ...base(true, HEAD, "claude-sonnet-5-5"),
       "--review-revision",
       "r1",
       "--review-author-family",
@@ -443,6 +446,7 @@ describe("review request admission (issue #1600)", () => {
     expect(decision.reason).toContain("pending_request_for_head");
   });
 
+  // trace: UTV4-AC-066 (d) 同 family の provider を deny する (二重防御)。
   it("U-RVADM-010: beginReviewAttempt は同族の provider を従来どおり拒否する (二重防御)", () => {
     const request = canonicalizeReviewRequest({
       memoryId: `review:${PR}:${HEAD}:r1`,

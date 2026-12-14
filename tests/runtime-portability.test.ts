@@ -58,8 +58,9 @@ describe("runtime-portability lint", () => {
     expect(runtimePortabilityMessages(result)[0]).toContain("OK");
   });
 
-  it("admits only the approved standalone Pack scripts", () => {
+  it("admits only the exact approved standalone Node scripts", () => {
     const paths = [
+      "scripts/verify-restructure-tree.mjs",
       "scripts/hosted-pack-build.mjs",
       "scripts/pack-canary-public-read.mjs",
       "scripts/pack-canary-publish-comment.mjs",

@@ -288,40 +288,44 @@ describe("U-PKBIN sync-pack / package wiring", () => {
     }
   }, 180_000);
 
-  it("U-PKBIN-007: sync-pack はビルド入力を bytes 同一で copy し artifact の集合は変えない", () => {
-    const source = cloneSource("c007");
-    const packDir = join(scratchRoot, "c007-pack");
-    mkdirSync(packDir, { recursive: true });
-    const result = runDistribution(source, privacyHome.path, [
-      "sync-pack",
-      "--repo-dir",
-      packDir,
-      "--json",
-    ]);
-    const json = parseJson(result.stdout);
-    expect(result.status).toBe(0);
-    const paths = [...seedBuildInputs].sort();
-    const artifactPaths = (pick(json, "export", "artifactPaths") as string[] | undefined) ?? [];
-    // artifact の集合と件数は基準と一致する (ビルド入力の混入を許さない)。
-    expect([...artifactPaths].sort()).toEqual(seedArtifactPaths);
-    // artifact と重なる path は変換後 bytes を出荷する (§2.2) ので bytes 同一の対象外。重なりは基準から求める。
-    const overlap = paths.filter((rel) => seedArtifactPaths.includes(rel));
-    const pureBuildInputs = paths.filter((rel) => !seedArtifactPaths.includes(rel));
-    expect(pureBuildInputs.length).toBeGreaterThan(0);
-    for (const rel of pureBuildInputs) {
-      expect(artifactPaths).not.toContain(rel);
-      expect(readFileSync(join(packDir, rel)).equals(readFileSync(join(source, rel)))).toBe(true);
-    }
-    for (const rel of overlap) expect(existsSync(join(packDir, rel))).toBe(true);
-    const nextCommands =
-      (pick(json, "pack", "nextCommands") as string[] | undefined)?.join("\n") ?? "";
-    for (const rel of paths) expect(nextCommands).toContain(rel);
-    expect(pick(json, "pack", "buildInputs")).toMatchObject({ ok: true, count: paths.length });
-    expect(
-      [...((pick(json, "pack", "buildInputs", "paths") as string[] | undefined) ?? [])].sort(),
-    ).toEqual(paths);
-    expect(pick(json, "pack", "copiedArtifacts")).toBe(seedArtifactPaths.length);
-  });
+  heavyIt(
+    "U-PKBIN-007: sync-pack はビルド入力を bytes 同一で copy し artifact の集合は変えない",
+    ["pack", 75_000],
+    () => {
+      const source = cloneSource("c007");
+      const packDir = join(scratchRoot, "c007-pack");
+      mkdirSync(packDir, { recursive: true });
+      const result = runDistribution(source, privacyHome.path, [
+        "sync-pack",
+        "--repo-dir",
+        packDir,
+        "--json",
+      ]);
+      const json = parseJson(result.stdout);
+      expect(result.status).toBe(0);
+      const paths = [...seedBuildInputs].sort();
+      const artifactPaths = (pick(json, "export", "artifactPaths") as string[] | undefined) ?? [];
+      // artifact の集合と件数は基準と一致する (ビルド入力の混入を許さない)。
+      expect([...artifactPaths].sort()).toEqual(seedArtifactPaths);
+      // artifact と重なる path は変換後 bytes を出荷する (§2.2) ので bytes 同一の対象外。重なりは基準から求める。
+      const overlap = paths.filter((rel) => seedArtifactPaths.includes(rel));
+      const pureBuildInputs = paths.filter((rel) => !seedArtifactPaths.includes(rel));
+      expect(pureBuildInputs.length).toBeGreaterThan(0);
+      for (const rel of pureBuildInputs) {
+        expect(artifactPaths).not.toContain(rel);
+        expect(readFileSync(join(packDir, rel)).equals(readFileSync(join(source, rel)))).toBe(true);
+      }
+      for (const rel of overlap) expect(existsSync(join(packDir, rel))).toBe(true);
+      const nextCommands =
+        (pick(json, "pack", "nextCommands") as string[] | undefined)?.join("\n") ?? "";
+      for (const rel of paths) expect(nextCommands).toContain(rel);
+      expect(pick(json, "pack", "buildInputs")).toMatchObject({ ok: true, count: paths.length });
+      expect(
+        [...((pick(json, "pack", "buildInputs", "paths") as string[] | undefined) ?? [])].sort(),
+      ).toEqual(paths);
+      expect(pick(json, "pack", "copiedArtifacts")).toBe(seedArtifactPaths.length);
+    },
+  );
 
   heavyIt(
     "U-PKBIN-008: --prune-local はビルド入力を消さず、一覧に無い stale file だけを消す",

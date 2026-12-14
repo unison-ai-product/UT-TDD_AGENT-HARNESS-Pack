@@ -149,15 +149,15 @@ describe("CANDIDATE-U-PLANRET-008 登録の無い PLAN 表の保全", () => {
     expect(r.after.plan_registry?.rows).toBe(3);
     expect(r.after.schedule_entries?.rows).toBe(2);
     expect(r.second.tables).toEqual(expect.arrayContaining(["plan_registry", "schedule_entries"]));
+    const countedTables = Object.keys(rowCounts(r.db));
+    expect(countedTables).not.toContain("plan_registry");
+    expect(countedTables).not.toContain("schedule_entries");
+  }, 120_000); // 3.2s measured on main (run 48010752287, Windows); 60s stall on Windows shard run 48012363409, #1379
+  it("CANDIDATE-U-PLANRET-008 表の無い DB でも missingTables が両表を要求しない", () => {
+    const missing = missingTables(runScenario008Absent());
+    expect(missing).not.toContain("plan_registry");
+    expect(missing).not.toContain("schedule_entries");
   });
-  for (const table of ["plan_registry", "schedule_entries"]) {
-    it(`CANDIDATE-U-PLANRET-008 rowCounts に ${table} が出ない`, () => {
-      expect(Object.keys(rowCounts(runScenario008().db))).not.toContain(table);
-    });
-    it(`CANDIDATE-U-PLANRET-008 表の無い DB でも missingTables が ${table} を要求しない`, () => {
-      expect(missingTables(runScenario008Absent())).not.toContain(table);
-    });
-  }
 });
 
 const TRACE_MISSING_DOC = {

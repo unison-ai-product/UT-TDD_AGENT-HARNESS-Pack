@@ -40,6 +40,7 @@ import {
 import { buildPackPublicationStagingPlan } from "../src/setup/pack-publication-staging.ts";
 import { admitReleaseAggregate } from "../src/setup/release-aggregate-admission.ts";
 import { digestMaterializedReleaseEntries } from "../src/setup/release-materializer.ts";
+import { modeAndHex, sortedDirents } from "./support/fs-handle.ts";
 
 const roots: string[] = [];
 const revision = "a".repeat(40);
@@ -68,15 +69,13 @@ const historyTipDigest = (history: Uint8Array): string => {
 function snapshotTree(root: string): string {
   const rows: string[] = [];
   const visit = (path: string, prefix: string): void => {
-    for (const name of readdirSync(path).sort()) {
-      const child = join(path, name);
-      const relativePath = join(prefix, name);
-      const stat = statSync(child);
-      if (stat.isDirectory()) {
-        rows.push(`${relativePath}/:${stat.mode & 0o777}`);
+    for (const entry of sortedDirents(path)) {
+      const child = join(path, entry.name);
+      const relativePath = join(prefix, entry.name);
+      if (entry.isDirectory()) {
+        rows.push(`${relativePath}/:${statSync(child).mode & 0o777}`);
         visit(child, relativePath);
-      } else
-        rows.push(`${relativePath}:${stat.mode & 0o777}:${readFileSync(child).toString("hex")}`);
+      } else rows.push(`${relativePath}:${modeAndHex(child)}`);
     }
   };
   visit(root, "");

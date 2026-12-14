@@ -2,10 +2,8 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
-import {
-  analyzeTestRepositoryIsolation,
-  REPOSITORY_READ_CONTRACTS,
-} from "../src/doctor/test-repository-isolation.ts";
+import { analyzeTestRepositoryIsolation } from "../src/doctor/analyze-test-repository-isolation.ts";
+import { REPOSITORY_READ_CONTRACTS } from "../src/doctor/test-repository-isolation.ts";
 import { analyzeOracleTestTrace, loadOracleTestTraceInput } from "../src/lint/oracle-test-trace.ts";
 
 // PLAN-L6-104 §5 PR-1 / L7-memory-clean-cut-replacement-test-design §4.2。

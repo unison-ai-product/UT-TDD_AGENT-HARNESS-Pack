@@ -9,6 +9,7 @@ import {
   GitDiffAdapterError,
   type GitDiffAdapterErrorCode,
 } from "../src/github/git-diff.ts";
+import { FakeGit, GIT_HEAD } from "./support/design-protection-fake-git.ts";
 import { gitTextRaw as git } from "./support/git.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
@@ -24,10 +25,6 @@ import { removeTestTree } from "./support/temp-tree.ts";
 const REPO_ROOT = process.cwd();
 
 const CLI_PATH = join(REPO_ROOT, "src", "cli.ts");
-
-const GIT_BASE = "a".repeat(40);
-
-const GIT_HEAD = "b".repeat(40);
 
 const encoder = new TextEncoder();
 
@@ -49,10 +46,6 @@ interface CheckResult {
   implementationPaths: string[];
   violations: Violation[];
   error?: { code: string; detail: string };
-}
-
-interface GitPort extends GitCommandPort {
-  calls: string[][];
 }
 
 interface GateApi {
@@ -93,29 +86,6 @@ function diffFor(changes: readonly Change[]): Uint8Array {
       );
   }
   return nul(...fields);
-}
-
-class FakeGit implements GitPort {
-  calls: string[][] = [];
-  private readonly diff: Uint8Array;
-  private readonly diffError?: GitDiffAdapterError;
-
-  constructor(diff: Uint8Array, diffError?: GitDiffAdapterError) {
-    this.diff = diff;
-    this.diffError = diffError;
-  }
-
-  run(args: readonly string[]): Uint8Array {
-    this.calls.push([...args]);
-    if (args[0] === "rev-parse") {
-      return encoder.encode(args.at(-1)?.includes("base") ? `${GIT_BASE}\n` : `${GIT_HEAD}\n`);
-    }
-    if (args[0] === "diff") {
-      if (this.diffError) throw this.diffError;
-      return this.diff;
-    }
-    throw new Error(`unexpected git command: ${args.join(" ")}`);
-  }
 }
 
 async function check(

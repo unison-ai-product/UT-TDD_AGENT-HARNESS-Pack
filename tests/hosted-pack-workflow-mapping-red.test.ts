@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -33,10 +33,12 @@ const template = "name: committed source template\n";
 const decoy = "name: wrong destination\n";
 const required = buildCleanDistributionPlan({ paths: [] }).missingRequired;
 
-function commitTree(root: string, files: Record<string, string>): string {
-  mkdirSync(root);
-  gitChecked(root, ["init", "--quiet", "--object-format=sha1"]);
-  gitChecked(root, ["config", "core.autocrlf", "false"]);
+function commitTree(root: string, files: Record<string, string>, message = "Fixture"): string {
+  mkdirSync(root, { recursive: true });
+  if (!existsSync(join(root, ".git"))) {
+    gitChecked(root, ["init", "--quiet", "--object-format=sha1"]);
+    gitChecked(root, ["config", "core.autocrlf", "false"]);
+  }
   for (const [path, content] of Object.entries(files)) {
     const fullPath = join(root, path);
     mkdirSync(dirname(fullPath), { recursive: true });
@@ -55,7 +57,7 @@ function commitTree(root: string, files: Record<string, string>): string {
     "commit",
     "--quiet",
     "-m",
-    "Fixture",
+    message,
   ]);
   return gitTextTrimmed(root, ["rev-parse", "HEAD"]);
 }
@@ -80,8 +82,6 @@ describe("U-HPR-021 source-to-Pack workflow mapping", () => {
     trackedTemplate = tracked ? gitTextRaw(headRoot, "show", `HEAD:${sourcePath}`) : null;
     root = mkdtempSync(join(tmpdir(), "ut-hpr021-"));
     const source = join(root, "source");
-    const good = join(root, "pack-good");
-    const bad = join(root, "pack-bad");
     const sourceFiles = Object.fromEntries(
       required.map((path) => [path, path === "package.json" ? '{"name":"fixture"}' : path]),
     );
@@ -91,11 +91,11 @@ describe("U-HPR-021 source-to-Pack workflow mapping", () => {
       [wrongTarget]: decoy,
     });
     sourceSha = commitTree(source, sourceFiles);
-    const goodSha = commitTree(good, { [targetPath]: template });
-    const badSha = commitTree(bad, { [targetPath]: decoy });
     sourceBytes = gitTextRaw(source, "show", `${sourceSha}:${sourcePath}`);
-    goodC1Bytes = gitTextRaw(good, "show", `${goodSha}:${targetPath}`);
-    badC1Bytes = gitTextRaw(bad, "show", `${badSha}:${targetPath}`);
+    const goodSha = commitTree(source, { [targetPath]: template }, "Pack C1 good");
+    const badSha = commitTree(source, { [targetPath]: decoy }, "Pack C1 bad");
+    goodC1Bytes = gitTextRaw(source, "show", `${goodSha}:${targetPath}`);
+    badC1Bytes = gitTextRaw(source, "show", `${badSha}:${targetPath}`);
     entries = Object.keys(sourceFiles).map((path) => ({
       path,
       mode: "100644",

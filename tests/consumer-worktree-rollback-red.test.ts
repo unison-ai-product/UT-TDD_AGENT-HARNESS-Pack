@@ -4,7 +4,6 @@ import {
   lstatSync,
   mkdirSync,
   readdirSync,
-  readFileSync,
   readlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -15,6 +14,7 @@ import {
   cleanupConsumerWorktreeRuntimeFixture,
   createConsumerWorktreeRuntimeFixture,
 } from "./support/consumer-worktree-runtime.ts";
+import { readFileWithStat } from "./support/fs-handle.ts";
 import { heavyAfterAll, heavyBeforeAll } from "./support/hook-bounds.ts";
 
 let fixture: Awaited<ReturnType<typeof createConsumerWorktreeRuntimeFixture>>;
@@ -39,7 +39,11 @@ function snapshotPath(path: string): string {
     if (info.isSymbolicLink())
       return JSON.stringify({ kind: "symlink", mode, target: readlinkSync(path) });
     if (!info.isDirectory())
-      return JSON.stringify({ kind: "file", mode, bytes: readFileSync(path).toString("hex") });
+      return JSON.stringify({
+        kind: "file",
+        mode,
+        bytes: readFileWithStat(path).bytes.toString("hex"),
+      });
     return JSON.stringify({
       kind: "directory",
       mode,

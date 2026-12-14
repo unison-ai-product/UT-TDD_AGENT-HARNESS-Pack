@@ -273,7 +273,7 @@ describe("consumer CI workflow registered Red oracles (#1522 / #1523)", () => {
       const run = step.run ?? "";
       return (
         /\bgh\s+release\s+download\b/i.test(run) ||
-        /\b(?:curl|wget)\b[\s\S]*https?:\/\/(?:api\.)?github\.com[\s\S]*\/releases?\/(?:download|assets)\//i.test(
+        /\b(?:curl|wget)\b[\s\S]*(?<=^|[\s"'(])https?:\/\/(?:api\.)?github\.com\/[\s\S]*\/releases?\/(?:download|assets)\//i.test(
           run,
         )
       );

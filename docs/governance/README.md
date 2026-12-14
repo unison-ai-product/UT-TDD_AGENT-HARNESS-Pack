@@ -25,6 +25,10 @@ V-model 機構の正本 (中核 5 点への追加読み。repository-structure.m
 > `repository-structure.md` §1、PLAN-L7-459 H1)。CLAUDE.md 側は起動時の最小読み順、
 > 本リストは文書体系の完全な正本索引。
 
+上位の統制 (個別の要求・要件・設計より優先する不変条件。Issue #2556):
+
+- `harness-policy.md` (Harness Policy: HP-001〜008、衝突時の優先順位、人 (PO) に残すもの)
+
 運用規律の正本 (root `CLAUDE.md` から本文を逐語で移した文書。PO 指示 2026-11-26。`CLAUDE.md` は見出しと 1 行索引だけを持ち、索引は規範ではない):
 
 - `operating-rules-review-merge.md` (review・merge・FLAG 是正・commit 協調・引き継ぎ検証)

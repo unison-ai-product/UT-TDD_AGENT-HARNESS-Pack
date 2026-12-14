@@ -12,6 +12,9 @@
  * 導入先 (Pack consumer) は setup が生成する settings.json の command から `.ut-tdd/bin/ut-tdd.mjs hook work-guard`)。
  */
 
+import { posix, win32 } from "node:path";
+import { extractEditTargets } from "../shared/edit-targets.ts";
+
 export { extractEditTargets, normalizeRepoRelative } from "../shared/edit-targets.ts";
 
 export interface WorkGuardInput {
@@ -147,4 +150,91 @@ export function resolveForeignEditOverride(opts: {
     return { bypass: true, source: "marker", reason };
   }
   return { bypass: false, source: "none", reason: "" };
+}
+
+export interface ProviderMemoryWriteInput {
+  /** 編集対象パス (絶対 / 相対 / `..` 含み / Windows 表記を許容)。相対は cwd 基準で解決する。 */
+  targetPath: string;
+  /** 利用者の home directory (テストでは temp home を注入する)。 */
+  homeDir: string;
+  /** 相対パス解決の基準 (hook 入力の cwd、無ければ process.cwd())。 */
+  cwd?: string;
+}
+
+export interface ProviderMemoryWriteResult {
+  decision: "pass" | "block";
+  reason: "provider-standard-memory" | "not-provider-memory";
+  message: string;
+}
+
+const PROVIDER_MEMORY_GUIDANCE =
+  "[ut-tdd-work-guard] BLOCK: provider 標準メモリ (~/.claude/projects/*/memory/ / ~/.codex/memories) へは書けません。" +
+  " 教訓は `ut-tdd memory add` で登録してください (正本は .ut-tdd/memory/ で管理されます)。";
+
+const WIN_STYLE_RE = /^[A-Za-z]:|^\\\\|\\/;
+
+/** cwd 基準で絶対化し、`..`/区切り混在を正規化する。Windows 表記 (または win32 host) は大文字小文字を畳む。 */
+function resolveForCompare(input: ProviderMemoryWriteInput): { target: string; home: string } {
+  const winStyle =
+    process.platform === "win32" ||
+    WIN_STYLE_RE.test(input.targetPath) ||
+    WIN_STYLE_RE.test(input.homeDir) ||
+    WIN_STYLE_RE.test(input.cwd ?? "");
+  const flavor = winStyle ? win32 : posix;
+  const fold = (p: string) => {
+    const out = p.replace(/[\\/]+$/, "").replace(/\\/g, "/");
+    return winStyle ? out.toLowerCase() : out;
+  };
+  const home = flavor.resolve(input.homeDir);
+  const cwd = flavor.resolve(input.cwd?.trim() ? input.cwd : process.cwd());
+  const target = flavor.resolve(cwd, input.targetPath);
+  return { target: fold(target), home: fold(home) };
+}
+
+/**
+ * provider 標準メモリへの書き込みを判定する純関数 (AC-091 (a))。共有判定: repo-local shim
+ * (.claude/hooks/work-guard.ts) と CLI (`ut-tdd hook work-guard`) の双方がこれを呼ぶ。
+ * `<home>/.claude/projects/<project>/memory/**` と `<home>/.codex/memories` (配下を含む) を対象にする。
+ * 同名接頭辞の別ディレクトリ (memories-archive 等) は対象外。
+ */
+export function evaluateProviderMemoryWrite(
+  input: ProviderMemoryWriteInput,
+): ProviderMemoryWriteResult {
+  if (!input.targetPath.trim() || !input.homeDir.trim()) {
+    return { decision: "pass", reason: "not-provider-memory", message: "" };
+  }
+  const { target, home } = resolveForCompare(input);
+  const claudeProjects = `${home}/.claude/projects/`;
+  let hit = false;
+  if (target.startsWith(claudeProjects)) {
+    const segments = target.slice(claudeProjects.length).split("/");
+    hit = segments.length >= 3 && segments[0] !== "" && segments[1] === "memory";
+  }
+  const codexMemories = `${home}/.codex/memories`;
+  if (target === codexMemories || target.startsWith(`${codexMemories}/`)) hit = true;
+  if (hit) {
+    return {
+      decision: "block",
+      reason: "provider-standard-memory",
+      message: PROVIDER_MEMORY_GUIDANCE,
+    };
+  }
+  return { decision: "pass", reason: "not-provider-memory", message: "" };
+}
+
+/** hook 入力の全編集対象 (apply_patch 複数ファイル含む) を評価し、最初の block を返す共有入口。 */
+export function evaluateProviderMemoryTargets(input: {
+  toolInput: unknown;
+  homeDir: string;
+  cwd?: string;
+}): ProviderMemoryWriteResult | null {
+  for (const targetPath of extractEditTargets(input.toolInput)) {
+    const result = evaluateProviderMemoryWrite({
+      targetPath,
+      homeDir: input.homeDir,
+      cwd: input.cwd,
+    });
+    if (result.decision === "block") return result;
+  }
+  return null;
 }

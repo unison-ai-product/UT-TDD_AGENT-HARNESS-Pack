@@ -1,4 +1,4 @@
-import { mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -76,6 +76,7 @@ describe("IT-GUARDRAIL-ADVISORY-01: invariant inspection and advisory retirement
     const repoRoot = mkdtempSync(join(tmpdir(), "ut-tdd-guardrail-legacy-review-"));
     let db: ReturnType<typeof openHarnessDb> | undefined;
     try {
+      mkdirSync(join(repoRoot, "docs"));
       db = openHarnessDb(":memory:");
       migrate(db);
       const legacyReview = {

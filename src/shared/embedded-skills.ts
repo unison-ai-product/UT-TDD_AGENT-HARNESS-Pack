@@ -1,12 +1,7 @@
-import {
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
+import { randomBytes } from "node:crypto";
+import { existsSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { readRegularFileSync, writeFileIfAbsentSync } from "./fs.ts";
 
 export interface EmbeddedSkillAsset {
   readonly path: string;
@@ -317,6 +312,22 @@ function safeSkillPath(root: string, skillPath: string): string {
   return target;
 }
 
+/**
+ * Creates the asset exclusively when absent; otherwise replaces it through an exclusively
+ * created sibling and a rename, so a path swapped to a symlink is replaced, never followed.
+ */
+function writeSkillAsset(target: string, content: string, replace: boolean): void {
+  if (!replace && writeFileIfAbsentSync(target, content)) return;
+  const temp = `${target}.${randomBytes(8).toString("hex")}.tmp`;
+  try {
+    if (!writeFileIfAbsentSync(temp, content)) throw new Error("embedded-skill-temp-exists");
+    renameSync(temp, target);
+  } catch (error) {
+    rmSync(temp, { force: true });
+    throw error;
+  }
+}
+
 export function materializeSkillAssets(
   repoRoot: string,
   assets: readonly EmbeddedSkillAsset[] = embeddedSkillAssets(),
@@ -325,11 +336,17 @@ export function materializeSkillAssets(
   const targetRoot = resolve(repoRoot, ".ut-tdd", "assets", "skills");
   for (const asset of assets) {
     const target = safeSkillPath(targetRoot, asset.path);
-    if (existsSync(target) && lstatSync(target).isSymbolicLink())
-      throw new Error("embedded-skill-path-symlink");
-    if (existsSync(target) && readFileSync(target, "utf8") === asset.content) continue;
+    const existing = readRegularFileSync(target, { rejectSymlink: true });
+    if (existing.kind === "not-regular") {
+      throw new Error(
+        lstatSync(target).isSymbolicLink()
+          ? "embedded-skill-path-symlink"
+          : "embedded-skill-path-not-file",
+      );
+    }
+    if (existing.kind === "file" && existing.bytes.toString("utf8") === asset.content) continue;
     mkdirSync(dirname(target), { recursive: true });
-    writeFileSync(target, asset.content, "utf8");
+    writeSkillAsset(target, asset.content, existing.kind === "file");
     changed.push(asset.path);
   }
   return changed;

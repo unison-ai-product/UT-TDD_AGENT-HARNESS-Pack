@@ -34,7 +34,7 @@ issue: 676
 | `DOC-L13-PRODUCTION-OBSERVATION` | `L13-production-observation.md` | ZIP-DOC-011、ZIP-DOC-021 |
 | `DOC-L14-OPERATIONAL-TEST` | `L14-operational-test-design.md` | ZIP-DOC-011、ZIP-DOC-034 |
 
-21 slot の全てに、frontmatter の `doc_type_id` が一致するテンプレートが exactly 1 本ある (CANDIDATE-U-RCDEV-019)。`DOC-L2-SCREEN` は 04 基本設計書の画面節と `diagrams.yaml` の 画面遷移図 (semantic item catalog `d_screen`) から構成 (直接 source 無し)。`DOC-L6-FUNCTION-SPEC` の正本は既存 `docs/templates/design/L6-function-spec-template.md` であり、`L6-function-spec.md` は ZIP-DOC-024 の補足のみを持つ。
+21 slot の全てに、frontmatter の `doc_type_id` が一致するテンプレートが exactly 1 本ある (CANDIDATE-U-RCDEV-019)。`DOC-L2-SCREEN` は 04 基本設計書の画面節と `diagrams.yaml` の 画面遷移図 (semantic item catalog `d_screen`) から構成 (直接 source 無し)。`DOC-L6-FUNCTION-SPEC` の L6 雛形は `L6-function-spec.md` の 1 本である (7 必須要素と ZIP-DOC-024 の補足を持つ。旧 `docs/templates/design/L6-function-spec-template.md` は #2427 で統合した。Clean Pack では従来の artifact path `docs/templates/design/L6-function-spec-template.md` に出力する)。
 
 ## 2. optional (27 本、`docs/templates/vmodel/optional/`)
 

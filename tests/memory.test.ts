@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -59,7 +59,7 @@ describe("shared harness memory", () => {
     }
   });
 
-  // U-MEMORY-002
+  // AC-028 (b) 機密: U-MEMORY-002 を引く
   it("rejects secret-like memory before writing authored files", () => {
     const repo = tempRepo();
     try {
@@ -77,6 +77,98 @@ describe("shared harness memory", () => {
     } finally {
       cleanupRepo(repo);
     }
+  });
+
+  // AC-028 (b): raw log は形で判定して拒否する (progress 語は別判定)。
+  describe("AC-028 (b) raw log shape is rejected", () => {
+    const rawLogBodies: Array<[string, string, string]> = [
+      [
+        "stack-trace",
+        "npm test failed\n    at runSuite (src/memory/service.ts:210:14)\n    at main (src/cli.ts:5:1)",
+        "stack-trace",
+      ],
+      [
+        "python-traceback",
+        'crash report\nTraceback (most recent call last):\n  File "a.py", line 3, in <module>',
+        "python-traceback",
+      ],
+      ["lone indented frame", "    at runSuite (src/memory/service.ts:210:14)", "stack-trace"],
+      ["frame on first line", "at runSuite (src/memory/service.ts:210:14)", "stack-trace"],
+      ["frame path on first line", "at src/cli.ts:5:1", "stack-trace"],
+      ["ansi-escape", "\u001b[31merror\u001b[0m while running the gate", "ansi-escape"],
+      ["iso-timestamp", "worker log\n2026-12-10T01:02:03Z worker started", "iso-timestamp"],
+      ["hms-timestamp", "build output\n12:34:56 compile failed", "hms-timestamp"],
+    ];
+
+    it.each(rawLogBodies)("rejects %s shape and names the matched rule", (_, body, rule) => {
+      const repo = tempRepo();
+      try {
+        let message = "";
+        try {
+          writeMemory({
+            repoRoot: repo,
+            input: { kind: "project", title: "raw log attempt", body },
+          });
+        } catch (error) {
+          message = String(error);
+        }
+        expect(message).toContain(rule);
+        expect(message).toMatch(/GitHub Issue|handover/);
+        expect(loadMemoryEntries(repo)).toEqual([]);
+      } finally {
+        cleanupRepo(repo);
+      }
+    });
+
+    it("accepts PR numbers, issue numbers, commit hashes and date-only text", () => {
+      const repo = tempRepo();
+      try {
+        const entry = writeMemory({
+          repoRoot: repo,
+          input: {
+            kind: "project",
+            title: "traceable refs",
+            body: [
+              "PR #2492 と Issue #2475 を参照する。",
+              "commit 24804db1f0a1b2c3d4e5f60718293a4b5c6d7e8f で修正済み。",
+              "2026-12-10 の判断は control が記録する。",
+            ].join("\n"),
+            now: "2026-12-10T00:00:00.000Z",
+          },
+        });
+        expect(entry.memory_id).toBe("memory:project:traceable-refs");
+      } finally {
+        cleanupRepo(repo);
+      }
+    });
+
+    it("re-adding an identical existing entry still succeeds (check runs after isSameEntry)", () => {
+      const repo = tempRepo();
+      try {
+        const input = {
+          kind: "project" as const,
+          title: "idempotent entry",
+          body: "PR #2492 を参照する。",
+          now: "2026-12-10T00:00:00.000Z",
+        };
+        const first = writeMemory({ repoRoot: repo, input });
+        const again = writeMemory({ repoRoot: repo, input });
+        expect(again.memory_id).toBe(first.memory_id);
+
+        // 規則導入前に disk 上にあった raw log 入り entry の冪等な再 add も通す。
+        const rawBody = "run output\n    at runSuite (src/memory/service.ts:210:14)";
+        const onDisk = join(repo, first.source_path);
+        writeFileSync(
+          onDisk,
+          readFileSync(onDisk, "utf8").replace("PR #2492 を参照する。", rawBody),
+          "utf8",
+        );
+        const replayed = writeMemory({ repoRoot: repo, input: { ...input, body: rawBody } });
+        expect(replayed.body).toContain("at runSuite");
+      } finally {
+        cleanupRepo(repo);
+      }
+    });
   });
 
   // U-MEMORY-003 / U-MEMORY-004

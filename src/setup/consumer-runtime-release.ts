@@ -13,6 +13,7 @@ import {
   SAFE_PRODUCT_ID,
 } from "./consumer-node-runtime.ts";
 import { releaseArtifactFileNames } from "./distribution.ts";
+import { matchesConsumerRuntimeReleaseTag } from "./package-semver.ts";
 import { digestMaterializedReleaseEntries } from "./release-materializer.ts";
 
 const REVISION = /^[a-f0-9]{40}$/;
@@ -168,8 +169,8 @@ export function verifyConsumerRuntimeReleaseAssets(input: {
     throw new Error("consumer_runtime_schema_invalid");
   }
   const document = validateConsumerRuntimeRelease(parsed);
-  if (document.release.tag !== input.tag)
-    throw new Error("consumer_runtime_release_binding_mismatch");
+  if (!matchesConsumerRuntimeReleaseTag(document.release.tag, input.tag))
+    throw new Error("consumer_runtime_identity_mismatch");
   if (digestConsumerRuntimeBytes(compiledEsmBytes) !== document.generation.compiled_esm_digest)
     throw new Error("consumer_runtime_self_digest_mismatch");
 
@@ -208,11 +209,10 @@ function stringValue(value: unknown, name: string): string {
 function base64Value(value: unknown, name: string, allowEmpty = false): string {
   if (typeof value !== "string" || (!allowEmpty && value.length === 0))
     throw new ConsumerRuntimeReleaseValidationError(`${name}_required`);
-  const text = value;
-  if (allowEmpty && text.length === 0) return text;
-  if (!BASE64.test(text) || Buffer.from(text, "base64").toString("base64") !== text)
+  if (allowEmpty && value.length === 0) return value;
+  if (!BASE64.test(value) || Buffer.from(value, "base64").toString("base64") !== value)
     throw new ConsumerRuntimeReleaseValidationError(`${name}_base64_invalid`);
-  return text;
+  return value;
 }
 
 /**

@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
+import { existsSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { runHookReadOnlyGit } from "../git/hook-read-only-git.ts";
+import { readRegularFileSync } from "../shared/fs.ts";
 
 const projectPath = "ut-tdd.project.json";
 export const PROJECT_IDENTITY_ORIGIN_RECOVERY_COMMANDS = [
@@ -103,14 +104,14 @@ export function loadProjectIdentityFromHead(input: {
       return failed("identity_head_toctou", "HEAD changed while reading project identity");
     }
     const worktreePath = join(repoRoot, projectPath);
-    if (!existsSync(worktreePath)) {
+    const worktreeFile = readRegularFileSync(worktreePath, { rejectSymlink: true });
+    if (worktreeFile.kind === "absent") {
       return failed("identity_worktree_drift", "tracked project identity is absent from worktree");
     }
-    const stat = lstatSync(worktreePath);
-    if (!stat.isFile() || stat.isSymbolicLink()) {
+    if (worktreeFile.kind === "not-regular") {
       return failed("identity_worktree_drift", "worktree project identity is not a regular file");
     }
-    if (!Buffer.from(readFileSync(worktreePath)).equals(Buffer.from(bytes))) {
+    if (!Buffer.from(worktreeFile.bytes).equals(Buffer.from(bytes))) {
       return failed("identity_worktree_drift", "worktree project identity differs from HEAD blob");
     }
     const loaded = loadTrackedProjectIdentity({

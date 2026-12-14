@@ -1,3 +1,4 @@
+// worktree の安全な回収の domain エラー (issue #384 / #2039)。
 import type { LifecycleDenyReason, LifecycleState } from "./types.ts";
 
 export type LifecycleErrorCode =

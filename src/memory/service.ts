@@ -30,7 +30,7 @@ import { parse as parseYaml } from "yaml";
 import { resolveDefaultBranchRef } from "../git/default-branch.ts";
 import { loadProjectIdentityFromHead } from "../kernel/project-identity.ts";
 import { isSecretLike } from "../secret.ts";
-import { ensureDir } from "../shared/fs.ts";
+import { ensureDir, pathExistsNoFollow, readRegularFileSync } from "../shared/fs.ts";
 import {
   type MemoryEntry,
   type MemoryKind,
@@ -40,6 +40,9 @@ import {
   memorySlugFor,
   parseMemoryFile,
 } from "./index.ts";
+import { parseBoundGitHubUrl } from "./parse-bound-git-hub-url.ts";
+import { isProgressGovernedKind, matchProgressStatement } from "./progress-statement.ts";
+import { matchRawLogShape } from "./raw-log-shape.ts";
 
 /** index とファイル正本の関係。degraded を無音にしないための型。 */
 export type MemoryFreshness =
@@ -248,11 +251,9 @@ function writeMemoryEntry(repoRoot: string, input: MemoryWriteInput): MemoryEntr
   };
   let targetExists = false;
   try {
-    const stat = lstatSync(targetPath);
-    targetExists = true;
-    if (!stat.isFile() || stat.isSymbolicLink()) {
-      throw new Error("target is not a regular file");
-    }
+    const probe = readRegularFileSync(targetPath, { rejectSymlink: true });
+    if (probe.kind === "not-regular") throw new Error("target is not a regular file");
+    targetExists = probe.kind === "file";
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
       throw new Error(`refusing to overwrite existing memory ${sourcePath}: ${String(error)}`);
@@ -264,10 +265,9 @@ function writeMemoryEntry(repoRoot: string, input: MemoryWriteInput): MemoryEntr
   if (!targetExists && sourcePath !== legacySourcePath) {
     const legacyPath = join(repoRoot, legacySourcePath);
     try {
-      const stat = lstatSync(legacyPath);
-      if (!stat.isFile() || stat.isSymbolicLink()) {
-        throw new Error("legacy target is not a regular file");
-      }
+      const probe = readRegularFileSync(legacyPath, { rejectSymlink: true });
+      if (probe.kind === "absent") throw Object.assign(new Error("absent"), { code: "ENOENT" });
+      if (probe.kind === "not-regular") throw new Error("legacy target is not a regular file");
       targetPath = legacyPath;
       writeSourcePath = legacySourcePath;
       targetIsLegacy = true;
@@ -287,6 +287,24 @@ function writeMemoryEntry(repoRoot: string, input: MemoryWriteInput): MemoryEntr
       throw new Error(`refusing to overwrite existing memory ${sourcePath}`);
     }
     return existing;
+  }
+
+  // 正規化前の入力 (先頭行の字下げを保持) を先に検査し、trim 後の形でも検査する。
+  const rawLogRule = matchRawLogShape(input.body) ?? matchRawLogShape(body);
+  if (rawLogRule) {
+    throw new Error(
+      `memory must not contain raw log (rule: ${rawLogRule}); record stack traces, ANSI output and timestamped logs in a GitHub Issue comment or a handover instead`,
+    );
+  }
+
+  // 進捗語 (#2475)。免除は review-receipt の in-process 書き手だけで、secret / raw log は免除しない。
+  if (input.writer !== "review-receipt" && isProgressGovernedKind(input.kind)) {
+    const progress = matchProgressStatement({ title, body });
+    if (progress) {
+      throw new Error(
+        `memory_progress_statement: 進捗を記述した memory は保存できない (rule: ${progress.rule}, line: ${progress.line})。進捗・状況報告は GitHub の Issue / PR コメントに書き、memory には次回以降も効く教訓・参照だけを残す。`,
+      );
+    }
   }
 
   ensureDir(join(repoRoot, ".ut-tdd", "memory"), { recursive: true });
@@ -631,9 +649,9 @@ export function retireMemoryEpisodes(
     let manifestBefore: string | null = null;
     if (pathExistsNoFollow(manifestPath)) {
       manifestExists = true;
-      const manifestStat = lstatSync(manifestPath);
-      if (!manifestStat.isFile() || manifestStat.isSymbolicLink()) failRecovery();
-      const manifestText = readFileSync(manifestPath, "utf8");
+      const manifestFile = readRegularFileSync(manifestPath, { rejectSymlink: true });
+      if (manifestFile.kind !== "file") failRecovery();
+      const manifestText = manifestFile.bytes.toString("utf8");
       manifestBefore = manifestText;
       if (manifestText !== "" && !manifestText.endsWith("\n")) failRecovery();
       const lines = manifestText === "" ? [] : manifestText.slice(0, -1).split("\n");
@@ -685,9 +703,9 @@ export function retireMemoryEpisodes(
           failRecovery();
         }
         assertSafeArchiveParents(repoRoot, destinationParts[3] as string);
-        const destinationStat = lstatSync(destination);
-        if (!destinationStat.isFile() || destinationStat.isSymbolicLink()) failRecovery();
-        const archivedBytes = readFileSync(destination);
+        const destinationFile = readRegularFileSync(destination, { rejectSymlink: true });
+        if (destinationFile.kind !== "file") failRecovery();
+        const archivedBytes = destinationFile.bytes;
         if (
           archivedBytes.byteLength !== done.bytes ||
           createHash("sha256").update(archivedBytes).digest("hex") !== done.sha256
@@ -734,14 +752,14 @@ export function retireMemoryEpisodes(
     const sourcePath = join(MEMORY_SOURCE_ROOT, sourceName).replaceAll("\\", "/");
     if (isTrackedMemoryPath(repoRoot, sourcePath)) failRecovery();
     const sourceAbsolute = resolve(repoRoot, sourcePath);
-    const sourceStat = lstatSync(sourceAbsolute);
-    if (!sourceStat.isFile() || sourceStat.isSymbolicLink()) failRecovery();
     const sourceReal = realpathSync(sourceAbsolute);
     if (!isContainedWithin(memoryDirReal, sourceReal) || dirname(sourceReal) !== memoryDirReal) {
       failRecovery();
     }
 
-    const rawBytes = readFileSync(sourceAbsolute);
+    const sourceFile = readRegularFileSync(sourceAbsolute, { rejectSymlink: true });
+    if (sourceFile.kind !== "file") failRecovery();
+    const rawBytes = sourceFile.bytes;
     const rawText = rawBytes.toString("utf8");
     const entry = parseMemoryFile(repoRoot, sourcePath, rawText);
     if (
@@ -899,10 +917,8 @@ export function retireMemoryEpisodes(
     ) {
       failRecovery();
     }
-    const currentStat = lstatSync(sourceAbsolute);
-    if (!currentStat.isFile() || currentStat.isSymbolicLink()) failRecovery();
-    const currentBytes = readFileSync(sourceAbsolute);
-    if (!currentBytes.equals(rawBytes)) failRecovery();
+    const currentFile = readRegularFileSync(sourceAbsolute, { rejectSymlink: true });
+    if (currentFile.kind !== "file" || !currentFile.bytes.equals(rawBytes)) failRecovery();
     if (db.inspectEntry(projection).status !== "match") failRecovery();
     const event: MemoryEpisodeArchiveEvent = {
       schema: MEMORY_EPISODE_MANIFEST_SCHEMA,
@@ -1170,30 +1186,6 @@ function isTrackedMemoryPath(repoRoot: string, sourcePath: string): boolean {
     return true;
   } catch (error) {
     if ((error as { status?: number }).status === 1) return false;
-    throw error;
-  }
-}
-
-function parseBoundGitHubUrl(
-  value: string,
-  repositoryIdentity: string,
-): { kind: "pull" | "issue"; number: number } | null {
-  const escapedIdentity = repositoryIdentity.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const match = new RegExp(
-    `^https://github\\.com/${escapedIdentity}/(pull|issues)/([1-9][0-9]*)$`,
-  ).exec(value);
-  if (!match) return null;
-  const number = Number(match[2]);
-  if (!Number.isSafeInteger(number)) return null;
-  return { kind: match[1] === "pull" ? "pull" : "issue", number };
-}
-
-function pathExistsNoFollow(path: string): boolean {
-  try {
-    lstatSync(path);
-    return true;
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
     throw error;
   }
 }

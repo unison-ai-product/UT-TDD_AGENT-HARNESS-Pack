@@ -1,3 +1,4 @@
+// guardrail の不変条件 (issue #1799)。
 import { checkCrossAgentModelPair } from "../schema/index.ts";
 import { isSecretLike } from "./index.ts";
 

@@ -13,6 +13,7 @@ import {
 } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";
 import { E4_DENIAL_MESSAGE } from "../runtime/e4-guard-receipt.ts";
+import { readRegularFileSync } from "../shared/fs.ts";
 import { EXPECTED_OPERATIONS } from "./cli-session-evidence.ts";
 
 import type { E4Decision, E4Phase } from "./e4-tool-observations.ts";
@@ -91,8 +92,10 @@ export function phaseManifestFailure({ manifestPath, expected }: PhaseEvidence) 
   const { phase } = expected;
   let decoded: Record<string, unknown> | null;
   try {
-    if (!lstatSync(manifestPath).isFile()) return `e4_run_invalid:${phase}:file_type`;
-    decoded = JSON.parse(readFileSync(manifestPath, "utf8"));
+    const manifest = readRegularFileSync(manifestPath, { rejectSymlink: true });
+    if (manifest.kind === "absent") return `e4_run_missing:${phase}`;
+    if (manifest.kind === "not-regular") return `e4_run_invalid:${phase}:file_type`;
+    decoded = JSON.parse(manifest.bytes.toString("utf8"));
   } catch (error) {
     return (error as NodeJS.ErrnoException)?.code === "ENOENT"
       ? `e4_run_missing:${phase}`

@@ -2,6 +2,7 @@ export type ReviewVerdictName = "PASS" | "PASS-WEAK" | "FLAG";
 
 export interface VerdictExtraction {
   verdict: ReviewVerdictName;
+  /** correctness の finding だけ。preference は blocking に数えず、ここへ入れない。 */
   blockingFindings: string[];
 }
 
@@ -77,14 +78,16 @@ export function reviewOutputContract(
   return [
     "レビュー完了時は、行頭の verdict 行を必ず 1 件出力してください。再掲する場合も値を一致させてください。",
     "使用できる verdict は `VERDICT: PASS`、`VERDICT: PASS-WEAK`、`VERDICT: FLAG` の 3 種だけです。",
-    "FLAG の場合は、行頭 `FINDING:` に blocking finding を 1 件以上、1 行ずつ出力してください。",
-    "PASS または PASS-WEAK の場合は `FINDING:` を出力しないでください。",
+    "finding は行頭に型付きで 1 行ずつ出力してください。型は `FINDING[correctness]:` (正しさ・契約・安全性の欠陥。blocking) と `FINDING[preference]:` (好み・命名・書き方の提案。blocking に数えない) の 2 種だけです。型の無い finding は拒否されます。",
+    "FLAG の場合は、`FINDING[correctness]:` を 1 件以上出力してください。",
+    "PASS または PASS-WEAK の場合は `FINDING[correctness]:` を出力しないでください (`FINDING[preference]:` は出力してよい)。",
     destination,
     ...envelope,
     "下記は書式の例です。**実際の出力は行頭に置くこと** (下の例は説明用に字下げしてあります)。",
     EXAMPLE_START,
     `${EXAMPLE_INDENT}VERDICT: FLAG`,
-    `${EXAMPLE_INDENT}FINDING: blocking finding summary`,
+    `${EXAMPLE_INDENT}FINDING[correctness]: blocking finding summary`,
+    `${EXAMPLE_INDENT}FINDING[preference]: non-blocking suggestion`,
     EXAMPLE_END,
   ].join("\n");
 }
@@ -132,11 +135,19 @@ export function extractVerdict(logText: string): Outcome<VerdictExtraction> {
   if (!VERDICTS.includes(verdict as ReviewVerdictName)) return failure("verdict_unknown");
 
   const lastVerdictLine = candidates.at(-1)?.lineIndex ?? -1;
-  const blockingFindings = lines.slice(lastVerdictLine + 1).flatMap((line) => {
-    const match = /^FINDING:(.*)$/.exec(line);
-    const finding = match?.[1].trim() ?? "";
-    return finding ? [finding] : [];
-  });
+  const blockingFindings: string[] = [];
+  for (const line of lines.slice(lastVerdictLine + 1)) {
+    const match = /^FINDING(?:\[([^\]]*)\])?:(.*)$/.exec(line);
+    if (!match) continue;
+    // 型の無い・未知の型の finding は、本文の空非空によらず受理しない (空本文でも型検査を先に行う)。
+    if (match[1] !== "correctness" && match[1] !== "preference") {
+      return failure("finding_type_invalid");
+    }
+    const body = match[2].trim();
+    // 正規型の空本文は数えない (U-RVCON-010)。
+    if (!body) continue;
+    if (match[1] === "correctness") blockingFindings.push(body);
+  }
 
   if (verdict === "FLAG" && blockingFindings.length === 0) {
     return failure("flag_without_findings");
@@ -149,4 +160,22 @@ export function extractVerdict(logText: string): Outcome<VerdictExtraction> {
     ok: true,
     value: { verdict: verdict as ReviewVerdictName, blockingFindings },
   };
+}
+
+/**
+ * 行頭 `ATTACK:` で内容が空でない行の数 (blind review の反証試行、AC-063 d)。
+ * 字下げ行は数えない (契約の echo で増えないようにする。`extractVerdict` と同じ規則)。
+ * `VerdictExtraction` の形は変えない (既存の呼び出し側が値の形を固定しているため別関数にした)。
+ */
+export function extractAttackTrials(logText: string): number {
+  return logText.split(/\r?\n/).filter((line) => /^ATTACK:[ \t]*\S/.test(line)).length;
+}
+
+/** 反証 0 件の PASS を PASS-WEAK に降格する。PASS-WEAK・FLAG・反証 1 件以上の PASS は不変。 */
+export function applyAttackDemotion(
+  extraction: VerdictExtraction,
+  attackTrials: number,
+): VerdictExtraction {
+  if (extraction.verdict !== "PASS" || attackTrials >= 1) return extraction;
+  return { ...extraction, verdict: "PASS-WEAK" };
 }

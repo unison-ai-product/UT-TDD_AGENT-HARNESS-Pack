@@ -29,13 +29,13 @@ import {
   digestConsumerRuntimeBytes,
   gitAddPathspecCommands,
   materializeReleaseArtifacts,
-  transformCleanDistributionArtifact,
 } from "../src/setup/index.ts";
 import { derivePackPublicationAssets } from "../src/setup/pack-publication-assets.ts";
 import {
   createLocalGitObjectReader,
   resolveReleaseArtifacts,
 } from "../src/setup/release-artifact-resolver.ts";
+import { cleanArtifactForTag } from "./support/artifact-package-version.ts";
 import * as privacyHome from "./support/privacy-denylist-home.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
@@ -208,7 +208,7 @@ function createCleanDistributionFixture(): string {
     const to = join(root, rel);
     mkdirSync(dirname(to), { recursive: true });
     if (rel === "package.json") {
-      writeFileSync(to, transformCleanDistributionArtifact(rel, readFileSync(from, "utf8")));
+      writeFileSync(to, cleanArtifactForTag(rel, readFileSync(from, "utf8"), "v0.0.0-test"));
     } else {
       cpSync(from, to, { recursive: true });
     }
@@ -387,7 +387,7 @@ describe("clean distribution local acceptance smoke", () => {
         const to = join(cleanRoot, rel);
         mkdirSync(dirname(to), { recursive: true });
         if (rel === "package.json") {
-          writeFileSync(to, transformCleanDistributionArtifact(rel, readFileSync(from, "utf8")));
+          writeFileSync(to, cleanArtifactForTag(rel, readFileSync(from, "utf8"), "v0.0.0-accept"));
         } else {
           cpSync(from, to, { recursive: true });
         }

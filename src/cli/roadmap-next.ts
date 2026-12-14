@@ -19,7 +19,7 @@ export function parseLane(values: string[]): string | undefined {
  */
 export function registerRoadmapNextCommand(
   roadmap: Command,
-  deps: { io: () => RoadmapIo; catalog: () => Catalog },
+  deps: { io: () => RoadmapIo; catalog: () => Catalog; root: () => string },
 ): void {
   roadmap
     .command("next")
@@ -31,7 +31,7 @@ export function registerRoadmapNextCommand(
       [] as string[],
     )
     .option("--json", "JSON output")
-    .action((opts: { lane: string[]; json?: boolean }) => {
+    .action(async (opts: { lane: string[]; json?: boolean }) => {
       // L6 §7 の 1: 引数の誤りは正本の読み込みと取得の前に判定し、取得せずに終了コード 2 で終わる。
       const lane = parseLane(opts.lane);
       if (lane === undefined) {
@@ -50,11 +50,23 @@ export function registerRoadmapNextCommand(
         process.exitCode = exitCodeOf(result);
         return;
       }
-      // 取得の層 (next-inputs.ts) は、snapshot の形と入口を定める契約の補足 (#2125) の後に実装する。
-      // それまでは選定へ進まない。空の結果 (ready なし) や unavailable に見せないため標準出力には出さない。
-      process.stderr.write(
-        "roadmap next: 取得の層 (next-inputs.ts、#2125) が未実装のため、選定できない\n",
+      // L6 §8: 取得し、失敗したら snapshot から再生する。どちらも無ければ unavailable (終了コード 0)。
+      // 取得の層 (gh / FR-083 の取得を含む) は、引数と正本の検査を通った後にだけ読み込む。
+      const { createRoadmapNextPorts, loadRoadmapNext, START_STATUS_UNBOUND_LINE } = await import(
+        "../roadmap/next-inputs.ts"
       );
-      process.exitCode = 3;
+      const result = await loadRoadmapNext(createRoadmapNextPorts(deps.root(), loaded.roadmap), {
+        lane,
+        nowMs: Date.now(),
+      });
+      const out = renderRoadmapNext(result, opts.json === true ? "json" : "text");
+      process.stdout.write(out.stdout);
+      // L6 §8.2 の 4: FR-005 の検査が未接続の間は、`ready なし` を「仕事なし」と読ませないため 1 行を足す。
+      const stderr =
+        result.outcome === "selected" || result.outcome === "none"
+          ? [START_STATUS_UNBOUND_LINE, ...out.stderr]
+          : out.stderr;
+      for (const line of stderr) process.stderr.write(`${line}\n`);
+      process.exitCode = exitCodeOf(result);
     });
 }

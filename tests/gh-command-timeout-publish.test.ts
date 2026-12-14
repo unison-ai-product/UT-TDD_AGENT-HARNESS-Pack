@@ -34,6 +34,7 @@ function writeReviewFixture(root: string) {
     exactHead: "a".repeat(40),
     reviewRevision: "review-publish-timeout",
     authorFamily: "codex" as const,
+    authorModel: "gpt-6-luna",
     requestedAt: "2026-08-14T00:00:00.000Z",
   };
   writeFileSync(

@@ -35,8 +35,10 @@ export const DEFERRED_LINTS: Record<string, string> = {
     "#1358でruntime guard退役。凍結済み合成oracleとL14 evidenceのためlibraryとして残す。完全退役は#1379",
   "forward-convergence":
     "#1358でruntime guard退役。凍結済み合成oracleとL14 evidenceのためlibraryとして残す。完全退役は#1379",
-  "scrum-reverse":
-    "#1358でruntime guard退役。凍結済み合成oracleとL14 evidenceのためlibraryとして残す。完全退役は#1379",
+  "record-placement":
+    "#2476 の純関数 lint。doctor への配線は後続 issue で advisory から入れる (L6 machine-record-placement §4)。配線時にこの保留登録を撤去する。",
+  "record-placement-inputs":
+    "#2476 の record-placement の I/O adapter。doctor への配線は後続 issue で advisory から入れる (L6 machine-record-placement §4)。配線時にこの保留登録を撤去する。",
   "tool-adapter":
     "adapter-probe 純関数ライブラリ (catalog/probe/normalize/planDiagramRefresh)。`ut-tdd adapter` 統合は IMP-033 rule-engine / PLAN-L7-50 R8 で deferred (closed-as-library)。",
   "zero-trust-download":

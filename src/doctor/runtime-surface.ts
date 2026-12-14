@@ -1,16 +1,22 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import {
+  type HooksPathReader,
+  pointsAtTrackedHooks,
+  readCoreHooksPath,
+  TRACKED_HOOKS_PATH,
+} from "../git/hooks-path.ts";
+import {
   analyzeCodexHookAdapter,
   codexHookAdapterMessages,
   loadCodexHookAdapterInput,
 } from "../lint/codex-hook-adapter.ts";
 import {
   analyzeGithubCiPolicy,
-  githubCiPolicyMessages,
   loadGithubCiPolicyDocs,
   resolveGithubCiRuntimeProfile,
 } from "../lint/github-ci-policy.ts";
+import { githubCiPolicyMessages } from "../lint/github-ci-policy-messages.ts";
 import {
   analyzeProjectHooks,
   loadProjectHookDocs,
@@ -21,6 +27,29 @@ import { BUILTIN_GITHUB_TEMPLATES } from "../setup/templates.ts";
 export interface RuntimeSurfaceDeps {
   repoRoot: string;
   readText: (path: string) => string | null;
+}
+
+/**
+ * FR-084: tracked hook (`scripts/git-hooks`) が有効かの advisory。未設定でも CI (fresh checkout) を
+ * 落とさないよう ok は常に true とし、設定漏れは message で知らせる。
+ */
+export function checkGitHooksPath(
+  repoRoot: string,
+  read: HooksPathReader = readCoreHooksPath,
+): { messages: string[]; ok: boolean } {
+  if (!existsSync(join(repoRoot, TRACKED_HOOKS_PATH))) {
+    return { messages: [`git-hooks-path - OK (${TRACKED_HOOKS_PATH} なし、対象外)`], ok: true };
+  }
+  const configured = read(repoRoot);
+  if (pointsAtTrackedHooks(configured, repoRoot)) {
+    return { messages: [`git-hooks-path - OK (core.hooksPath=${configured})`], ok: true };
+  }
+  return {
+    messages: [
+      `git-hooks-path - advisory: core.hooksPath=${configured ?? "(未設定)"} は ${TRACKED_HOOKS_PATH} を指していません (tracked の commit-msg と pre-push autofix が動きません)。有効化の手順: ut-tdd setup --enable-git-hooks (harness source の checkout では ut-tdd setup だけでも設定されます)`,
+    ],
+    ok: true,
+  };
 }
 
 export function checkProjectHooks(repoRoot: string): { messages: string[]; ok: boolean } {

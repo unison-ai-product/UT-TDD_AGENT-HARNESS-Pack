@@ -90,6 +90,7 @@ ehthumbs.db
 *-debug.log
 npm-debug.log*
 bun-debug.log*
-# 注: .vscode/ は共有設定 (settings.json / extensions.json) を commit したい場合があるため意図的に未 ignore (team 判断)
+# editor workspace 設定は追跡しない (RP §3.1 root の規則 4、#2412 の前処理)
+.vscode/
 *.autofix-orig.*
 *.autofix-tmp.*

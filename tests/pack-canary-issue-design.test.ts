@@ -13,7 +13,7 @@ const issueDesignModuleSpecifier = "../scripts/pack-canary-acceptance.mjs";
 const issueDesignModule = await import(issueDesignModuleSpecifier);
 const { createConsumerIssueDesignDocument } = issueDesignModule as IssueDesignModule;
 const shippedTemplate = readFileSync(
-  join(process.cwd(), "docs", "templates", "design", "L6-function-spec-template.md"),
+  join(process.cwd(), "docs", "templates", "vmodel", "L6-function-spec.md"),
   "utf8",
 );
 const roots: string[] = [];

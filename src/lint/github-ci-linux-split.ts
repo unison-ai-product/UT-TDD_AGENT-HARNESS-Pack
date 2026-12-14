@@ -6,6 +6,10 @@ import {
   harnessLaneEvidenceSteps,
   harnessSelectionSteps,
   LINUX_FULL_REGRESSION_ENV,
+  LINUX_UNIT_REPORT,
+  UNIT_REPORT_ARGS,
+  unitDoneSteps,
+  unitReportUploadStep,
 } from "./github-ci-windows-shard.ts";
 
 const FULL = githubExpression("needs.classify.outputs.lane == 'full'");
@@ -89,11 +93,17 @@ if [ "$EVENT_NAME" = "pull_request" ]; then
   node src/cli.ts privacy-scan check --mode diff --base "$BASE_SHA" --head "$HEAD_SHA" --fail-close
 fi`,
       }),
+      ...unitDoneSteps("harness-check-pr-discipline"),
     ],
     "harness-check-static": [
       ...common,
       run("typecheck (tsc --noEmit)", "npm run typecheck", FULL),
-      run("doc lane checks (readability / rule-drift)", "npm run test:doc-lane", DOC),
+      run(
+        "doc lane checks (readability / rule-drift)",
+        `npm run test:doc-lane -- ${UNIT_REPORT_ARGS}`,
+        DOC,
+      ),
+      unitReportUploadStep("harness-check-static", LINUX_UNIT_REPORT),
       run("doc lane source doctor", DOC_DOCTOR, DOC),
       run("lint (biome)", "npm run lint"),
       step("autofix check (FR-084、読み取り専用・fail-close)", {
@@ -120,6 +130,7 @@ node src/cli.ts autofix --check --base "$AUTOFIX_BASE"
         run: "node src/cli.ts roadmap check",
       }),
       run("derived regenerate check (FR-080)", REGENERATE_CHECK),
+      ...unitDoneSteps("harness-check-static", LINUX_UNIT_REPORT),
     ],
     "harness-check-linux": [
       ...common,
@@ -134,13 +145,15 @@ node src/cli.ts autofix --check --base "$AUTOFIX_BASE"
       step("test — 全回帰 (vitest run)", {
         if: FULL,
         env: LINUX_FULL_REGRESSION_ENV,
-        run: "npm run test",
+        run: `npm run test:vitest-snapshot -- --reporter=default ${UNIT_REPORT_ARGS}`,
       }),
+      unitReportUploadStep("harness-check-linux", LINUX_UNIT_REPORT),
       run(
         "job summary (UT-TDD projection)",
         'node src/cli.ts github summary >> "$GITHUB_STEP_SUMMARY"',
         ALWAYS,
       ),
+      ...unitDoneSteps("harness-check-linux", LINUX_UNIT_REPORT),
     ],
   };
 }

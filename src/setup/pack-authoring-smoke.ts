@@ -1,7 +1,8 @@
-import { lstatSync, readFileSync } from "node:fs";
+import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { teamDefinitionSchema } from "../schema/team.ts";
+import { readRegularFileSync } from "../shared/fs.ts";
 import {
   AUTHORING_TEMPLATE_ARTIFACT_PATHS,
   validateAuthoringArtifactSet,
@@ -68,12 +69,19 @@ export function runPackAuthoringSmoke(root: string): PackAuthoringSmokeResult {
   try {
     for (const path of AUTHORING_TEMPLATE_ARTIFACT_PATHS) {
       const fullPath = join(root, ...path.split("/"));
-      const stat = lstatSync(fullPath);
-      entries.push({
-        path,
-        mode: stat.isSymbolicLink() || (stat.mode & 0o111) !== 0 ? "100755" : "100644",
-        content: stat.isSymbolicLink() ? new Uint8Array() : readFileSync(fullPath),
-      });
+      const file = readRegularFileSync(fullPath, { rejectSymlink: true });
+      if (file.kind === "file") {
+        entries.push({
+          path,
+          mode: (file.mode & 0o111) !== 0 ? "100755" : "100644",
+          content: file.bytes,
+        });
+        continue;
+      }
+      // lstat throws ENOENT for an absent path; a symlink is recorded as an empty executable entry.
+      if (!lstatSync(fullPath).isSymbolicLink())
+        throw new Error("EISDIR: illegal operation on a directory, read");
+      entries.push({ path, mode: "100755", content: new Uint8Array() });
     }
   } catch (error) {
     return {

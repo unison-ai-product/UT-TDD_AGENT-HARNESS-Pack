@@ -1,3 +1,4 @@
+// worktree の安全な回収の状態遷移 (issue #384 / #2039)。
 import { WorktreeLifecycleError } from "./errors.ts";
 import type { LifecycleEvent, LifecycleIdentity, WorktreeLifecycleRecord } from "./types.ts";
 

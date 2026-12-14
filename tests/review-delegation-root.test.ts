@@ -254,6 +254,8 @@ describe("review delegation repository-root custody", () => {
           taskPath,
           "--review-pr",
           "396",
+          "--review-author-model",
+          "gpt-6-luna",
           "--review-head",
           head,
           "--review-revision",

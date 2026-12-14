@@ -1,4 +1,4 @@
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -19,6 +19,10 @@ interface Runner {
     tool: string,
   ): { use?: { id: string }; result?: { isError: boolean; text: string } };
   judgeTimeoutAttempt(a: Record<string, unknown>): { pass: boolean; reasons: string[] };
+  waitForSurvivorsGone(
+    pids: number[],
+    o: { deadlineMs: number; pollMs?: number },
+  ): Promise<number[]>;
   runAt005b(o: {
     consumer: string;
     host: string;
@@ -117,6 +121,25 @@ describe("AT-CANARY-UPGRADE-005B runner", () => {
     expect(reasons({ treeUnavailable: true })).toContain("process-tree-unavailable");
     expect(reasons({ survivors: [1234] })).toContain("child-process-survived");
     expect(reasons({ locks: ["index.lock"] })).toContain("lock-remained");
+  });
+
+  it("waits a bounded time for a slow-exiting hook process before calling it a survivor (#2160)", async () => {
+    const { waitForSurvivorsGone } = await load();
+    const spawnNode = (code: string) =>
+      spawn(process.execPath, ["-e", code], { stdio: "ignore", windowsHide: true });
+    const slow = spawnNode("setTimeout(()=>{},700)");
+    const stuck = spawnNode("setTimeout(()=>{},60000)");
+    try {
+      const slowPid = slow.pid as number;
+      const stuckPid = stuck.pid as number;
+      expect(await waitForSurvivorsGone([slowPid], { deadlineMs: 8000, pollMs: 50 })).toEqual([]);
+      expect(await waitForSurvivorsGone([stuckPid], { deadlineMs: 300, pollMs: 50 })).toEqual([
+        stuckPid,
+      ]);
+    } finally {
+      slow.kill();
+      stuck.kill();
+    }
   });
 
   it("reads the host stream for the tool request and its result", async () => {

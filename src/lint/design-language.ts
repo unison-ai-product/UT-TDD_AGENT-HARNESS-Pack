@@ -1,5 +1,6 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
+import { readRegularFileSync } from "../shared/fs.ts";
 
 export interface DesignLanguageDoc {
   path: string;
@@ -76,8 +77,9 @@ function walkMarkdown(absDir: string, repoRoot: string, acc: DesignLanguageDoc[]
       continue;
     }
     if (!entry.isFile() || !entry.name.endsWith(".md")) continue;
-    if (!statSync(abs).isFile()) continue;
-    acc.push({ path: normalizeRel(relative(repoRoot, abs)), text: readFileSync(abs, "utf8") });
+    const file = readRegularFileSync(abs);
+    if (file.kind !== "file") continue;
+    acc.push({ path: normalizeRel(relative(repoRoot, abs)), text: file.bytes.toString("utf8") });
   }
 }
 

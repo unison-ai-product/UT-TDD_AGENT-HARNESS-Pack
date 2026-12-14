@@ -119,3 +119,34 @@ describe("gate review tier", () => {
     expect(result.cross_agent_review).toBe("not-required");
   });
 });
+
+describe("gate review tier: UTV4-AC-032 negatives", () => {
+  // UTV4-AC-032 (b): 同じ session の subagent (intra_runtime_subagent) の review は hybrid で deny。
+  it("UTV4-AC-032 (b): hybrid では intra_runtime_subagent review を judgment gate の証拠にしない", () => {
+    const result = evaluateGateReview({
+      gate: "G4",
+      mode: "hybrid",
+      reviewKind: "intra_runtime_subagent",
+      workerModel: "codex:gpt-5.4",
+      reviewerModel: "claude:opus",
+      checklist: passingChecklist(),
+    });
+    expect(result.passed).toBe(false);
+    expect(result.messages).toContain("hybrid judgment gate requires cross_agent review");
+  });
+
+  // UTV4-AC-032 (c): 単一 runtime が cross_agent を僭称する場合は deny。
+  it.each([
+    "claude-only",
+    "codex-only",
+  ] as const)("UTV4-AC-032 (c): %s で cross_agent を僭称する review は deny する", (mode) => {
+    const result = evaluateGateReview({
+      gate: "G4",
+      mode,
+      reviewKind: "cross_agent",
+      checklist: passingChecklist(),
+    });
+    expect(result.passed).toBe(false);
+    expect(result.messages.join("\n")).toContain("requires intra_runtime_subagent");
+  });
+});

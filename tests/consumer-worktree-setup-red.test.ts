@@ -31,8 +31,14 @@ import { heavyAfterAll, heavyBeforeAll } from "./support/hook-bounds.ts";
 let fixture: Awaited<ReturnType<typeof createConsumerWorktreeRuntimeFixture>>;
 
 function snapshotOptionalPath(path: string): string | null {
-  if (!existsSync(path)) return null;
-  return statSync(path).isDirectory() ? snapshotTree(path) : readFileSync(path).toString("hex");
+  try {
+    return readFileSync(path).toString("hex");
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT" || code === "ENOTDIR") return null;
+    if (code === "EISDIR") return snapshotTree(path);
+    throw error;
+  }
 }
 
 describe("consumer worktree runtime setup entry Red (#1525)", () => {

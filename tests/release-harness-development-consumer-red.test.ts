@@ -7,14 +7,16 @@
  *   - 004 の「版 B への切り替え後に版 B の generation_id を記録する」: fixture の 2 つの release が同じ
  *     generation_id (node-fixture) を持つため判定にならない。Green の更新 fixture で検査する。
  */
+
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   createRuntimeUpdateFixture,
   type RuntimeFixture,
   removeRuntimeUpdateFixtureTree,
 } from "./support/consumer-runtime-update-fixture.ts";
+import { readFileWithStat } from "./support/fs-handle.ts";
 import { describe, expect, heavyAfterAll, heavyBeforeAll, it } from "./support/hook-bounds.ts";
 import {
   activeGenerationId,
@@ -70,8 +72,8 @@ describe("issue #2117: a disposable consumer with real release assets (RELDEV-00
   /** file を差し替えて (null は削除)、終わったら元の bytes に戻す。 */
   function withFile<T>(rel: string, bytes: string | null, body: () => T): T {
     const path = join(root, rel);
-    const original = readFileSync(path);
-    const mode = statSync(path).mode & 0o777;
+    const { bytes: original, stat } = readFileWithStat(path);
+    const mode = stat.mode & 0o777;
     try {
       rmSync(path);
       if (bytes !== null) writeFileSync(path, bytes);

@@ -324,4 +324,82 @@ describe("issue #2111 Red: roadmap next 純粋関数 (FR-082 / AC-098 a〜j)", (
     );
     expect(met.result.selected?.number).toBe(140);
   });
+
+  it("CANDIDATE-U-RMNEXT-009b (AC-046 b): an issue with the draft label is excluded until a person removes it", async () => {
+    const drafted = await run(
+      makeInput([
+        spec(150, {
+          priority: "priority:P0",
+          createdAt: "2026-11-01T00:00:00Z",
+          labels: ["lane:claude", "priority:P0", "draft"],
+        }),
+        spec(151, { priority: "priority:P2", createdAt: "2026-11-10T00:00:00Z" }),
+      ]),
+    );
+    expect(drafted.result.outcome).toBe("selected");
+    expect(drafted.result.selected?.number).toBe(151);
+    expect(drafted.result.candidates).toEqual([151]);
+    expect(drafted.result.excluded).toContainEqual({ number: 150, reason: "draft" });
+    const approved = await run(
+      makeInput([
+        spec(150, {
+          priority: "priority:P0",
+          createdAt: "2026-11-01T00:00:00Z",
+          labels: ["lane:claude", "priority:P0"],
+        }),
+        spec(151, { priority: "priority:P2", createdAt: "2026-11-10T00:00:00Z" }),
+      ]),
+    );
+    expect(approved.result.selected?.number).toBe(150);
+    expect(approved.result.candidates).toEqual([150, 151]);
+  });
+
+  it("CANDIDATE-U-RMNEXT-009c (AC-046 b): draft-ready is not the draft label, so a P0 issue with it is selected", async () => {
+    const ready = await run(
+      makeInput([
+        spec(160, {
+          priority: "priority:P0",
+          createdAt: "2026-11-01T00:00:00Z",
+          labels: ["lane:claude", "priority:P0", "draft-ready"],
+        }),
+      ]),
+    );
+    expect(ready.result.outcome).toBe("selected");
+    expect(ready.result.selected?.number).toBe(160);
+    expect(ready.result.candidates).toEqual([160]);
+    expect(reasonOf(ready, 160)).toBeUndefined();
+  });
+
+  it("CANDIDATE-U-RMNEXT-009d (AC-046 b, 順 7 と 8): draft with another lane is excluded as other-lane", async () => {
+    const mixed = await run(
+      makeInput([
+        spec(170, {
+          priority: "priority:P0",
+          createdAt: "2026-11-01T00:00:00Z",
+          labels: ["lane:codex", "priority:P0", "draft"],
+        }),
+        spec(171, { priority: "priority:P2", createdAt: "2026-11-10T00:00:00Z" }),
+      ]),
+    );
+    expect(mixed.result.selected?.number).toBe(171);
+    expect(mixed.result.candidates).toEqual([171]);
+    expect(mixed.result.excluded).toContainEqual({ number: 170, reason: "other-lane" });
+  });
+
+  it("CANDIDATE-U-RMNEXT-009e (AC-046 b, 順 8 と 9): draft with an OPEN dependency is excluded as draft", async () => {
+    const blocked = await run(
+      makeInput([
+        spec(180, {
+          priority: "priority:P0",
+          createdAt: "2026-11-01T00:00:00Z",
+          labels: ["lane:claude", "priority:P0", "draft"],
+          blockedBy: [{ number: 181, state: "OPEN" }],
+        }),
+        spec(182, { priority: "priority:P2", createdAt: "2026-11-10T00:00:00Z" }),
+      ]),
+    );
+    expect(blocked.result.selected?.number).toBe(182);
+    expect(blocked.result.candidates).toEqual([182]);
+    expect(blocked.result.excluded).toContainEqual({ number: 180, reason: "draft" });
+  });
 });

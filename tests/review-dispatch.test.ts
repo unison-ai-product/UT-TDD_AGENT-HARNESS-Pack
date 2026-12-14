@@ -199,7 +199,7 @@ describe("review dispatch analyzer (U-RVDISP)", () => {
     expect(entry(verdict).state).toBe("verdict");
   });
 
-  it("U-RVDISP-005: merge_ready は PASS・HEAD 一致・green・OPEN の全条件を要する", () => {
+  it("U-RVDISP-005 (UTV4-AC-033): merge_ready は PASS・HEAD 一致・green・OPEN の全条件を要する", () => {
     const base = {
       requests: [request()],
       receipts: completeSequence(),
@@ -251,7 +251,7 @@ describe("review dispatch analyzer (U-RVDISP)", () => {
     expect(flagged.ok).toBe(false);
   });
 
-  it("U-RVDISP-007: 同一 family の自己承認 verdict は採用しない", () => {
+  it("U-RVDISP-007 (UTV4-AC-022): 同一 family の自己承認 verdict は採用しない", () => {
     const result = analyzeReviewDispatch({
       requests: [request({ authorFamily: "claude" })],
       receipts: [
@@ -621,7 +621,7 @@ describe("review dispatch analyzer (U-RVDISP)", () => {
     expect(futureTimestampReplay.ok).toBe(false);
   });
 
-  it("U-RVDISP-022: old HEAD receipt は reviewRevision が同じでも new request を汚染しない", () => {
+  it("U-RVDISP-022 (UTV4-AC-022): old HEAD receipt は reviewRevision が同じでも new request を汚染しない", () => {
     const result = analyzeReviewDispatch({
       requests: [request({ exactHead: "b".repeat(40) })],
       receipts: completeSequence({ head: "a".repeat(40) }),
@@ -825,7 +825,7 @@ describe("review dispatch analyzer (U-RVDISP)", () => {
     expect(result.ok).toBe(false);
   });
 
-  it("U-RVDISP-036: same-familyまたはold HEADのPASSは終端証拠にならない", () => {
+  it("U-RVDISP-036 (UTV4-AC-022): same-familyまたはold HEADのPASSは終端証拠にならない", () => {
     const sameFamily = analyzeReviewDispatch({
       requests: [request()],
       receipts: [receipt("verdict", { reviewerFamily: "claude", verdict: "PASS" })],

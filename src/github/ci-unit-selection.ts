@@ -92,6 +92,8 @@ export interface ExpectInput {
   run_attempt: number;
   expected: ExecutedEntry[];
   expected_ats: string[];
+  /** #2524: `resolveUnitAttempts` が証明した単位ごとの attempt。null (省略) は全単位が現 attempt。 */
+  source_attempts?: { unit: Unit; attempt: number }[] | null;
 }
 type AdmitResult = { ok: true } | { ok: false; reason: string; affected: string[] };
 
@@ -203,13 +205,23 @@ export function admitUnitRun(run: RunInput, expect: ExpectInput): AdmitResult {
     affected,
   });
   const sha = /^[0-9a-f]{40}$/;
-  const bound = (x: { head_sha: string; run_id: number; run_attempt: number }) =>
-    sha.test(x.head_sha) &&
-    x.head_sha === expect.head_sha &&
-    x.run_id === expect.run_id &&
-    x.run_attempt === expect.run_attempt;
-  const badUnits = run.results.filter((r) => !bound(r)).map((r) => r.unit);
-  if (!bound(run) || badUnits.length > 0) return fail("unit_head_mismatch", badUnits);
+  const sameRun = (x: { head_sha: string; run_id: number }) =>
+    sha.test(x.head_sha) && x.head_sha === expect.head_sha && x.run_id === expect.run_id;
+  const otherRun = run.results.filter((r) => !sameRun(r)).map((r) => r.unit);
+  if (!sameRun(run) || run.run_attempt !== expect.run_attempt || otherRun.length > 0)
+    return fail("unit_head_mismatch", otherRun);
+  // #2524: 単位の結果の attempt は、source_attempts が証明した attempt (null なら現 attempt) に一致する
+  const source = expect.source_attempts ?? null;
+  if (source !== null && !sourceAttemptsValid(source, expect.run_attempt))
+    return fail("attempt_source_unproven");
+  const attemptOf = (unit: Unit) =>
+    source === null ? expect.run_attempt : source.find((s) => s.unit === unit)?.attempt;
+  const badAttempt = run.results.filter((r) => r.run_attempt !== attemptOf(r.unit));
+  if (badAttempt.length > 0)
+    return fail(
+      "unit_head_mismatch",
+      badAttempt.map((r) => r.unit),
+    );
   const applied = run.selection.applied_units;
   if ((run.event !== "pull_request" || run.purpose !== "pr") && !isFull(applied))
     return fail(
@@ -246,6 +258,22 @@ export function admitUnitRun(run: RunInput, expect: ExpectInput): AdmitResult {
   }
   if (short.length > 0) return fail("denominator_shrunk", short);
   return { ok: true };
+}
+
+/** #2524 (§13 `attempt_source_unproven`): source_attempts は全 6 単位を 1 件ずつ、1〜現 attempt の整数で持つ。 */
+function sourceAttemptsValid(source: unknown, runAttempt: number): boolean {
+  if (!Array.isArray(source) || source.length !== UNITS.length) return false;
+  return UNITS.every((unit) => {
+    const rows = source.filter((s) => (s as { unit?: unknown } | null)?.unit === unit);
+    const attempt = (rows[0] as { attempt?: unknown } | undefined)?.attempt;
+    return (
+      rows.length === 1 &&
+      typeof attempt === "number" &&
+      Number.isInteger(attempt) &&
+      attempt >= 1 &&
+      attempt <= runAttempt
+    );
+  });
 }
 
 /** §12.1: rule_digest は選択関数・対応表・workflow の job 構成から求める。HEAD を含めない。 */

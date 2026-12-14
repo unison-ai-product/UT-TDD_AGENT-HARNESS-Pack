@@ -1,7 +1,7 @@
-import { appendFileSync, existsSync, readFileSync, statSync } from "node:fs";
+import { appendFileSync } from "node:fs";
 import { dirname, extname, join } from "node:path";
 import { extractEditTargets, normalizeRepoRelative } from "../shared/edit-targets.ts";
-import { ensureDir } from "../shared/fs.ts";
+import { ensureDir, readRegularFileSync } from "../shared/fs.ts";
 import {
   analyzeArtifacts,
   type ReadabilityArtifact,
@@ -107,10 +107,10 @@ function loadGuardArtifacts(repoRoot: string, targets: readonly string[]): Reada
   const artifacts: ReadabilityArtifact[] = [];
   for (const target of targets) {
     const full = join(repoRoot, target);
-    if (!existsSync(full)) continue;
     try {
-      if (!statSync(full).isFile()) continue;
-      const bytes = readFileSync(full);
+      const file = readRegularFileSync(full);
+      if (file.kind !== "file") continue;
+      const bytes = file.bytes;
       artifacts.push({ path: target, bytes, text: bytes.toString("utf8") });
     } catch {
       // PostToolUse guard is advisory. Doctor/CI remains the fail-close backstop.

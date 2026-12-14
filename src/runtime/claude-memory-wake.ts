@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 import { runHookReadOnlyGit } from "../git/hook-read-only-git.ts";
 import type { MemoryEntry } from "../memory/index.ts";
 import { isCanonicalMemorySourcePath } from "../memory/service.ts";
-import { ensureDir } from "../shared/fs.ts";
+import { ensureDir, writeFileIfAbsentSync } from "../shared/fs.ts";
 import {
   activateClaudeWakeGeneration,
   CLAUDE_WAKE_GENERATION_SCHEMA,
@@ -315,16 +315,9 @@ function writeProviderBinding(repoRoot: string, entry: ClaudeInboxEntry): void {
   const path = providerBindingPathAtRuntimeRoot(runtimeRoot(repoRoot), entry.id);
   ensureDir(dirname(path), { recursive: true });
   const serialized = JSON.stringify(binding);
-  if (existsSync(path)) {
-    if (readFileSync(path, "utf8").trim() === serialized) return;
-    throw new Error("claude_provider_binding_conflict");
-  }
-  const descriptor = openSync(path, "wx", 0o600);
-  try {
-    writeFileSync(descriptor, `${serialized}\n`);
-  } finally {
-    closeSync(descriptor);
-  }
+  if (writeFileIfAbsentSync(path, `${serialized}\n`, { mode: 0o600 })) return;
+  if (readFileSync(path, "utf8").trim() === serialized) return;
+  throw new Error("claude_provider_binding_conflict");
 }
 
 function removeProviderBinding(repoRoot: string, entry: ClaudeInboxEntry): void {
@@ -541,7 +534,7 @@ export function publishClaudeInboxEntry(repoRoot: string, entry: ClaudeInboxEntr
   // reusing the inbox entry. A consumer can never observe a new v4 entry
   // unbound, including an idempotent retry after a partial prior publish.
   writeProviderBinding(repoRoot, entry);
-  if (existsSync(target)) {
+  if (!writeFileIfAbsentSync(target, `${serialized}\n`, { mode: 0o600 })) {
     if (readFileSync(target, "utf8").trim() === serialized) {
       const hook = inspectClaudeMemoryWakeHook(repoRoot);
       warnPublishIsNotDelivery(hook);
@@ -564,12 +557,6 @@ export function publishClaudeInboxEntry(repoRoot: string, entry: ClaudeInboxEntr
       operationId: entry.operationId,
     });
     throw new Error("claude_inbox_projection_conflict");
-  }
-  const descriptor = openSync(target, "wx", 0o600);
-  try {
-    writeFileSync(descriptor, `${serialized}\n`);
-  } finally {
-    closeSync(descriptor);
   }
   const hook = inspectClaudeMemoryWakeHook(repoRoot);
   warnPublishIsNotDelivery(hook);
@@ -910,11 +897,9 @@ function recoverClaudeInboxBacklogAtRuntimeRoot(
     if (!dryRun) {
       ensureDir(root, { recursive: true });
       const path = terminalMarkerPath(root, entry.id);
-      if (!existsSync(path))
-        writeFileSync(path, `${JSON.stringify(terminalMarkerFor(entry, decision, now))}\n`, {
-          encoding: "utf8",
-          mode: 0o600,
-        });
+      writeFileIfAbsentSync(path, `${JSON.stringify(terminalMarkerFor(entry, decision, now))}\n`, {
+        mode: 0o600,
+      });
       existingTerminals.add(entry.id);
     }
   }
@@ -1490,13 +1475,11 @@ export async function waitForClaudeMemory(input: {
       if (decision.terminal) {
         ensureDir(root, { recursive: true });
         const markerPath = terminalMarkerPath(root, candidate.id);
-        if (!existsSync(markerPath)) {
-          writeFileSync(
-            markerPath,
-            `${JSON.stringify(terminalMarkerFor(candidate, decision, now()))}\n`,
-            { encoding: "utf8", mode: 0o600 },
-          );
-        }
+        writeFileIfAbsentSync(
+          markerPath,
+          `${JSON.stringify(terminalMarkerFor(candidate, decision, now()))}\n`,
+          { mode: 0o600 },
+        );
         unavailable.add(candidate.id);
       }
     }
@@ -1591,13 +1574,11 @@ export async function waitForClaudeMemory(input: {
           sessionId: input.sessionId,
         });
         const markerPath = terminalMarkerPath(root, entry.id);
-        if (!existsSync(markerPath)) {
-          writeFileSync(
-            markerPath,
-            `${JSON.stringify(terminalMarkerFor(entry, { terminal: true, reason: "claimed" }, now()))}\n`,
-            { encoding: "utf8", mode: 0o600 },
-          );
-        }
+        writeFileIfAbsentSync(
+          markerPath,
+          `${JSON.stringify(terminalMarkerFor(entry, { terminal: true, reason: "claimed" }, now()))}\n`,
+          { mode: 0o600 },
+        );
         // The terminal marker is the durable claim evidence. Only after it is
         // present may the independent expectation sidecar be retired.
         removeProviderBindingAtRuntimeRoot(root, entry);

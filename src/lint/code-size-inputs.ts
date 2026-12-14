@@ -4,7 +4,7 @@
  * 読み取りだけを行い、harness.db にも `.ut-tdd/` にも書かない。読めない入力は fail-close の finding にする。
  */
 
-import { type Dirent, existsSync, readdirSync, readFileSync } from "node:fs";
+import { type Dirent, existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { boundedGit } from "./bounded-git.ts";
 import {
@@ -15,11 +15,13 @@ import {
   type CodeSizeFinding,
   type CodeSizeSource,
   classifyCodeFile,
-  codeSizeMessages,
   measureCodeFile,
   parseCodeSizeBaseline,
   recordForm,
+  type ShrinkChange,
+  shrinkCodeSizeBaseline,
 } from "./code-size.ts";
+import { codeSizeMessages } from "./code-size-messages.ts";
 
 const SOURCE_ROOTS = ["src", "tests"] as const;
 
@@ -132,6 +134,65 @@ function loadCurrentBaseline(repoRoot: string): CodeSizeBaseline | null {
   } catch {
     return null;
   }
+}
+
+export function syncCodeSizeBaseline(
+  repoRoot: string,
+  dryRun = false,
+): {
+  ok: boolean;
+  messages: string[];
+  changes: ShrinkChange[];
+  untouched: string[];
+} {
+  const loaded = loadCodeSizeSources(repoRoot);
+  const baseline = loadCurrentBaseline(repoRoot);
+  const renamed = loadRenamedCodeFiles(repoRoot);
+  if (loaded.unreadable.length || baseline === null || renamed.kind === "unreadable") {
+    return {
+      ok: false,
+      messages: [
+        ...loaded.unreadable.map((path) => `${path}:code-size-input-unreadable:read-failed`),
+        ...(baseline === null
+          ? [`${CODE_SIZE_BASELINE_PATH}:code-size-baseline-base-unreadable:working-tree`]
+          : []),
+        ...(renamed.kind === "unreadable"
+          ? [`${CODE_SIZE_BASELINE_PATH}:code-size-baseline-base-unreadable:rename-input`]
+          : []),
+      ],
+      changes: [],
+      untouched: [],
+    };
+  }
+  const result = shrinkCodeSizeBaseline({
+    sources: loaded.sources,
+    baseline,
+    previousBaseline: null,
+    mergeBaseMeasures: null,
+    renames: renamed.renames,
+  });
+  const messages = [
+    ...result.changes.map(({ path, kind }) => `${path}:${kind}`),
+    ...result.untouched.map((path) => `${path}:untouched`),
+  ];
+  if (!dryRun && result.changes.length > 0) {
+    const entries = Object.entries(result.baseline);
+    const rows = entries.map(
+      ([path, row], index) =>
+        `  ${JSON.stringify(path)}: { "lines": ${JSON.stringify(row.lines)}, "functionExcess": ${JSON.stringify(row.functionExcess)} }${index < entries.length - 1 ? "," : ""}`,
+    );
+    writeFileSync(
+      join(repoRoot, CODE_SIZE_BASELINE_PATH),
+      rows.length ? `{\n${rows.join("\n")}\n}\n` : "{}\n",
+      "utf8",
+    );
+  }
+  return {
+    ok: result.untouched.length === 0,
+    messages,
+    changes: result.changes,
+    untouched: result.untouched,
+  };
 }
 
 /** code-size gate の判定。ok と、人が読む行 (finding と分割先の指示と summary) を返す。 */

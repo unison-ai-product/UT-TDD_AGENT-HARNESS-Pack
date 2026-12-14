@@ -28,7 +28,6 @@ import {
   cleanDistributionSourcePath,
   digestConsumerRuntimeBytes,
   releaseArtifactFileNames,
-  transformCleanDistributionArtifact,
 } from "../../src/setup/index.ts";
 import { selectPackBuildInputs } from "../../src/setup/pack-build-inputs.ts";
 import {
@@ -36,6 +35,7 @@ import {
   resolveReleaseArtifacts,
 } from "../../src/setup/release-artifact-resolver.ts";
 import { materializeReleaseArtifacts } from "../../src/setup/release-materializer.ts";
+import { cleanArtifactForTag } from "./artifact-package-version.ts";
 import { readCanaryProducerResult } from "./pack-canary-producer-result.ts";
 import { writeSyntheticPrivacyDenylist } from "./privacy-denylist-home.ts";
 import { removeTestTree } from "./temp-tree.ts";
@@ -119,7 +119,7 @@ function materializeProducerRoot(root: string, tag: string): void {
     if (artifactPath === "package.json") {
       writeFileSync(
         destination,
-        transformCleanDistributionArtifact(artifactPath, readFileSync(sourcePath, "utf8")),
+        cleanArtifactForTag(artifactPath, readFileSync(sourcePath, "utf8"), tag),
         "utf8",
       );
     } else {
@@ -360,14 +360,13 @@ if (executable === "gh" || executable === "gh.exe") {
   const tracePath = ${JSON.stringify(ghTracePath)};
   const expectedHead = ${JSON.stringify(head)};
   if (argv[0] === path.resolve(process.cwd(), "pr")) argv[0] = "pr";
-  const record = (response = "", code = 0) => {
-    fs.appendFileSync(tracePath, JSON.stringify(argv) + "\\n");
-    if (response) fs.writeSync(1, response);
-    process.exit(code);
-  };
+  if (argv[0] === path.resolve(process.cwd(), "api")) argv[0] = "api";
+  const record = (response = "", code = 0) => { fs.appendFileSync(tracePath, JSON.stringify(argv) + "\\n"); if (response) fs.writeSync(1, response); process.exit(code); };
   const exact = (...expected) => argv.length === expected.length && expected.every((value, index) => argv[index] === value);
   if (exact("pr", "view", "418", "--json", "headRefOid", "--jq", ".headRefOid")) record(expectedHead + "\\n");
-  if (exact("pr", "view", "418", "--json", "headRefOid,state,statusCheckRollup")) record(JSON.stringify({ headRefOid: expectedHead, state: "OPEN", statusCheckRollup: [{ conclusion: "SUCCESS" }] }) + "\\n");
+  if (exact("pr", "view", "418", "--json", "author")) record(JSON.stringify({ author: { login: "canary-operator" } }) + "\\n");
+  if (exact("api", "user", "--jq", ".login")) record("canary-operator\\n");
+  if (exact("pr", "view", "418", "--json", "headRefOid,state,statusCheckRollup") || exact("pr", "view", "418", "--json", "labels,body,closingIssuesReferences")) record(JSON.stringify(argv[4].startsWith("labels") ? { labels: [], body: "", closingIssuesReferences: [] } : { headRefOid: expectedHead, state: "OPEN", statusCheckRollup: [{ conclusion: "SUCCESS" }] }) + "\\n");
   if (argv.length === 5 && argv[0] === "pr" && argv[1] === "comment" && argv[2] === "418" && argv[3] === "--body" && new RegExp("^PR #418 exact HEAD " + expectedHead + " のcanonical review receipt。\\\\nverdict=PASS blocking=0\\\\nreviewRevision=rv1-[a-f0-9]{64}\\\\nreviewerFamily=claude\\\\nreceiptDigest=[a-f0-9]{64}$").test(argv[4])) record();
   if (exact("pr", "merge", "418", "--merge", "--match-head-commit", expectedHead)) record();
   record(JSON.stringify({ denied: true, argv }) + "\\n", 2);

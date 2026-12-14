@@ -1,3 +1,4 @@
+// refactor 判定の merge gate への組み込み (issue #1337)。
 import type { ReviewDispatchEntry } from "./review-dispatch.ts";
 
 type ExecFileSync = typeof import("node:child_process").execFileSync;

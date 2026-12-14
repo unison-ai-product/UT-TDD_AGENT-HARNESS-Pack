@@ -1,3 +1,4 @@
+// worktree の安全な回収の port 定義 (issue #384 / #2039)。
 import type {
   ActivationEvidence,
   LifecycleIdentity,

@@ -1,14 +1,16 @@
 ---
+doc_type_id: DOC-L6-FUNCTION-SPEC
 layer: L6
 sub_doc: <slug>
 status: draft
+source_id: [ZIP-DOC-024]
 pair_artifact: docs/test-design/harness/L7-unit-test-design.md
 related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 issue: <Issue 番号>
 ---
 
 <!--
-L6 機能設計テンプレート (S 粒度 = Sonnet 級実装即応、正本: docs/governance/design-doc-implementation-readiness.md §2)
+L6 機能設計テンプレート (唯一の L6 雛形。旧 docs/templates/design/L6-function-spec-template.md を統合 #2427。S 粒度 = Sonnet 級実装即応、正本: docs/governance/design-doc-implementation-readiness.md §2)
 7 必須要素: ①配置 ②IF 契約 ③事前/事後条件 ④失敗モード ⑤データ形 ⑥エッジケース表 ⑦検証接続。
 各節の HOW-TO コメントは執筆後に削除してよい。要素を満たせない場合は「なぜ不要か」を 1 行で明記する (無言の欠落にしない)。
 -->
@@ -76,3 +78,43 @@ export interface <ResultType> { /* 同上。エラーは throw か Result 型か
 ## §8 carry / 非スコープ <!-- 任意 -->
 
 - <この doc が扱わないこと・将来増分>
+
+## §9 補足 (ZIP-DOC-024 ロジック設計書由来、任意) <!-- 7 要素に無い項目だけ。必要な章を §3 事前/事後条件・不変条件、または §4 失敗モードへ転記し、不要なら節ごと削除する -->
+
+
+#### 第1章 方針
+
+- <項目を記入>
+
+#### 第2章 処理ロジック一覧
+
+| 機能 | 主要ロジック | 表現 |
+|---|---|---|
+| <記入> | <記入> | <記入> |
+<!-- 最低 5 行を記入する -->
+
+#### 第3章 デシジョンテーブル(判定表)
+
+> ※ 例: タスク保存時の通知判定。条件の組合せに対するアクションを網羅。
+
+| 条件/アクション | 規則1 | 規則2 | 規則3 | 規則4 |
+|---|---|---|---|---|
+| <記入> | <記入> | <記入> | <記入> | <記入> |
+<!-- 最低 5 行を記入する -->
+
+#### 第4章 業務ルール
+
+| ルールID | 条件 | アクション |
+|---|---|---|
+| <記入> | <記入> | <記入> |
+<!-- 最低 5 行を記入する -->
+
+#### 第5章 擬似コード例
+
+###### (詳細)
+
+<本文を記入>
+
+#### 第6章 状態・例外
+
+- <項目を記入>

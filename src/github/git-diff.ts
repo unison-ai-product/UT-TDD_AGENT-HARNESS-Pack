@@ -1,4 +1,9 @@
-import { execFileSync } from "node:child_process";
+import {
+  SystemGitCommandPort as SystemCommandGitPort,
+  type SystemCommandOptions,
+} from "../git/system-command.ts";
+
+export type { SystemCommandOptions } from "../git/system-command.ts";
 
 export type GitDiffAdapterErrorCode =
   | "git-command-failed"
@@ -31,20 +36,10 @@ export interface GitCommandPort {
   run(args: readonly string[]): Uint8Array;
 }
 
-export class SystemGitCommandPort implements GitCommandPort {
-  private readonly repoRoot: string;
-
-  constructor(repoRoot: string) {
-    this.repoRoot = repoRoot;
-  }
-
-  run(args: readonly string[]): Uint8Array {
+export class SystemGitCommandPort extends SystemCommandGitPort implements GitCommandPort {
+  override run(args: readonly string[], options: SystemCommandOptions = {}): Uint8Array {
     try {
-      return execFileSync("git", ["-C", this.repoRoot, ...args], {
-        encoding: "buffer",
-        maxBuffer: 64 * 1024 * 1024,
-        stdio: ["ignore", "pipe", "pipe"],
-      });
+      return super.run(args, options);
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
       throw new GitDiffAdapterError("git-command-failed", `git command failed: ${detail}`);

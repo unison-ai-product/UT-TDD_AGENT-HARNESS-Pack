@@ -1,0 +1,21 @@
+{
+  "moves": [
+    { "from": "docs/templates/prompts", "to": "product/parts/templates/prompts", "kind": "dir" },
+    { "from": "docs/design/harness/L6-function-design", "to": "docs/design/harness/L9-function-design", "kind": "dir" }
+  ],
+  "files": {
+    "src/consumer.ts": "import guide from '../docs/design/harness/L6-function-design/api.md';\nconst template = 'docs/templates/prompts/quickstart.md';\nconst parts = join(root, 'docs', 'templates', 'prompts');\nconst invalid = 'xdocs/templates/promptsx';\nconst child = 'docs/templates/prompts/child.md';\nconst paths = ['docs', 'templates', 'prompts'];\nconst slash = 'docs\\/templates\\/prompts';\nconst backslash = 'docs\\\\templates\\\\prompts';\n",
+    "docs/reference.md": "[guide](design/harness/L6-function-design/api.md)\nPinned https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/blob/v1/docs/templates/prompts/quickstart.md; docs/templates/prompts/raw.md\nGeneric: prompts\nDistinctive: L6-function-design.\n",
+    "docs/design/harness/L6-function-design/api.md": "API fixture\n",
+    "docs/archive/old.md": "Old docs/templates/prompts/quickstart.md\n",
+    "docs/archive/old.bin": "hex:00646f63732f74656d706c617465732f70726f6d70747300",
+    "docs/references.md": "Main https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/blob/main/docs/templates/prompts/quickstart.md\nForeign https://github.com/example/other/blob/main/docs/templates/prompts/quickstart.md\n",
+    "src/binary.bin": "hex:0070726566697820646f63732f74656d706c617465732f70726f6d7074732073756666697800",
+    "src/invalid-utf8.bin": "hex:ff646f63732f74656d706c617465732f70726f6d707473fe",
+    "src/comments.ts": "// docs/design/harness/L6-function-design and docs/templates are mentions\n",
+    "src/utf8.ts": "// 日本語の説明: docs/templates/prompts/quickstart.md\n",
+    ".github/workflows/check.yml": "paths: [docs/templates/prompts/**]\n",
+    ".claude/settings.json": "{\"templatePath\":\"docs/templates/prompts\"}\n",
+    "tests/fixtures/path-reference.txt": "fixture says docs/design docs/templates L6-function-design\n"
+  }
+}

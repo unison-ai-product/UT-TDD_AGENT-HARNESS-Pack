@@ -107,6 +107,8 @@ async function dryRunTask(provider: "claude" | "codex", role: string): Promise<s
       ? [
           "--review-pr",
           "701",
+          "--review-author-model",
+          "claude-sonnet-5-5",
           "--review-head",
           "a".repeat(40),
           "--review-revision",
@@ -192,7 +194,9 @@ describe("review verdict contract (U-RVCON)", () => {
 
   it("U-RVCON-008: FLAG 後の行頭 FINDING を順序を保って全件抽出する", () => {
     expect(
-      extractVerdict("VERDICT: FLAG\nFINDING: first\nFINDING: second\nFINDING: third"),
+      extractVerdict(
+        "VERDICT: FLAG\nFINDING[correctness]: first\nFINDING[correctness]: second\nFINDING[correctness]: third",
+      ),
     ).toEqual({
       ok: true,
       value: { verdict: "FLAG", blockingFindings: ["first", "second", "third"] },
@@ -204,30 +208,32 @@ describe("review verdict contract (U-RVCON)", () => {
   });
 
   it("U-RVCON-010: 空白だけの FINDING は数えず FLAG を fail-close する", () => {
-    expect(extractVerdict("VERDICT: FLAG\nFINDING:   ")).toEqual(failure("flag_without_findings"));
+    expect(extractVerdict("VERDICT: FLAG\nFINDING[correctness]:   ")).toEqual(
+      failure("flag_without_findings"),
+    );
   });
 
   it("U-RVCON-011: 最後の VERDICT より前の FINDING は抽出せず fail-close する", () => {
-    expect(extractVerdict("FINDING: stale request text\nVERDICT: FLAG")).toEqual(
+    expect(extractVerdict("FINDING[correctness]: stale request text\nVERDICT: FLAG")).toEqual(
       failure("flag_without_findings"),
     );
   });
 
   it("U-RVCON-012: PASS 上の FINDING は findings_on_pass で fail-close する", () => {
-    expect(extractVerdict("VERDICT: PASS\nFINDING: must not be present")).toEqual(
+    expect(extractVerdict("VERDICT: PASS\nFINDING[correctness]: must not be present")).toEqual(
       failure("findings_on_pass"),
     );
   });
 
   it("U-RVCON-013: finding 本文の前後空白を trim する", () => {
-    expect(extractVerdict("VERDICT: FLAG\nFINDING:  contract mismatch  ")).toEqual({
+    expect(extractVerdict("VERDICT: FLAG\nFINDING[correctness]:  contract mismatch  ")).toEqual({
       ok: true,
       value: { verdict: "FLAG", blockingFindings: ["contract mismatch"] },
     });
   });
 
   it("U-RVCON-014: D1 dispatch では FLAG は merge_ready にならず PASS はなる", () => {
-    const flagged = extractVerdict("VERDICT: FLAG\nFINDING: contract mismatch");
+    const flagged = extractVerdict("VERDICT: FLAG\nFINDING[correctness]: contract mismatch");
     const passed = extractVerdict("VERDICT: PASS");
     expect(flagged.ok).toBe(true);
     expect(passed.ok).toBe(true);
@@ -240,8 +246,8 @@ describe("review verdict contract (U-RVCON)", () => {
     expect(REVIEW_OUTPUT_CONTRACT).toContain("VERDICT: PASS");
     expect(REVIEW_OUTPUT_CONTRACT).toContain("VERDICT: PASS-WEAK");
     expect(REVIEW_OUTPUT_CONTRACT).toContain("VERDICT: FLAG");
-    expect(REVIEW_OUTPUT_CONTRACT).toContain("FINDING:");
-    expect(extractVerdict("VERDICT: FLAG\nFINDING: blocking example")).toEqual({
+    expect(REVIEW_OUTPUT_CONTRACT).toContain("FINDING[correctness]:");
+    expect(extractVerdict("VERDICT: FLAG\nFINDING[correctness]: blocking example")).toEqual({
       ok: true,
       value: { verdict: "FLAG", blockingFindings: ["blocking example"] },
     });
@@ -281,7 +287,7 @@ describe("review verdict contract (U-RVCON)", () => {
       "",
       "レビュー結果:",
       "VERDICT: FLAG",
-      "FINDING: 実際の blocking finding",
+      "FINDING[correctness]: 実際の blocking finding",
     ].join("\n");
     expect(extractVerdict(log)).toEqual({
       ok: true,
@@ -292,8 +298,62 @@ describe("review verdict contract (U-RVCON)", () => {
   it("U-RVCON-019: 契約の模範ブロックは行頭 VERDICT/FINDING を含まない", () => {
     const lines = REVIEW_OUTPUT_CONTRACT.split("\n");
     expect(lines.filter((line) => /^VERDICT:/.test(line))).toEqual([]);
-    expect(lines.filter((line) => /^FINDING:/.test(line))).toEqual([]);
+    expect(lines.filter((line) => /^FINDING(\[[a-z]+\])?:/.test(line))).toEqual([]);
     // それでも dedent 後は parser が受理する = round-trip は維持されている。
+    expect(extractVerdict(reviewOutputContractExample()).ok).toBe(true);
+  });
+
+  it("CANDIDATE-U-RVCON-020: FINDING[preference] を受理し、FLAG 上でも blocking に数えない", () => {
+    expect(
+      extractVerdict(
+        "VERDICT: FLAG\nFINDING[correctness]: real bug\nFINDING[preference]: rename x",
+      ),
+    ).toEqual({
+      ok: true,
+      value: { verdict: "FLAG", blockingFindings: ["real bug"] },
+    });
+  });
+
+  it("CANDIDATE-U-RVCON-021: preference だけの PASS / PASS-WEAK を受理し blocking は空", () => {
+    expect(extractVerdict("VERDICT: PASS\nFINDING[preference]: nit")).toEqual({
+      ok: true,
+      value: { verdict: "PASS", blockingFindings: [] },
+    });
+    expect(extractVerdict("VERDICT: PASS-WEAK\nFINDING[preference]: nit")).toEqual({
+      ok: true,
+      value: { verdict: "PASS-WEAK", blockingFindings: [] },
+    });
+  });
+
+  it("CANDIDATE-U-RVCON-022: 型の無い・未知型の FINDING は finding_type_invalid で fail-close する", () => {
+    expect(extractVerdict("VERDICT: FLAG\nFINDING: untyped")).toEqual(
+      failure("finding_type_invalid"),
+    );
+    expect(extractVerdict("VERDICT: PASS\nFINDING: untyped")).toEqual(
+      failure("finding_type_invalid"),
+    );
+    expect(extractVerdict("VERDICT: FLAG\nFINDING[foo]: unknown type")).toEqual(
+      failure("finding_type_invalid"),
+    );
+  });
+
+  it("CANDIDATE-U-RVCON-023: preference だけの FLAG は flag_without_findings で fail-close する", () => {
+    expect(extractVerdict("VERDICT: FLAG\nFINDING[preference]: nit")).toEqual(
+      failure("flag_without_findings"),
+    );
+  });
+
+  it("CANDIDATE-U-RVCON-025: 空本文でも型の無い・未知型の FINDING は finding_type_invalid で fail-close する", () => {
+    expect(extractVerdict("VERDICT: PASS\nFINDING:   ")).toEqual(failure("finding_type_invalid"));
+    expect(extractVerdict("VERDICT: PASS\nFINDING[unknown]:   ")).toEqual(
+      failure("finding_type_invalid"),
+    );
+  });
+
+  it("CANDIDATE-U-RVCON-024: 契約が型付き書式を指示し、型無し FINDING を指示しない", () => {
+    expect(REVIEW_OUTPUT_CONTRACT).toContain("FINDING[correctness]:");
+    expect(REVIEW_OUTPUT_CONTRACT).toContain("FINDING[preference]:");
+    expect(REVIEW_OUTPUT_CONTRACT).not.toMatch(/`FINDING:`/);
     expect(extractVerdict(reviewOutputContractExample()).ok).toBe(true);
   });
 });
@@ -310,7 +370,7 @@ describe("refactor judgement extraction candidates", () => {
     ["none-ok", "VERDICT: PASS\nREFACTOR: none-ok"],
     ["not-applicable", "VERDICT: PASS\nREFACTOR: not-applicable"],
     ["commit-tests-changed", "VERDICT: PASS\nREFACTOR: commit-tests-changed"],
-    ["none-rejected", "VERDICT: FLAG\nFINDING: unresolved\nREFACTOR: none-rejected"],
+    ["none-rejected", "VERDICT: FLAG\nFINDING[correctness]: unresolved\nREFACTOR: none-rejected"],
   ])("CANDIDATE-U-REFACTORGATE-049: %s を抽出する", (judgement, log) => {
     expect(extractVerdict(log)).toMatchObject({
       ok: true,

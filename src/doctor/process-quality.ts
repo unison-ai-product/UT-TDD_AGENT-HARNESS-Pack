@@ -80,6 +80,10 @@ import {
   loadTelemetryClosureDocs,
   telemetryClosureMessages,
 } from "../lint/telemetry-closure.ts";
+import { loadDiscrepancyRegister } from "../vmodel-contract/adapters/discrepancy-register-loader.ts";
+import { loadLayerRegistryInputs } from "../vmodel-contract/adapters/layer-registry-loader.ts";
+import { checkDiscrepancyRegister } from "../vmodel-contract/application/discrepancy-register.ts";
+import { checkLayerRegistry } from "../vmodel-contract/application/layer-registry.ts";
 import { loadGateRunCoverageStats } from "./gate-run-coverage-reconciliation.ts";
 
 export function checkPlaceholderDeps(repoRoot: string): { messages: string[]; ok: boolean } {
@@ -260,7 +264,7 @@ export function checkL6FrCoverage(repoRoot: string): { messages: string[]; ok: b
     const r = analyzeL6FrCoverage(loadL6FrCoverageDocs(repoRoot));
     return { messages: l6FrCoverageMessages(r), ok: r.ok };
   } catch {
-    return { messages: ["l6-fr-coverage — ⚠ L6 FR coverage matrix を読めない"], ok: false };
+    return { messages: ["l6-fr-coverage — \u26a0 L6 FR coverage matrix を読めない"], ok: false };
   }
 }
 
@@ -275,7 +279,7 @@ export function checkFeedbackLog(repoRoot: string): { messages: string[]; ok: bo
     const r = analyzeFeedbackLog(loadFeedbackLogInput(repoRoot));
     return { messages: feedbackLogMessages(r), ok: r.ok };
   } catch {
-    return { messages: ["feedback-log — ⚠ docs/feedback-log.md を読めない"], ok: false };
+    return { messages: ["feedback-log — \u26a0 docs/feedback-log.md を読めない"], ok: false };
   }
 }
 
@@ -385,4 +389,47 @@ export function checkScreenImplPairFreeze(repoRoot: string): { messages: string[
       ok: false,
     };
   }
+}
+
+export function checkLayerRegistryDoctor(repoRoot: string): { messages: string[]; ok: boolean } {
+  let inputs: { registry: unknown; contract: unknown };
+  try {
+    inputs = loadLayerRegistryInputs(repoRoot);
+  } catch {
+    return { messages: ["layer-registry - violation: registry could not be read"], ok: false };
+  }
+  const result = checkLayerRegistry(inputs);
+  if (!result.ok) {
+    return {
+      messages: result.findings.map((finding) => `layer-registry - violation: ${finding}`),
+      ok: false,
+    };
+  }
+  return {
+    messages: ["layer-registry - ok: L7-L14 order, 3 pairs, 6 review gates"],
+    ok: true,
+  };
+}
+
+export function checkL8DiscrepancyGateDoctor(repoRoot: string): {
+  messages: string[];
+  ok: boolean;
+} {
+  let register: unknown;
+  try {
+    register = loadDiscrepancyRegister(repoRoot);
+  } catch {
+    return { messages: ["l8-discrepancy-gate - violation: register could not be read"], ok: false };
+  }
+  const result = checkDiscrepancyRegister(register);
+  if (!result.ok) {
+    return {
+      messages: result.findings.map((finding) => `l8-discrepancy-gate - violation: ${finding}`),
+      ok: false,
+    };
+  }
+  return {
+    messages: [`l8-discrepancy-gate - ok: ${result.count} discrepancies, all dispositioned`],
+    ok: true,
+  };
 }

@@ -31,7 +31,7 @@ import { loadIfPresent } from "./support/human-free-acceptance-fixtures.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 const ROOT = headSnapshotRoot();
-const PIN_REL = "tests/fixtures/release-upgrade/canary10-pin.json";
+const PIN_REL = "tests/fixtures/release-upgrade/canary14-pin.json";
 const MODULE_PATH = "src/setup/release-harness-development.ts";
 const MODULE_SPEC = ["..", "src", "setup", "release-harness-development.ts"].join("/");
 const SHA256 = /^sha256:[0-9a-f]{64}$/;
@@ -405,10 +405,10 @@ describe("issue #2169 precondition: the oracles themselves are sound (independen
 });
 
 describe("issue #2169 Red: pin and verification (CIUPG-001)", () => {
-  it.fails("CANDIDATE-U-CIUPG-001: canary10-pin.json carries the tag, the tag commit, 5 asset digests and the anchor", () => {
+  it.fails("CANDIDATE-U-CIUPG-001: canary14-pin.json carries the tag, the tag commit, 5 asset digests and the anchor", () => {
     expect(existsSync(join(ROOT, PIN_REL))).toBe(true);
     const pin = JSON.parse(readFileSync(join(ROOT, PIN_REL), "utf8")) as Partial<Pin>;
-    expect(pin.tag).toBe("v4.0.0-canary.10");
+    expect(pin.tag).toBe("v4.0.0-canary.14");
     expect(pin.tag_commit_sha).toMatch(COMMIT_SHA);
     expect(pin.consumer_anchor).toMatch(SHA256);
     const names = (pin.assets ?? []).map((asset) => asset.name);
@@ -418,7 +418,7 @@ describe("issue #2169 Red: pin and verification (CIUPG-001)", () => {
     for (const asset of pin.assets ?? []) expect(asset.sha256).toMatch(SHA256);
   });
 
-  // #2066 slice B の Green: canary10-pin.json の追加で根拠の検査は通るため `it` に昇格した。
+  // #2066 slice B の Green: pin の fixture (canary.10 で追加、2026-12-07 に起点の下限を canary.14 へ上げて canary14-pin.json に置換) で根拠の検査は通るため `it` に昇格した。
   it("CANDIDATE-U-CIUPG-001: every asset has at least 2 independent evidences beyond the Release API, with value and reference", () => {
     expect(existsSync(join(ROOT, PIN_REL))).toBe(true);
     const pin = JSON.parse(readFileSync(join(ROOT, PIN_REL), "utf8")) as Partial<Pin>;

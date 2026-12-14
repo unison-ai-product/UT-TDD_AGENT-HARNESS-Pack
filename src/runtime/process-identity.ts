@@ -1,11 +1,12 @@
 // 単一の pid の identity (process の開始時刻) の観測 (issue #1665)。
 // 契約: docs/design/harness/L6-function-design/snapshot-runner-lock.md §11 の前提と §14 の 4。
 // 同じ process に対して、生きている間ずっと同じ startToken を返す (正規化した値)。
-// Windows は CIM の CreationDate、Linux は /proc/<pid>/stat の starttime、その他は `ps -o lstart=`。
+// Windows は PowerShell Process.StartTime を CIM CreationDate と同じ microsecond UTC token にし、Linux は /proc/<pid>/stat の starttime、その他は `ps -o lstart=`。
 // timeout は 15 秒 (設計 §14 の 4)、再試行しない。観測できないときは "query_failed"、process が無いときは null。
 
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { win32 } from "node:path";
 import type { ProcessObservation } from "./snapshot-runner-lock.ts";
 
 const TIMEOUT_MS = 15_000;
@@ -50,20 +51,76 @@ export function observeLinuxIdentity(pid: number, read: ReadText = readText): Pr
   return { pid, startToken: `linux:${boot}:${start}` };
 }
 
-function observeWindows(pid: number): ProcessObservation {
-  const script =
-    `$p = Get-CimInstance Win32_Process -Filter 'ProcessId=${pid}' -ErrorAction Stop; ` +
-    "if ($null -eq $p) { 'NONE' } else { $p.CreationDate.ToUniversalTime().ToString('o') }";
-  const result = spawnSync(
+export type WindowsSpawn = (
+  executable: string,
+  args: string[],
+  options: { encoding: "utf8"; timeout: number; windowsHide: boolean },
+) => { error: Error | null; status: number | null; stdout: string };
+
+const windowsSpawn: WindowsSpawn = (executable, args, options) => {
+  const result = spawnSync(executable, args, options);
+  return { error: result.error ?? null, status: result.status, stdout: result.stdout };
+};
+
+/** Windows token has the precision of CIM CreationDate (one microsecond), in UTC round-trip form. */
+export function windowsIdentityScript(pid: number): string {
+  return [
+    "$ErrorActionPreference = 'Stop'",
+    "$inv = [Globalization.CultureInfo]::InvariantCulture",
+    "try {",
+    `  $p = [Diagnostics.Process]::GetProcessById(${pid})`,
+    "} catch [ArgumentException] {",
+    "  [Console]::Out.WriteLine('NONE')",
+    "  exit 0",
+    "} catch {",
+    "  [Console]::Out.WriteLine('FAIL')",
+    "  exit 1",
+    "}",
+    "try {",
+    "  $utc = $p.StartTime.ToUniversalTime()",
+    "  $ticks = $utc.Ticks - ($utc.Ticks % [long]10)",
+    "  $stamp = [DateTime]::new($ticks, [DateTimeKind]::Utc).ToString('o', $inv)",
+    "  [Console]::Out.WriteLine(('TOKEN:' + $stamp))",
+    "} catch {",
+    "  [Console]::Out.WriteLine('FAIL')",
+    "  exit 1",
+    "}",
+  ].join("\n");
+}
+
+export function observeWindowsIdentity(
+  pid: number,
+  systemRoot: string | undefined = process.env.SystemRoot,
+  spawn: WindowsSpawn = windowsSpawn,
+): ProcessObservation {
+  if (!systemRoot || !/^([A-Za-z]:\\|\\\\)/.test(systemRoot)) return "query_failed";
+  const executable = win32.join(
+    systemRoot,
+    "System32",
+    "WindowsPowerShell",
+    "v1.0",
     "powershell.exe",
-    ["-NoProfile", "-NonInteractive", "-Command", script],
-    { encoding: "utf8", timeout: TIMEOUT_MS, windowsHide: true },
   );
+  let result: ReturnType<WindowsSpawn>;
+  try {
+    result = spawn(
+      executable,
+      ["-NoProfile", "-NonInteractive", "-Command", windowsIdentityScript(pid)],
+      {
+        encoding: "utf8",
+        timeout: TIMEOUT_MS,
+        windowsHide: true,
+      },
+    );
+  } catch {
+    return "query_failed";
+  }
   if (result.error || result.status !== 0) return "query_failed";
   const out = result.stdout.trim();
   if (out === "NONE") return null;
-  if (!/^\d{4}-\d{2}-\d{2}T/.test(out)) return "query_failed";
-  return { pid, startToken: `win32:${out}` };
+  if (out === "FAIL" || !/^TOKEN:\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}0Z$/.test(out))
+    return "query_failed";
+  return { pid, startToken: `win32:${out.slice("TOKEN:".length)}` };
 }
 
 function observePs(pid: number): ProcessObservation {
@@ -84,7 +141,7 @@ export function observeProcessIdentity(
   platform: NodeJS.Platform = process.platform,
 ): ProcessObservation {
   if (!Number.isInteger(pid) || pid <= 0) return null;
-  if (platform === "win32") return observeWindows(pid);
+  if (platform === "win32") return observeWindowsIdentity(pid);
   if (platform === "linux") return observeLinuxIdentity(pid);
   return observePs(pid);
 }
