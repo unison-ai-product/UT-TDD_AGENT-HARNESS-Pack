@@ -17,7 +17,6 @@ import { removeTestTree } from "./support/temp-tree.ts";
 
 // #1460: pid 生存 + 同一プロセスなら経過時間にかかわらず回収しない。
 // 契約: dev/docs/design/harness/L6-function-design/doctor-singleton-lock.md
-// Red は it.fails。Green PR で it に戻す。
 
 const NOW = Date.parse("2026-10-29T12:00:00+09:00");
 const OLD = new Date(NOW - DOCTOR_LOCK_STALE_MS - 40 * 60 * 1000).toISOString();
@@ -99,7 +98,7 @@ describe("doctor singleton lock liveness (#1460)", () => {
     expect(typeof d.processStartTime).toBe("function");
   });
 
-  it.fails("U-DOCLOCK-014: a live same-process holder is kept past the TTL and blocks a 2nd doctor", () => {
+  it("U-DOCLOCK-014: a live same-process holder is kept past the TTL and blocks a 2nd doctor", () => {
     const { record, probed, d } = arrangeLiveHolder();
     expect(isStaleDoctorLock(record, d)).toBe(false);
     const second = acquireDoctorLock(repoRoot, 2222, d);
@@ -107,6 +106,13 @@ describe("doctor singleton lock liveness (#1460)", () => {
     if (!second.acquired) expect(second.holder.pid).toBe(1111);
     expect(probed.length).toBeGreaterThan(0);
   });
+
+  it("U-DOCLOCK-014: the default deps identify the own live process by its start time", () => {
+    const d: LivenessDeps = defaultDoctorLockDeps();
+    const own = Date.parse(d.ownProcessStart?.() ?? "");
+    const probed = Date.parse(d.processStartTime?.(process.pid) ?? "");
+    expect(Math.abs(own - probed)).toBeLessThanOrEqual(5000);
+  }, 60_000);
 
   it("U-DOCLOCK-015: pid reuse is reclaimed past the TTL and is not probed within it", () => {
     const reusedStart = new Date(Date.parse(HOLDER_START) + 30 * 60 * 1000).toISOString();
@@ -123,7 +129,7 @@ describe("doctor singleton lock liveness (#1460)", () => {
     expect(claim.pid).toBe(1111);
   });
 
-  it.fails("U-DOCLOCK-016: acquire records the own process start as proc_start", () => {
+  it("U-DOCLOCK-016: acquire records the own process start as proc_start", () => {
     const own = "2026-10-29T08:00:00.000Z";
     expect(acquireOwnClaim(own).claim.proc_start).toBe(own);
   });

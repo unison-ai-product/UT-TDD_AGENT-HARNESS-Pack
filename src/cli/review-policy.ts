@@ -11,12 +11,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { readPolicyCustody } from "../feedback/policy-gate-facts.ts";
 import { isHarnessSourceCheckout } from "../git/harness-source-checkout.ts";
-import {
-  RESTRUCTURE_MOVE_PIN,
-  readDesignProtectionChanges,
-  resolveMergeBase,
-} from "../github/design-protection.ts";
-import type { RestructureMovePin } from "../github/design-protection-restructure-move.ts";
+import { readDesignProtectionChanges, resolveMergeBase } from "../github/design-protection.ts";
 import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "../github/gh-command.ts";
 import {
   type GitCommandPort,
@@ -33,7 +28,6 @@ import {
   readUniquePlacement,
   textGit,
 } from "../github/policy-guard-cli.ts";
-import { readProvenMoves } from "../github/policy-guard-moves.ts";
 import {
   buildLedgerRowSection,
   DECISION_LEDGER_PATH,
@@ -100,47 +94,15 @@ function ledgerRowSections(input: {
   ];
 }
 
-/** 2 つの blob の変わった行をすべて返す。hunk の見出しに git が付ける、変わらない行の引用は落とす。 */
-function changedLines(git: GitCommandPort, before: string, after: string): string {
-  const diff = new TextDecoder("utf-8", { fatal: true }).decode(
-    git.run([
-      "diff",
-      "--no-ext-diff",
-      "--no-textconv",
-      "--no-color",
-      "--text",
-      "-U0",
-      before,
-      after,
-    ]),
-  );
-  const start = diff.search(/^@@ /mu);
-  return start < 0
-    ? ""
-    : diff
-        .slice(start)
-        .replace(/^(@@ [^@]* @@).*$/gmu, "$1")
-        .replace(/\n$/u, "");
-}
-
-/** 変更後の全文。移動が証明できた path は、旧 path と変わった行だけにする。ポリシー文書は常に全文 (L6 §6)。 */
+/** 変更後の全文。 */
 function readChangedTexts(
   git: GitCommandPort,
-  commits: { mergeBase: string; head: string },
-  scope: { paths: readonly string[]; config: PolicyGuardConfig; pin: RestructureMovePin | null },
+  head: string,
+  scope: { paths: readonly string[]; config: PolicyGuardConfig },
 ): ChangedPolicyText[] {
-  const { config } = scope;
-  const origins = new Map(
-    [...readProvenMoves(git, commits, scope.pin)].map(([from, to]) => [to, from]),
-  );
   return [...scope.paths].sort().flatMap((path): ChangedPolicyText[] => {
-    if (!isPolicyTargetPath(path, config)) return [];
-    const from = isPolicyDocument(path, config) ? undefined : origins.get(path);
-    if (from !== undefined) {
-      const diff = changedLines(git, `${commits.mergeBase}:${from}`, `${commits.head}:${path}`);
-      return [{ path, from, diff }];
-    }
-    const text = readBlob(git, commits.head, path);
+    if (!isPolicyTargetPath(path, scope.config)) return [];
+    const text = readBlob(git, head, path);
     return text === null ? [] : [{ path, text }];
   });
 }
@@ -153,8 +115,6 @@ export function prepareReviewPolicy(input: {
   baseRef?: string;
   config?: PolicyGuardConfig;
   repoRoot?: string;
-  /** 省略時は実行中の code の pin。null は全件を全文にする。 */
-  pin?: RestructureMovePin | null;
 }): ReviewPolicyPreparation {
   const config = input.config ?? DEFAULT_POLICY_GUARD_CONFIG;
   try {
@@ -171,12 +131,7 @@ export function prepareReviewPolicy(input: {
     // PR 自身が変えたポリシー文書で自分を判定させないため、ポリシー文書は merge-base の版を読む。
     const policyText = readUniquePlacement(input.git, mergeBase, config.policyPath);
     if (policyText === null) return { kind: "unavailable", reason: "policy_document_unreadable" };
-    const { pin = RESTRUCTURE_MOVE_PIN } = input;
-    const changedTexts = readChangedTexts(
-      input.git,
-      { mergeBase, head: headCommit },
-      { paths, config, pin },
-    );
+    const changedTexts = readChangedTexts(input.git, headCommit, { paths, config });
     return {
       kind: "section",
       context: {

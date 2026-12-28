@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import * as designProtection from "../src/github/design-protection.ts";
+import * as pinInputs from "../src/github/design-protection-restructure-inputs.ts";
 import { mapMovedPath } from "../src/restructure/reference-candidates.ts";
 import type { MoveEntry } from "../src/restructure/reference-scan.ts";
 import { parseMoveTable } from "../src/schema/file-placement.ts";
@@ -20,7 +21,7 @@ interface RestructureMovePin {
   resolutionsSha256: string | null;
 }
 
-const PIN_API = designProtection as unknown as {
+const PIN_API = { ...designProtection, ...pinInputs } as unknown as {
   RESTRUCTURE_MOVE_PIN: RestructureMovePin | null;
   allowedRestructurePins?: (l6Text: string) => RestructureMovePin[] | null;
   parseLiteralRestructurePin?: (

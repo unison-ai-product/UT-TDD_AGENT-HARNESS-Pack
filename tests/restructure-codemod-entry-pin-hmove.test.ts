@@ -6,9 +6,9 @@ import {
   createSystemCodemodPort,
   createTreeHashVerifierCodemodPort,
 } from "../src/github/design-protection-restructure-codemod.ts";
+import { buildTrustedRestructureExpectedTree } from "../src/github/design-protection-restructure-expected-tree.ts";
 import { BOOKKEEPING_PATHS } from "../src/github/design-protection-restructure-inputs.ts";
 import { SystemGitCommandPort } from "../src/github/git-diff.ts";
-import { loadGate } from "./support/design-protection-restructure-fixture.ts";
 import {
   fixturePinFrom,
   makeMoveFixture,
@@ -42,26 +42,17 @@ describe("H_move production codemod pin preservation", () => {
       expect(fixtureGit(fixture.root, "show", `${fixture.base}:${pinPath}`)).toContain(
         fixture.codemodEntryPath,
       );
-      const gate = await loadGate();
       const gitPort = new SystemGitCommandPort(fixture.root);
       const treeHashPort = createTreeHashVerifierCodemodPort(gitPort);
-      let preparedTree: ReturnType<typeof treeHashPort.buildExpectedTree> | undefined;
-      await gate.checkDesignProtection({
-        baseRef: fixture.base,
-        headRef: fixture.head,
+      const prepared = buildTrustedRestructureExpectedTree({
         git: gitPort,
+        trustedBase: fixture.base,
         pin: fixturePinFrom(fixture),
-        codemod: {
-          buildExpectedTree(request) {
-            preparedTree = treeHashPort.buildExpectedTree(request);
-            return preparedTree;
-          },
-        },
+        codemod: treeHashPort,
       });
-      if (!preparedTree?.ok || !preparedTree.treeEntries)
-        throw new Error("production codemod did not prepare H_move tree entries");
-      const expectedPaths = [...preparedTree.treeEntries.keys()];
-      git(fixture.root, ["checkout", preparedTree.treeOid, "--", ...expectedPaths]);
+      if (!prepared.ok) throw new Error("production codemod did not prepare H_move tree entries");
+      const expectedPaths = [...prepared.treeEntries.keys()];
+      git(fixture.root, ["checkout", prepared.treeOid, "--", ...expectedPaths]);
       writeFileSync(join(fixture.root, "tests/t.test.ts"), 'test("manual", () => {});\n');
       git(fixture.root, ["add", "--", "tests/t.test.ts"]);
       git(fixture.root, ["commit", "--quiet", "-m", "fixture transformed H_move with manual edit"]);
@@ -69,32 +60,22 @@ describe("H_move production codemod pin preservation", () => {
 
       const systemPort = createSystemCodemodPort(gitPort);
       const requests: unknown[] = [];
-      let built: ReturnType<typeof systemPort.buildExpectedTree> | undefined;
-      const result = await gate.checkDesignProtection({
-        baseRef: fixture.base,
-        headRef: fixture.head,
+      const built = buildTrustedRestructureExpectedTree({
         git: gitPort,
+        trustedBase: fixture.base,
         pin: fixturePinFrom(fixture),
         codemod: {
           buildExpectedTree(request) {
             requests.push(request);
-            built = systemPort.buildExpectedTree(request);
-            return built;
+            return systemPort.buildExpectedTree(request);
           },
         },
-      });
-      expect(result).toMatchObject({
-        ok: true,
-        classification: "restructure-move",
-        restructure: { reasons: [] },
       });
       expect(requests).toHaveLength(1);
       const request = requests[0] as { effectiveTree?: { path: string }[] };
       expect(request.effectiveTree?.map((entry) => entry.path)).toEqual(BOOKKEEPING_PATHS);
-      if (!built?.ok) throw new Error("production codemod did not produce expected tree");
-      const expectedTree = result.restructure?.expectedTree;
-      expect(expectedTree).toBe(built.treeOid);
-      if (!expectedTree) throw new Error("gate omitted its expected tree");
+      if (!built.ok) throw new Error("production codemod did not produce expected tree");
+      const expectedTree = built.treeOid;
 
       const l4Path = BOOKKEEPING_PATHS[0];
       const l6Path = BOOKKEEPING_PATHS[1];

@@ -45,7 +45,6 @@ interface CheckResult {
   classification: "implementation" | "non-implementation" | "unknown";
   implementationPaths: string[];
   violations: Violation[];
-  restructure?: { reasons: { code: string }[] };
   error?: { code: string; detail: string };
 }
 
@@ -428,15 +427,11 @@ describe("design-protection contract Red", () => {
       expect(plain.error?.message ?? "", "production CLI must start").toBe("");
       expect(plain.status).toBe(1);
       const lines = plain.stdout.trim().split(/\r?\n/);
-      // 再編の定数 (RESTRUCTURE_MOVE_PIN) に値があるときだけ、JSON の理由と同じ数の理由行が増える。
-      const reasons = lines.filter((line) => line.startsWith("  [restructure-"));
-      expect(reasons).toHaveLength(result.restructure?.reasons.length ?? 0);
       // 出力の全行を照合する。重複・欠落・未知の行はどれも失敗にする。
       const violationLines = result.violations.map(({ code, path }) => `  [${code}] ${path}`);
       expect(lines).toEqual([
         "design-protection: BLOCK",
         ...violationLines,
-        ...reasons,
         "  設計書の変更は別 PR に分割してください。",
       ]);
     } finally {

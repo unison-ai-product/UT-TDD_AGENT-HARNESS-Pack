@@ -212,8 +212,11 @@ export function loadDiffPrivacyUnits(
   range: { base: string; head: string },
 ): { kind: "found"; units: PrivacyUnit[] } | { kind: "unreadable" } {
   try {
-    const mergeBase = gitText(repoRoot, ["merge-base", range.base, range.head]);
-    const commits = gitText(repoRoot, ["rev-list", `${mergeBase}..${range.head}`])
+    // #3037: merge-base only proves a common ancestor (it throws without one). The range is every
+    // commit reachable from head and not from base, so no single merge base of a criss-cross
+    // history pulls shared commits back in.
+    gitText(repoRoot, ["merge-base", range.base, range.head]);
+    const commits = gitText(repoRoot, ["rev-list", `${range.base}..${range.head}`])
       .split(/\r?\n/)
       .filter(Boolean);
     const units: PrivacyUnit[] = [];

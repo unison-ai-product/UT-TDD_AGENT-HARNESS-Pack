@@ -14,6 +14,8 @@ import type { CodexModelListOutput } from "./resolution.ts";
 export const CODEX_LIST_ARGS = ["debug", "models"] as const;
 const LIST_MAX_BUFFER = 64 * 1024 * 1024;
 const EXTENSION_PREFIX = "openai.chatgpt-";
+/** 拡張機能を探す場所 (home の下)。この PC の VS Code、VS Code Remote の接続先の順。 */
+export const GUI_EXTENSION_ROOTS = [".vscode/extensions", ".vscode-server/extensions"] as const;
 const EXTENSION_BIN_PREFIX: Partial<Record<NodeJS.Platform, string>> = {
   win32: "windows-",
   darwin: "macos-",
@@ -34,25 +36,27 @@ function directoryNames(path: string): string[] {
   }
 }
 
-/** VS Code の拡張機能のうち、最も新しい版に同梱された `codex`。無ければ undefined。 */
+/** VS Code の拡張機能のうち、最も新しい版に同梱された `codex`。同じ版は先の場所を使う。無ければ undefined。 */
 export function resolveGuiCodexCommand(
   env: NodeJS.ProcessEnv,
   platform: NodeJS.Platform = process.platform,
 ): string | undefined {
-  const root = join(homeOf(env), ".vscode", "extensions");
   const binPrefix = EXTENSION_BIN_PREFIX[platform];
   if (binPrefix === undefined) return undefined;
   const executable = platform === "win32" ? "codex.exe" : "codex";
-  const candidates: VersionedCandidate[] = directoryNames(root)
-    .filter((name) => name.startsWith(EXTENSION_PREFIX))
-    .flatMap((name) =>
-      directoryNames(join(root, name, "bin"))
-        .filter((bin) => bin.startsWith(binPrefix))
-        .map((bin) => ({
-          path: join(root, name, "bin", bin, executable),
-          version: name.slice(EXTENSION_PREFIX.length),
-        })),
-    );
+  const candidates = GUI_EXTENSION_ROOTS.flatMap((extensionRoot): VersionedCandidate[] => {
+    const root = join(homeOf(env), extensionRoot);
+    return directoryNames(root)
+      .filter((name) => name.startsWith(EXTENSION_PREFIX))
+      .flatMap((name) =>
+        directoryNames(join(root, name, "bin"))
+          .filter((bin) => bin.startsWith(binPrefix))
+          .map((bin) => ({
+            path: join(root, name, "bin", bin, executable),
+            version: name.slice(EXTENSION_PREFIX.length),
+          })),
+      );
+  });
   return newestVersioned(candidates) ?? undefined;
 }
 

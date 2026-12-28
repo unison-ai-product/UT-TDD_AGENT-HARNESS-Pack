@@ -10,12 +10,7 @@
 
 import { dualRootPlacements } from "../shared/dual-root-docs.ts";
 import { type GitRead, readBlobAtCommit, readPlacedFile } from "../shared/path-at-commit.ts";
-import {
-  RESTRUCTURE_MOVE_PIN,
-  readDesignProtectionChanges,
-  resolveMergeBase,
-} from "./design-protection.ts";
-import type { RestructureMovePin } from "./design-protection-restructure-move.ts";
+import { readDesignProtectionChanges, resolveMergeBase } from "./design-protection.ts";
 import {
   type GitCommandPort,
   GitDiffAdapterError,
@@ -30,7 +25,6 @@ import {
   type PolicyGuardConfig,
   type PolicyStageAResult,
 } from "./policy-guard.ts";
-import { projectBaselineMoves, readProvenMoves } from "./policy-guard-moves.ts";
 import {
   DECISION_LEDGER_PATH,
   ledgerProvenancePort,
@@ -69,8 +63,6 @@ export interface PolicyStageADeps {
   git: GitCommandPort;
   write: (line: string) => void;
   status: PolicyStatusPort | null;
-  /** 省略時は実行中の code の pin。null は移動の対応付けをしない。 */
-  pin?: RestructureMovePin | null;
 }
 
 interface Args {
@@ -157,18 +149,13 @@ export function readUniquePlacement(
 function snapshotsFor(
   git: GitCommandPort,
   commits: { mergeBase: string; head: string },
-  scope: { paths: readonly string[]; pin: RestructureMovePin | null },
+  paths: readonly string[],
 ): BaselineSnapshot[] {
-  if (scope.paths.length === 0) return [];
-  const moves = readProvenMoves(git, commits, scope.pin);
-  return scope.paths.map((path) => {
-    const base = readFirstPlacement(git, commits.mergeBase, path);
-    return {
-      path,
-      base: base === null ? null : projectBaselineMoves(base, moves),
-      head: readBlob(git, commits.head, path),
-    };
-  });
+  return paths.map((path) => ({
+    path,
+    base: readFirstPlacement(git, commits.mergeBase, path),
+    head: readBlob(git, commits.head, path),
+  }));
 }
 
 /**
@@ -194,10 +181,7 @@ function ledgerEvidence(
   };
 }
 
-function evaluate(
-  args: Args,
-  { git, pin = RESTRUCTURE_MOVE_PIN }: PolicyStageADeps,
-): PolicyStageAResult {
+function evaluate(args: Args, { git }: PolicyStageADeps): PolicyStageAResult {
   validateCommitRef(args.base);
   validateCommitRef(args.head);
   const changes = readDesignProtectionChanges(git, args.base, args.head);
@@ -217,7 +201,7 @@ function evaluate(
       args.config.policyPath,
     ),
     provenance: ledgerProvenancePort,
-    baselines: snapshotsFor(git, { mergeBase, head: headCommit }, { paths: baselinePaths, pin }),
+    baselines: snapshotsFor(git, { mergeBase, head: headCommit }, baselinePaths),
   });
 }
 

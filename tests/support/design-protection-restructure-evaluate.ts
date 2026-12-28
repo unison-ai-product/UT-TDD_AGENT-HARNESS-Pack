@@ -1,14 +1,13 @@
 import { execFileSync } from "node:child_process";
 import { rmSync } from "node:fs";
 import { join } from "node:path";
+import { buildTrustedRestructureExpectedTree } from "../../src/github/design-protection-restructure-expected-tree.ts";
 import { SystemGitCommandPort } from "../../src/github/git-diff.ts";
 import type {
-  CheckResult,
   MoveFixture,
   RestructureCodemodPort,
   RestructureMovePin,
 } from "./design-protection-restructure-fixture.ts";
-import { loadGate } from "./design-protection-restructure-gate.ts";
 import { gitTextRaw as git } from "./git.ts";
 
 function fixtureEffectiveTree(
@@ -82,44 +81,23 @@ export function fixtureCodemod(
   };
 }
 
-export async function evaluateMoveFixture(
+/** fixture の B に固定した入力から、期待 tree の生成の入口を 1 回呼ぶ。 */
+export function buildFromFixture(
   fixture: MoveFixture,
-  headRef = fixture.head,
   requests: unknown[] = [],
-  overrides: {
-    baseRef?: string;
-    paths?: { implementation: readonly string[]; protected: readonly string[] };
-    pin?: RestructureMovePin | null;
-    report?: MoveFixture["report"];
-    codemodResult?: ReturnType<RestructureCodemodPort["buildExpectedTree"]>;
-  } = {},
-): Promise<CheckResult> {
-  const codemod = fixtureCodemod(fixture, requests, overrides.report);
-  return (await loadGate()).checkDesignProtection({
-    baseRef: overrides.baseRef ?? fixture.base,
-    headRef,
+  overrides: { baseRef?: string; pin?: RestructureMovePin; report?: MoveFixture["report"] } = {},
+) {
+  return buildTrustedRestructureExpectedTree({
     git: new SystemGitCommandPort(fixture.root),
-    paths: overrides.paths,
-    pin:
-      overrides.pin === undefined
-        ? {
-            moveTablePath: fixture.moveTablePath,
-            moveTableSha256: fixture.moveTableSha256,
-            handEditsPath: fixture.handEditsPath,
-            handEditsSha256: fixture.handEditsSha256,
-            codemodEntryPath: fixture.codemodEntryPath,
-            resolutionsSha256: fixture.resolutionsSha256,
-          }
-        : overrides.pin,
-    codemod: overrides.codemodResult
-      ? {
-          buildExpectedTree: (request) => {
-            requests.push(request);
-            return overrides.codemodResult as ReturnType<
-              RestructureCodemodPort["buildExpectedTree"]
-            >;
-          },
-        }
-      : codemod,
+    trustedBase: overrides.baseRef ?? fixture.base,
+    pin: overrides.pin ?? {
+      moveTablePath: fixture.moveTablePath,
+      moveTableSha256: fixture.moveTableSha256,
+      handEditsPath: fixture.handEditsPath,
+      handEditsSha256: fixture.handEditsSha256,
+      codemodEntryPath: fixture.codemodEntryPath,
+      resolutionsSha256: fixture.resolutionsSha256,
+    },
+    codemod: fixtureCodemod(fixture, requests, overrides.report),
   });
 }

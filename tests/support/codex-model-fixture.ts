@@ -96,6 +96,7 @@ export function memoryPorts(options: {
   readonly gui?: RecordTable;
   readonly cli?: RecordTable;
   readonly now?: () => Date;
+  readonly engineMissing?: () => boolean;
 }): MemoryPorts {
   const gui: RecordTable = { ...options.gui };
   const calls = { fetch: 0 };
@@ -111,6 +112,7 @@ export function memoryPorts(options: {
     writeRecord: (series, record) => {
       gui[series] = record;
     },
+    engineMissing: options.engineMissing ?? (() => false),
     readCliRecord: (series) => options.cli?.[series],
     now: options.now ?? (() => NOW),
   };
@@ -164,6 +166,9 @@ if (/^codex(\\.exe)?$/.test(path.basename(process.execPath))) {
 }
 `;
 
+/** この PC の VS Code と、VS Code Remote の接続先。 */
+export type GuiExtensionRoot = ".vscode" | ".vscode-server";
+
 export interface CodexSandbox {
   readonly root: string;
   readonly repo: string;
@@ -171,8 +176,8 @@ export interface CodexSandbox {
   readonly codexHome: string;
   readonly env: NodeJS.ProcessEnv;
   readonly setEngine: (stub: StubEngine) => void;
-  /** 拡張機能の版ごとに stub の engine を置き、その path を返す。 */
-  readonly installGuiEngine: (version: string) => string;
+  /** 拡張機能の版ごとに stub の engine を置き、その path を返す。`root` は home の下の directory 名。 */
+  readonly installGuiEngine: (version: string, root?: GuiExtensionRoot) => string;
   readonly installEngine: (path: string) => string;
   readonly calls: () => Array<{ engine: string; args: string[]; stdinBytes: number }>;
   readonly dispose: () => void;
@@ -216,12 +221,12 @@ export function createCodexSandbox(initRepo: (repo: string) => void): CodexSandb
     codexHome,
     env,
     setEngine: (stub) => writeFileSync(join(codexHome, "stub.json"), JSON.stringify(stub), "utf8"),
-    installGuiEngine: (version) => {
+    installGuiEngine: (version, extensionRoot = ".vscode") => {
       const [directory, executable] = ENGINE_BIN[process.platform] ?? ["linux-x86_64", "codex"];
       return installEngine(
         join(
           home,
-          ".vscode",
+          extensionRoot,
           "extensions",
           `openai.chatgpt-${version}`,
           "bin",

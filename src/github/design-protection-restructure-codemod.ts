@@ -7,8 +7,12 @@ import {
   writePinnedNodeDependencyBootstrap,
 } from "../restructure/pinned-node-dependency-bootstrap.ts";
 import { dualRootDirs } from "../shared/dual-root-docs.ts";
-import { movesBaseCommit, readBlob, readTree } from "./design-protection-restructure-inputs.ts";
-import type { RestructureCodemodPort } from "./design-protection-restructure-move.ts";
+import {
+  movesBaseCommit,
+  type RestructureCodemodPort,
+  readBlob,
+  readTree,
+} from "./design-protection-restructure-inputs.ts";
 import { decodeUtf8, type GitCommandPort, SystemGitCommandPort } from "./git-diff.ts";
 import { runRestructureCodemodNode } from "./restructure-codemod-node.ts";
 

@@ -1,14 +1,79 @@
 import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { type MoveTableMove, validateMoveTable } from "../restructure/move-table-validation.ts";
-import type {
-  RestructureMovePin,
-  TreeEntry,
-  TreeMap,
-} from "./design-protection-restructure-move.ts";
+import type { ReferenceCodemodReport } from "../restructure/reference-codemod.ts";
 import { decodeUtf8, type GitCommandPort, requirePath } from "./git-diff.ts";
 
 type Move = MoveTableMove;
+export interface RestructureMovePin {
+  moveTablePath: string;
+  moveTableSha256: string;
+  handEditsPath: string;
+  handEditsSha256: string;
+  codemodEntryPath: string;
+  resolutionsSha256: string | null;
+}
+
+export interface RestructureCodemodPort {
+  buildExpectedTree(request: {
+    codemodCommit: string;
+    codemodEntryPath: string;
+    moveTablePath: string;
+    moveTableSha256: string;
+    effectiveTree: readonly { path: string; mode: string; oid: string }[];
+  }):
+    | {
+        ok: true;
+        treeOid: string;
+        report: unknown;
+        treeEntries?: TreeMap;
+        effectiveTreeOid?: string;
+        effectiveTreeEntries?: TreeMap;
+        comparisonCommitVerified?: true;
+      }
+    | { ok: false; exitCode: number; stopReasons: string[]; report?: unknown };
+}
+
+export interface TrustedExpectedTreeResult {
+  ok: true;
+  trustedBase: string;
+  t0Commit: string;
+  effectiveTreeOid: string;
+  overlaidPaths: readonly string[];
+  treeOid: string;
+  report: TrustedExpectedTreeReport;
+  treeEntries: TreeMap;
+  effectiveTreeEntries: TreeMap;
+}
+
+export type TrustedExpectedTreeReport = ReferenceCodemodReport & {
+  tree_oid: string;
+  effective_tree: string;
+  comparison_commit: { parent: string; tree: string; verified: true };
+};
+
+export type TrustedExpectedTreeBuild =
+  | TrustedExpectedTreeResult
+  | { ok: false; reasons: { code: string; path?: string; detail?: string }[] };
+
+export interface RestructureResult {
+  evaluated: boolean;
+  moveTableSha256?: string;
+  handEditsSha256?: string;
+  codemodCommit?: string;
+  expectedTree?: string;
+  reasons: { code: string; path?: string; detail?: string }[];
+}
+
+export interface TreeEntry {
+  mode: string;
+  type: string;
+  oid: string;
+  path: string;
+  pathBytes: Buffer;
+}
+export type TreeMap = ReadonlyMap<string, TreeEntry>;
+
 const PIN_HEADER =
   "| moveTablePath | moveTableSha256 | handEditsPath | handEditsSha256 | codemodEntryPath | resolutionsSha256 | 用途 |";
 const PIN_SEPARATOR = "|---|---|---|---|---|---|---|";
@@ -210,34 +275,6 @@ export function validatePinnedSources(input: {
     return "RP current row for pinned moveTablePath and base_commit is missing, duplicated, or has a different digest";
   return null;
 }
-const GATE_MODULES = [
-  "src/github/design-protection.ts",
-  "src/github/design-protection-restructure-move.ts",
-  "src/github/design-protection-restructure-expected-tree.ts",
-  "src/github/design-protection-restructure-inputs.ts",
-  "src/github/design-protection-restructure-codemod.ts",
-  "src/github/git-diff.ts",
-  "src/github/restructure-codemod-node.ts",
-  "src/git/system-command.ts",
-  "src/cli.ts",
-  ".github/workflows/harness-check.yml",
-  "package.json",
-  "package-lock.json",
-] as const;
-const REASON_ORDER = [
-  "restructure-input-missing",
-  "restructure-table-missing",
-  "restructure-digest-mismatch",
-  "restructure-hand-edits-missing",
-  "restructure-hand-edits-invalid",
-  "restructure-codemod-failed",
-  "restructure-base-advanced",
-  "restructure-protected-mismatch",
-  "restructure-gate-modified",
-  "restructure-outside-mismatch",
-  "restructure-hand-edit-unused",
-];
-
 export function readTree(git: GitCommandPort, ref: string): Map<string, TreeEntry> {
   const bytes = git.run(["ls-tree", "-r", "-z", "--full-tree", ref]);
   const fields = splitBytes(bytes);
@@ -427,36 +464,6 @@ export function parseCodemodReport(value: unknown): {
   };
 }
 
-export function deriveGatePaths(
-  entryPath: string,
-  moves: readonly Move[],
-  t0: TreeMap,
-): Set<string> {
-  const paths = new Set<string>([...GATE_MODULES, entryPath]);
-  for (const move of moves) {
-    for (const path of [...paths]) {
-      if (move.kind === "file" && path === move.from) paths.add(move.to);
-      else if (move.kind === "dir" && path.startsWith(`${move.from}/`))
-        paths.add(`${move.to}${path.slice(move.from.length)}`);
-    }
-  }
-  for (const path of t0.keys()) {
-    if (
-      /^docs\/governance\/candidates\/v4-roadmap\/migration\/issue[0-9]+-move-resolutions-[^/]+\.json$/.test(
-        path,
-      )
-    )
-      paths.add(path);
-  }
-  return paths;
-}
-
-export function changedPaths(left: TreeMap, right: TreeMap): string[] {
-  return [...new Set([...left.keys(), ...right.keys()])].filter(
-    (path) => !sameEntry(left.get(path), right.get(path)),
-  );
-}
-
 export function sameEntry(left: TreeEntry | undefined, right: TreeEntry | undefined): boolean {
   return (
     left === right || (!!left && !!right && left.mode === right.mode && left.oid === right.oid)
@@ -480,13 +487,6 @@ export function validPin(pin: RestructureMovePin): boolean {
 
 export function sha256(value: Uint8Array): string {
   return createHash("sha256").update(value).digest("hex");
-}
-export function reasonCompare(
-  left: { code: string; path?: string },
-  right: { code: string; path?: string },
-): number {
-  const order = REASON_ORDER.indexOf(left.code) - REASON_ORDER.indexOf(right.code);
-  return order || Buffer.compare(Buffer.from(left.path ?? ""), Buffer.from(right.path ?? ""));
 }
 export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);

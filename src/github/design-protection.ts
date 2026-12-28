@@ -1,22 +1,10 @@
-import {
-  evaluateRestructureMove,
-  type RestructureCodemodPort,
-  type RestructureMovePin,
-  type RestructureResult,
-} from "./design-protection-restructure-move.ts";
-
-export {
-  allowedRestructurePins,
-  parseLiteralRestructurePin,
-} from "./design-protection-restructure-inputs.ts";
-export { restructureProtectedRegion } from "./design-protection-restructure-move.ts";
-
 import { LEGACY_SCRIPT_ROOT } from "../git/logical-root-placement.ts";
 import { dualRootDirs } from "../shared/dual-root-docs.ts";
 import {
   checkDesignFreezeOwnerGate,
   type DesignFreezeOwnerGateResult,
 } from "./design-freeze-owner.ts";
+import type { RestructureMovePin } from "./design-protection-restructure-inputs.ts";
 import { evaluateRetirement, type RetirementResult } from "./design-protection-retirement.ts";
 
 import {
@@ -29,21 +17,12 @@ import {
   validateCommitRef,
 } from "./git-diff.ts";
 
-export type {
-  RestructureCodemodPort,
-  RestructureMovePin,
-  RestructureResult,
-} from "./design-protection-restructure-move.ts";
-export const RESTRUCTURE_MOVE_PIN: RestructureMovePin | null = {
-  moveTablePath:
-    "docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r5.json",
-  moveTableSha256: "da47a5bf04338880ffa4613ddbfc9d3954277e6be954b835368aa9bd2770d19c",
-  handEditsPath:
-    "docs/governance/candidates/v4-roadmap/migration/issue2868-move-hand-edits-production-r5.json",
-  handEditsSha256: "99d7a7c02741bb9d071805568c04fe604eba3654ccc7ed612f4b962862cb3829",
-  codemodEntryPath: "scripts/codemod-restructure-internal.mjs",
-  resolutionsSha256: "eed10d06c7a0ffaab71cb6094a5a55c9bd660c3015457a3ad62d94565eff5672",
-};
+/**
+ * 期待 tree の生成 (restructure-tree-hash-adapter.ts) が使う pin。gate の判定は読まない。
+ * 次の一括移動で期待 tree を作るときだけ値を入れる
+ * (契約: design-protection-restructure-move.md)。
+ */
+export const RESTRUCTURE_MOVE_PIN: RestructureMovePin | null = null;
 export const IMPLEMENTATION_PATH_PREFIXES = ["src/", `${LEGACY_SCRIPT_ROOT}/`] as const;
 export const PROTECTED_PATH_PREFIXES = ["docs/design/", "docs/test-design/"] as const;
 const STANDARD_PROTECTED_PATH_PREFIXES = PROTECTED_PATH_PREFIXES.flatMap((prefix) =>
@@ -72,11 +51,10 @@ interface DesignProtectionViolation {
 
 export interface DesignProtectionResult {
   ok: boolean;
-  classification: Classification | "restructure-move" | "unknown";
+  classification: Classification | "unknown";
   implementationPaths: string[];
   violations: DesignProtectionViolation[];
   error?: { code: string; detail: string };
-  restructure?: RestructureResult;
   retirement?: RetirementResult;
 }
 
@@ -135,8 +113,6 @@ export function checkDesignProtection(input: {
   headRef: string;
   git: GitCommandPort;
   paths?: DesignProtectionPaths;
-  pin?: RestructureMovePin | null;
-  codemod?: RestructureCodemodPort;
 }): DesignProtectionResult {
   const paths = input.paths ?? {
     implementation: STANDARD_IMPLEMENTATION_PATH_PREFIXES,
@@ -195,7 +171,6 @@ export function checkDesignProtection(input: {
     classification,
     implementationPaths,
     violations,
-    restructure: { evaluated: false, reasons: [] },
   };
   if (classification !== "implementation" || violations.length === 0) return result;
   const retirement = evaluateRetirement({
@@ -214,27 +189,6 @@ export function checkDesignProtection(input: {
     result.retirement = retirement.result;
     if (retirement.ok) return { ...result, ok: true, violations: [] };
   }
-  const pin = input.pin === undefined ? RESTRUCTURE_MOVE_PIN : input.pin;
-  if (pin === null) return result;
-  const restructure = evaluateRestructureMove({
-    git: input.git,
-    baseRef: input.baseRef,
-    headRef: input.headRef,
-    // 再編移動の検証は、移動後の判定 path を移動表から導く。implementation script areas の判定はここで加えない。
-    paths: input.paths ?? {
-      implementation: IMPLEMENTATION_PATH_PREFIXES,
-      protected: STANDARD_PROTECTED_PATH_PREFIXES,
-    },
-    pin,
-    violations,
-    codemod: input.codemod,
-  });
-  result.restructure = restructure.result;
-  if (restructure.ok) {
-    result.ok = true;
-    result.classification = "restructure-move";
-    result.violations = [];
-  }
   return result;
 }
 
@@ -243,8 +197,6 @@ export function runDesignProtectionCommand(
   deps: {
     git: GitCommandPort;
     write: (line: string) => void;
-    pin?: RestructureMovePin | null;
-    codemod?: RestructureCodemodPort;
     /** freeze owner gate の注入点。未指定なら検査しない (CLI 入口が実 gate を渡す)。 */
     freezeOwnerGate?: typeof checkDesignFreezeOwnerGate;
   },
@@ -262,13 +214,7 @@ export function runDesignProtectionCommand(
   if (baseRef === undefined || headRef === undefined)
     throw new Error("design-protection requires --base and --head");
 
-  const result = checkDesignProtection({
-    baseRef,
-    headRef,
-    git: deps.git,
-    pin: deps.pin,
-    codemod: deps.codemod,
-  });
+  const result = checkDesignProtection({ baseRef, headRef, git: deps.git });
   const freezeOwner: DesignFreezeOwnerGateResult = deps.freezeOwnerGate
     ? deps.freezeOwnerGate({ baseRef, headRef, git: deps.git })
     : { ok: true, findings: [] };
@@ -277,27 +223,17 @@ export function runDesignProtectionCommand(
     deps.write(JSON.stringify({ ...result, ok, freezeOwner }, null, 2));
   } else if (ok) {
     deps.write(
-      result.classification === "restructure-move"
-        ? "design-protection: PASS (restructure-move)"
-        : result.retirement?.evaluated
-          ? "design-protection: PASS (retirement)"
-          : "design-protection: PASS",
+      result.retirement?.evaluated
+        ? "design-protection: PASS (retirement)"
+        : "design-protection: PASS",
     );
-    if (result.restructure?.evaluated) {
-      deps.write(
-        `  move table sha256 ${result.restructure.moveTableSha256}; expected tree ${result.restructure.expectedTree}`,
-      );
-    }
   } else {
     deps.write("design-protection: BLOCK");
     if (result.error) deps.write(`  [${result.error.code}] ${result.error.detail}`);
     for (const violation of result.violations) {
       deps.write(`  [${violation.code}] ${violation.path}`);
     }
-    for (const reason of [
-      ...(result.restructure?.reasons ?? []),
-      ...(result.retirement?.reasons ?? []),
-    ]) {
+    for (const reason of result.retirement?.reasons ?? []) {
       deps.write(
         `  [${reason.code}]${reason.path ? ` ${reason.path}` : ""}${reason.detail ? `: ${reason.detail}` : ""}`,
       );
