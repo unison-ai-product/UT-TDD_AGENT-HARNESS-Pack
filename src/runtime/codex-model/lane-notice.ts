@@ -20,12 +20,8 @@ import {
   nodeGuiCodexModelPorts,
 } from "./gui-lookup.ts";
 import { isCodexGuiRootTranscript, lastTranscriptEffort } from "./lane-transcript.ts";
-import {
-  CODEX_MODEL_REASONS,
-  type CodexModelReason,
-  type CodexModelResolution,
-} from "./resolution.ts";
-import { CODEX_MODEL_REMEDY } from "./spawn-check.ts";
+import { CODEX_MODEL_REASONS, type CodexModelResolution } from "./resolution.ts";
+import { codexModelRemedy } from "./spawn-check.ts";
 
 export { isCodexGuiRootTranscript, lastTranscriptEffort };
 
@@ -52,11 +48,12 @@ export interface CodexLaneNoticeInput {
   readonly previousKey?: string;
 }
 
-/** 出し直しの判定に使う値。model、effort、最新の ID、それを確かめられたかのどれかが変われば変わる。 */
+/** 出し直しの判定に使う値。model、effort、最新の ID、それを確かめられたか、直し方のどれかが変われば変わる。 */
 export function codexLaneNoticeKey(input: Pick<CodexLaneNoticeInput, "root" | "latest">): string {
-  const latest = input.latest.map((entry) =>
-    entry.ok ? [entry.series, entry.model, entry.source] : [entry.series, entry.reason],
-  );
+  const latest = input.latest.map((entry) => [
+    ...(entry.ok ? [entry.series, entry.model, entry.source] : [entry.series, entry.reason]),
+    ...(entry.engineMissing ? ["engine-missing"] : []),
+  ]);
   return createHash("sha256")
     .update(JSON.stringify([input.root.model ?? null, input.root.effort ?? null, latest]))
     .digest("hex");
@@ -117,17 +114,17 @@ function knownModelLines(known: readonly KnownModel[]): string[] {
   ];
 }
 
-/** 最新を確かめられない系列を、理由ごとに 1 行にまとめる。 */
+/** 最新を確かめられない系列を、理由と直し方ごとに 1 行にまとめる。 */
 function unknownLatestWarnings(latest: readonly CodexModelResolution[]): string[] {
-  const byReason = new Map<CodexModelReason, string[]>();
+  const byText = new Map<string, string[]>();
   for (const entry of latest) {
     if (entry.ok && entry.source === "refreshed") continue;
     const reason = entry.ok ? CODEX_MODEL_REASONS.listUnavailable : entry.reason;
-    byReason.set(reason, [...(byReason.get(reason) ?? []), entry.series]);
+    const text = `(${reason})。この系列の subagent の起動は拒否されることがあります。${codexModelRemedy(reason, entry.engineMissing)}`;
+    byText.set(text, [...(byText.get(text) ?? []), entry.series]);
   }
-  return [...byReason].map(
-    ([reason, series]) =>
-      `${series.join("、")} の最新を確かめられません (${reason})。この系列の subagent の起動は拒否されることがあります。${CODEX_MODEL_REMEDY[reason]}`,
+  return [...byText].map(
+    ([text, series]) => `${series.join("、")} の最新を確かめられません ${text}`,
   );
 }
 
@@ -197,7 +194,8 @@ function lookupLatest(run: CodexLaneNoticeRun): readonly CodexModelResolution[] 
     waiting ? { ...run.ports, fetchList: () => undefined } : run.ports,
   );
   const latest = CODEX_MODEL_SERIES_NAMES.map((series) => lookup.latest(series));
-  if (!waiting && lookup.fetchFailed()) {
+  // 同梱の codex が無いときは取得を始めていないので、入れた直後の prompt で取得できるようにする。
+  if (!waiting && lookup.fetchFailed() && !run.ports.engineMissing()) {
     writeState(failurePath, `${run.ports.now().toISOString()}\n`);
   }
   return latest;

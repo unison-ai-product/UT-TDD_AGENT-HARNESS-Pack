@@ -332,6 +332,81 @@ describe("privacy scan candidate oracles (adapters and live repository)", () => 
     ).toEqual([]);
   });
 
+  it("U-PRIVSCAN-021: a criss-cross range scans only head-side commits", () => {
+    const hit = (label: string) => mail(label, "mail-provider.jp");
+    const as = (label: string) => ({ ...process.env, GIT_AUTHOR_EMAIL: hit(label) });
+    const build = (name: string, headHits: boolean) => {
+      const root = initRepo(name);
+      const own = (label: string) => (headHits ? hit(label) : "plain");
+      const env = (label: string) => (headHits ? as(label) : process.env);
+      const add = (file: string, text: string, message: string, e = process.env) => {
+        write(root, file, `${text}\n`);
+        return commit(root, message, e);
+      };
+      const merge = (other: string, message: string) => {
+        git(root, ["merge", "-q", "--no-ff", "-m", message, other]);
+        return git(root, ["rev-parse", "HEAD"]);
+      };
+      add("docs/root.md", "root", "root");
+      git(root, ["checkout", "-q", "-b", "a"]);
+      const a = add("docs/a.md", "a", hit("shared-a"));
+      git(root, ["checkout", "-q", "-b", "b", "main"]);
+      const b = add("docs/b.md", "b", hit("shared-b"));
+      git(root, ["checkout", "-q", "-b", "m1", a]);
+      const m1 = merge(b, "m1");
+      git(root, ["checkout", "-q", "-b", "m2", b]);
+      const c = add("docs/c.md", own("c-line"), own("c-message"), env("c-author"));
+      const m2 = merge(a, own("m2-message"));
+      const h = add("docs/h.md", own("h-line"), own("h-message"), env("h-author"));
+      return { root, a, b, c, m1, m2, h };
+    };
+    const scanRange = (root: string, base: string, head: string) => {
+      const loaded = loadDiffPrivacyUnits(root, { base, head });
+      expect(loaded.kind).toBe("found");
+      return analyzePrivacyScan({
+        mode: "diff",
+        units: loaded.kind === "found" ? loaded.units : [],
+        skipped: 0,
+        denylist: null,
+        baseline: null,
+        baselineUnreadable: false,
+        previousBaseline: null,
+      });
+    };
+
+    const leaked = build("criss-cross-leak", true);
+    const bases = git(leaked.root, ["merge-base", "--all", leaked.m1, leaked.h]).split(/\r?\n/);
+    expect(bases.sort()).toEqual([leaked.a, leaked.b].sort());
+    const result = scanRange(leaked.root, leaked.m1, leaked.h);
+    expect(result.ok).toBe(false);
+    const hitsAt = (id: string) =>
+      result.findings.filter((finding) => finding.location.includes(id.slice(0, 12))).length;
+    expect([leaked.a, leaked.b].map(hitsAt)).toEqual([0, 0]);
+    // C and H: added line, author and message. M2: message, plus its first-parent diff (none).
+    expect([leaked.c, leaked.m2, leaked.h].map(hitsAt)).toEqual([3, 1, 3]);
+
+    const control = build("criss-cross-control", false);
+    const clean = scanRange(control.root, control.m1, control.m2);
+    expect(clean.findings).toEqual([]);
+    expect(clean.ok).toBe(true);
+
+    git(control.root, ["checkout", "-q", "--orphan", "other"]);
+    const orphan = commit(control.root, "other root");
+    expect(loadDiffPrivacyUnits(control.root, { base: control.m1, head: orphan })).toEqual({
+      kind: "unreadable",
+    });
+  }, 120_000);
+
+  // Kept apart from the it.fails above: this already holds, and a failure must not be hidden there.
+  it("U-PRIVSCAN-021 (unreadable): a repo root where git cannot run is not an empty diff", () => {
+    const root = initRepo("unrunnable-git");
+    const base = commit(root, "base");
+    const head = commit(root, "head");
+    expect(loadDiffPrivacyUnits(root, { base, head }).kind).toBe("found");
+    const missing = join(scratchRoot, "no-such-root");
+    expect(loadDiffPrivacyUnits(missing, { base, head })).toEqual({ kind: "unreadable" });
+  }, 120_000);
+
   // #1454 r1 FINDING 2 (L6 §2): a rename without a content change has no `+++` header.
   it("U-PRIVSCAN-013 (regression): reads the path of a rename without a content change", () => {
     const root = initRepo("rename-only");

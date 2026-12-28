@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { gunzipSync } from "node:zlib";
-import { describe, expect, it } from "vitest";
+import { constants, gunzipSync, gzipSync } from "node:zlib";
+import { describe, expect, it, vi } from "vitest";
 import type {
   PublicationArtifact,
   PublicationReleaseIdentity,
@@ -10,6 +10,11 @@ import {
   buildPackPublicationAssets,
   derivePackPublicationAssets,
 } from "../src/setup/pack-publication-assets.ts";
+
+vi.mock("node:zlib", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:zlib")>();
+  return { ...actual, gzipSync: vi.fn(actual.gzipSync) };
+});
 
 const releaseId = `rel-sha256:${"1".repeat(64)}`;
 
@@ -73,6 +78,67 @@ function authoringProjectionFixture(): {
   };
 }
 
+const PACK_GZIP_OPTIONS = {
+  level: 9,
+  memLevel: 9,
+  windowBits: 15,
+  strategy: constants.Z_DEFAULT_STRATEGY,
+} as const;
+
+/** 環境に依らず同じ bytes になる擬似乱数列 (圧縮できない部分)。 */
+function noise(length: number): Buffer {
+  const blocks: Buffer[] = [];
+  for (let index = 0; index * 32 < length; index += 1)
+    blocks.push(createHash("sha256").update(`pack-gzip-${index}`).digest());
+  return Buffer.concat(blocks).subarray(0, length);
+}
+
+/** 32 KiB の窓を越え、反復と非反復の entry を含む固定の release。 */
+function goldenFixture() {
+  const random = noise(40_000);
+  const text = Buffer.from(
+    Array.from(
+      { length: 1_500 },
+      (_, line) => `line ${line % 97}: pack publication ${line}\n`,
+    ).join(""),
+  );
+  const entries = (
+    [
+      ["a-noise.bin", random],
+      ["b-text.txt", text],
+      // 16 KiB を超えて 32 KiB 未満の距離の反復 (windowBits の違いが出る)。
+      ["c-repeat.bin", Buffer.concat([random.subarray(0, 20_000), random.subarray(0, 20_000)])],
+    ] as const
+  ).map(([path, content]) => ({
+    sourcePath: path,
+    destinationPath: path,
+    mode: "100644" as const,
+    size: content.length,
+    contentDigest: digest(content),
+    content,
+  }));
+  return {
+    release: {
+      ...fixture().release,
+      artifacts: entries.map(({ content: _content, ...artifact }) => artifact),
+    },
+    entries,
+  };
+}
+
+function derived(input: Parameters<typeof derivePackPublicationAssets>[0]) {
+  const result = derivePackPublicationAssets(input);
+  if (!result.ok) throw new Error(result.error);
+  return result.value;
+}
+
+const GOLDEN = {
+  size: 68493,
+  tarball: "sha256:825d1f49fe88148901a0e3e05045a68724a9ba790f38dd6ae75c68995932f296",
+  checksum: "sha256:2749e90f07b3a243e55b3296d1cbe5d28137ccd98df8e8fa2a2d7aa4dcf184d4",
+  inventory: "sha256:26031ce7f33e49d01d90edcdd47b2fb660fcbc7cc2af20175090f9c6f5620c2c",
+};
+
 describe("Pack publication deterministic assets", () => {
   it("U-PACKASSET-001: pins a single-entry archive to literal golden identities", () => {
     const result = derivePackPublicationAssets(fixture());
@@ -80,15 +146,15 @@ describe("Pack publication deterministic assets", () => {
     if (!result.ok) return;
     expect(result.value.tarball.name).toBe(`ut-tdd-pack-${"1".repeat(64)}.tar.gz`);
     expect(result.value.checksum.name).toBe(`${result.value.tarball.name}.sha256`);
-    expect(result.value.tarball.bytes.length).toBe(2_071);
+    expect(result.value.tarball.bytes.length).toBe(86);
     expect(result.value.tarball.contentDigest).toBe(
-      "sha256:bf503b8691a3cc5e2efb1324c8f5bff6a473f661722e25ee3d2fb1cdb8b15258",
+      "sha256:6eb1c589e118db504e9c4a7f0a0d1d218e1e5484bc4c1e412216ec97d34502e9",
     );
     expect(result.value.checksum.bytes.toString("utf8")).toBe(
-      `bf503b8691a3cc5e2efb1324c8f5bff6a473f661722e25ee3d2fb1cdb8b15258  ${result.value.tarball.name}\n`,
+      `6eb1c589e118db504e9c4a7f0a0d1d218e1e5484bc4c1e412216ec97d34502e9  ${result.value.tarball.name}\n`,
     );
     expect(result.value.releaseAssetInventoryDigest).toBe(
-      "sha256:1be93a823dea06f2f2a306bf1662c76d93b3dc29466bd84bdca3357475fe6333",
+      "sha256:03a897c8afe053d04114b958f1807d433ffb10933c6691b67911ca3f0a45a327",
     );
     expect(buildPackPublicationAssets(fixture())).toEqual({
       ok: false,
@@ -104,7 +170,7 @@ describe("Pack publication deterministic assets", () => {
     expect(attested.ok).toBe(true);
   });
 
-  it("U-PACKASSET-002: keeps UTF-8 ustar paths and stored-block boundaries deterministic", () => {
+  it("U-PACKASSET-002: keeps UTF-8 ustar paths and large content deterministic", () => {
     const content = Buffer.alloc(65_536, 0xa5);
     const input = fixture(content, `${"p".repeat(120)}/日本語.bin`);
     const first = derivePackPublicationAssets(input);
@@ -112,11 +178,14 @@ describe("Pack publication deterministic assets", () => {
     expect(first).toEqual(second);
     expect(first.ok).toBe(true);
     if (!first.ok) return;
-    expect([...first.value.tarball.bytes.subarray(10, 15)]).toEqual([0, 255, 255, 0, 0]);
-    const secondHeader = 10 + 5 + 65_535;
-    expect([...first.value.tarball.bytes.subarray(secondHeader, secondHeader + 5)]).toEqual([
-      1, 1, 6, 254, 249,
-    ]);
+    expect(first.value.tarBytes.subarray(345, 466).toString("utf8")).toBe(
+      `${"p".repeat(120)}${"\0"}`,
+    );
+    expect(gunzipSync(first.value.tarball.bytes)).toEqual(first.value.tarBytes);
+    expect(first.value.tarball.size).toBe(178);
+    expect(first.value.tarball.contentDigest).toBe(
+      "sha256:4aab664713e31cbe93d1169a0d05944fb8044d254bf681adb2cf8679bb958469",
+    );
   });
 
   it("U-PACKASSET-003: rejects identity, mode, size, content, order, and duplicate mutations", () => {
@@ -213,7 +282,7 @@ describe("Pack publication deterministic assets", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
     expect([...result.value.tarball.bytes.subarray(0, 10)]).toEqual([
-      0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 255,
+      0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 2, 255,
     ]);
     expect(result.value.tarBytes.subarray(0, 6).toString("utf8")).toBe("a.txt\0");
     expect(result.value.tarBytes.subarray(100, 108).toString("ascii")).toBe("0100644\0");
@@ -277,5 +346,80 @@ describe("Pack publication deterministic assets", () => {
       return { ...entry, content, contentDigest: digest(content) };
     });
     expectProjectionMutationDenied((entry) => ({ ...entry, size: entry.size + 1 }));
+  });
+
+  it("U-PACKASSET-007: pins a window-crossing archive to literal golden identities", () => {
+    const value = derived(goldenFixture());
+    expect(value.tarBytes.length).toBeGreaterThan(65_536);
+    expect({
+      size: value.tarball.size,
+      tarball: value.tarball.contentDigest,
+      checksum: value.checksum.contentDigest,
+      inventory: value.releaseAssetInventoryDigest,
+    }).toEqual(GOLDEN);
+  });
+
+  it("U-PACKASSET-008: compresses the same input to the same bytes on separate calls", () => {
+    expect(
+      derived(goldenFixture()).tarball.bytes.equals(derived(goldenFixture()).tarball.bytes),
+    ).toBe(true);
+  });
+
+  it("U-PACKASSET-009: emits the fixed ten byte gzip header regardless of the host OS", () => {
+    expect([...derived(goldenFixture()).tarball.bytes.subarray(0, 10)]).toEqual([
+      0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 2, 255,
+    ]);
+  });
+
+  it("U-PACKASSET-010: compresses the tar and restores it byte for byte", () => {
+    const value = derived(goldenFixture());
+    expect(gunzipSync(value.tarball.bytes).equals(value.tarBytes)).toBe(true);
+    expect(value.tarball.size).toBeLessThan(value.tarBytes.length);
+  });
+
+  it("U-PACKASSET-011: changes the golden bytes when any one gzip parameter differs", async () => {
+    const actual = await vi.importActual<typeof import("node:zlib")>("node:zlib");
+    expect(derived(goldenFixture()).tarball.contentDigest).toBe(GOLDEN.tarball);
+    for (const mutation of [
+      { level: 8 },
+      { memLevel: 8 },
+      { windowBits: 14 },
+      { strategy: constants.Z_FILTERED },
+    ]) {
+      vi.mocked(gzipSync).mockImplementationOnce((bytes, options) =>
+        actual.gzipSync(bytes, { ...options, ...mutation }),
+      );
+      expect(derived(goldenFixture()).tarball.contentDigest, JSON.stringify(mutation)).not.toBe(
+        GOLDEN.tarball,
+      );
+    }
+  });
+
+  it("U-PACKASSET-012: refuses to derive assets on an unreviewed Node", () => {
+    expect(derivePackPublicationAssets(fixture()).ok).toBe(true);
+    const version = Object.getOwnPropertyDescriptor(process, "version");
+    if (!version) throw new Error("process.version descriptor is missing");
+    try {
+      Object.defineProperty(process, "version", { ...version, value: "v0.0.0" });
+      expect(derivePackPublicationAssets(fixture())).toEqual({
+        ok: false,
+        error: "unreviewed_toolchain",
+      });
+    } finally {
+      Object.defineProperty(process, "version", version);
+    }
+  });
+
+  it("U-PACKASSET-012: runs on the zlib bundled with the reviewed Node", () => {
+    // Node の固定を上げるときに、golden の差分とあわせて確かめて直す。
+    expect(process.versions.zlib).toBe("1.3.2.1-motley-285e94b");
+  });
+
+  it("U-PACKASSET-015: passes all four parameters to the single gzip call", () => {
+    vi.mocked(gzipSync).mockClear();
+    derived(goldenFixture());
+    expect(vi.mocked(gzipSync).mock.calls.map((call) => call[1])).toStrictEqual([
+      PACK_GZIP_OPTIONS,
+    ]);
   });
 });

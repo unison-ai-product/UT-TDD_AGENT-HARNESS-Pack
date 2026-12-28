@@ -11,6 +11,7 @@ import {
   parseCodexModelId,
 } from "../../shared/codex-model-series.ts";
 import type { GuardDecision } from "../agent-guard.ts";
+import { GUI_EXTENSION_ROOTS } from "./gui-engine.ts";
 import {
   createGuiCodexModelLookup,
   type GuiCodexModelPorts,
@@ -27,7 +28,8 @@ export const CODEX_SPAWN_CHECK_LIMIT_MS = 45_000;
 
 const RETRY_REMEDY =
   "通信と Codex のログインを確かめて、起動し直してください。検査が一覧の取得をもう一度試みます。";
-export const CODEX_MODEL_REMEDY: Readonly<Record<CodexModelReason, string>> = {
+const ENGINE_MISSING_REMEDY = `VS Code の Codex の拡張機能 (openai.chatgpt-*) に同梱の codex が見つかりません。探した場所: ${GUI_EXTENSION_ROOTS.map((root) => `~/${root}`).join("、")}。この lane が動いている側 (Remote では接続先) の VS Code に Codex の拡張機能を入れて、起動し直してください。`;
+const REASON_REMEDY: Readonly<Record<CodexModelReason, string>> = {
   codex_model_list_unavailable: RETRY_REMEDY,
   codex_model_record_expired: RETRY_REMEDY,
   codex_model_series_not_listed:
@@ -35,6 +37,10 @@ export const CODEX_MODEL_REMEDY: Readonly<Record<CodexModelReason, string>> = {
   codex_model_latest_unavailable:
     "既知の最新の提供が終わっています。一覧を取得し直せれば直ります。続くときは control lane に知らせてください。",
 };
+
+/** 直し方。同梱の `codex` が見つからないときは、理由によらず、それを先に直す (L6 §5.2)。 */
+export const codexModelRemedy = (reason: CodexModelReason, engineMissing = false): string =>
+  engineMissing ? ENGINE_MISSING_REMEDY : REASON_REMEDY[reason];
 
 const block = (message: string): GuardDecision => ({
   code: 2,
@@ -44,10 +50,10 @@ const block = (message: string): GuardDecision => ({
 const useInstead = (latest: CodexModelResolution): string =>
   latest.ok
     ? `model: "${latest.model}"、fork_turns: "none" を指定して起動し直してください。`
-    : unknownLatest(latest.series, latest.reason);
+    : unknownLatest(latest);
 
-const unknownLatest = (series: CodexModelSeries, reason: CodexModelReason): string =>
-  `${series} の最新を確かめられません (${reason})。${CODEX_MODEL_REMEDY[reason]}`;
+const unknownLatest = (latest: Extract<CodexModelResolution, { ok: false }>): string =>
+  `${latest.series} の最新を確かめられません (${latest.reason})。${codexModelRemedy(latest.reason, latest.engineMissing)}`;
 
 function ageText(resolvedAt: string, now: Date): string {
   const minutes = Math.max(0, Math.floor((now.getTime() - Date.parse(resolvedAt)) / 60_000));
@@ -69,7 +75,7 @@ export function evaluateCodexSpawn(
   if (!parsed) {
     return block(`model=${requested} は Codex の世代付き ID ではありません。${useInstead(latest)}`);
   }
-  if (!latest.ok) return block(unknownLatest(latest.series, latest.reason));
+  if (!latest.ok) return block(unknownLatest(latest));
   const known = parseCodexModelId(latest.model);
   if (known?.series !== parsed.series) {
     return block(`model=${requested} の系列の最新を判定できません。`);

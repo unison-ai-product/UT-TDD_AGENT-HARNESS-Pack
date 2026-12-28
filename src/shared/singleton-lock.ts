@@ -14,8 +14,8 @@ import { ensureDir } from "./fs.ts";
  *
  * 位置づけ: これは資源保護の advisory guard であって安全ゲートではない。lock I/O
  * 自体の失敗で doctor を止めない (fail-open) — doctor 本体の検査こそが安全側の関心で、
- * lock 障害を理由に検査を殺すほうが有害。stale lock (保持プロセス死亡 / 期限超過) は
- * 自動回収する。
+ * lock 障害を理由に検査を殺すほうが有害。stale lock (保持プロセス死亡 / pid 再利用 /
+ * 同じプロセスと確かめられないままの期限超過) は自動回収する。
  */
 
 export interface DoctorLockRecord {
@@ -23,6 +23,8 @@ export interface DoctorLockRecord {
   started_at: string;
   host: string;
   lock_id?: string;
+  /** 保持プロセスの開始時刻 (ISO 8601、#1460)。 */
+  proc_start?: string;
 }
 
 export type DoctorLockAcquisition =
@@ -36,6 +38,9 @@ export interface DoctorLockDeps {
   hostName?: () => string;
   isPidAlive: (pid: number) => boolean;
   io?: DoctorLockIo;
+  /** 生きている pid の開始時刻。観測できないときは null (TTL で判定する)。 */
+  processStartTime?: (pid: number) => string | null;
+  ownProcessStart?: () => string | null;
 }
 
 export interface DoctorLockIo {
@@ -47,8 +52,10 @@ export interface DoctorLockIo {
   remove: (path: string) => void;
 }
 
-/** 実行上限の想定。これを超えた lock はハング残骸とみなして回収する。 */
+/** 実行上限の想定。同じプロセスと確かめられない lock は、これを超えたら回収する。 */
 export const DOCTOR_LOCK_STALE_MS = 45 * 60 * 1000;
+/** 記録した開始時刻と観測値の差の許容 (算出方法の違いを吸収する)。 */
+const PROC_START_TOLERANCE_MS = 5000;
 
 export function doctorLockClaimsPath(repoRoot: string): string {
   return join(repoRoot, ".ut-tdd", "state", "doctor-lock", "claims");
@@ -72,6 +79,7 @@ export function defaultDoctorLockDeps(): DoctorLockDeps {
       }
     },
     io: defaultDoctorLockIo(),
+    ownProcessStart: () => new Date(Date.now() - process.uptime() * 1000).toISOString(),
   };
 }
 
@@ -87,13 +95,21 @@ export function defaultDoctorLockIo(): DoctorLockIo {
 }
 
 export function isStaleDoctorLock(record: DoctorLockRecord, deps: DoctorLockDeps): boolean {
-  const startedAt = Date.parse(record.started_at);
-  if (Number.isFinite(startedAt) && deps.now() - startedAt > DOCTOR_LOCK_STALE_MS) return true;
   if (!Number.isInteger(record.pid) || record.pid <= 0) return true;
+  const startedAt = Date.parse(record.started_at);
+  const expired = Number.isFinite(startedAt) && deps.now() - startedAt > DOCTOR_LOCK_STALE_MS;
   // 他ホストの pid はローカルOSでは意味を持たない。共有workspaceで別ホストの
   // fresh lock をローカル pid 不在として回収すると二重doctorになるため、PID probe
   // は同一hostだけに限定する。別hostは TTL が切れた場合だけ回収する。
-  return record.host === (deps.hostName ?? hostname)() && !deps.isPidAlive(record.pid);
+  if (record.host !== (deps.hostName ?? hostname)()) return expired;
+  if (!deps.isPidAlive(record.pid)) return true;
+  // 開始時刻の観測は重い (Windows で数秒) ため、期限を超えた record だけで行う。
+  if (!expired) return false;
+  const recorded = Date.parse(record.proc_start ?? "");
+  if (!Number.isFinite(recorded)) return true;
+  const observed = Date.parse(deps.processStartTime?.(record.pid) ?? "");
+  if (!Number.isFinite(observed)) return true;
+  return Math.abs(observed - recorded) > PROC_START_TOLERANCE_MS;
 }
 
 function readLockRecord(path: string, deps: DoctorLockDeps): DoctorLockRecord | null {
@@ -113,6 +129,7 @@ function readLockRecord(path: string, deps: DoctorLockDeps): DoctorLockRecord | 
       started_at: parsed.started_at,
       host: parsed.host,
       lock_id: parsed.lock_id,
+      ...(typeof parsed.proc_start === "string" ? { proc_start: parsed.proc_start } : {}),
     };
   } catch {
     return null; // 読めない/壊れた lock は stale 扱いで回収する
@@ -128,11 +145,13 @@ export function acquireDoctorLock(
   const io = deps.io ?? defaultDoctorLockIo();
   const localHost = (deps.hostName ?? hostname)();
   const lockId = randomUUID();
+  const procStart = deps.ownProcessStart?.();
   const record: DoctorLockRecord = {
     pid,
     started_at: new Date(deps.now()).toISOString(),
     host: localHost,
     lock_id: lockId,
+    ...(procStart ? { proc_start: procStart } : {}),
   };
   const ownPath = doctorLockClaimPath(repoRoot, lockId);
   const ownTempPath = `${ownPath}.tmp`;
@@ -187,6 +206,6 @@ export function doctorLockBlockedMessage(holder: DoctorLockRecord): string {
   return (
     `doctor: already running (pid=${holder.pid}, host=${holder.host}, started_at=${holder.started_at}) — ` +
     `多重起動を fail-fast する (PLAN-L7-442、再試行嵐によるプロセス滞留防止)。` +
-    `実行中の doctor の完了を待つこと。プロセスが死んでいる場合や ${Math.round(DOCTOR_LOCK_STALE_MS / 60000)} 分超過の lock は次回起動時に自動回収される。`
+    `実行中の doctor の完了を待つこと。プロセスが死んでいる場合や ${Math.round(DOCTOR_LOCK_STALE_MS / 60000)} 分超過で同じプロセスと確かめられない lock は次回起動時に自動回収される。`
   );
 }

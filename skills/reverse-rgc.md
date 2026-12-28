@@ -40,9 +40,23 @@ complete and its outputs satisfy the V-model obligations before the subject
 scope re-enters Forward (FR-L1-14, reverse.md §3 exit conditions, §4 Forward
 merge rules).
 
+Artifact presence only locates the evidence; it does not prove Reverse is
+complete. RGC reads the evidence to confirm that feature-level intent
+provenance is recorded, including unknown and historical items, the whole R3
+result received explicit PO review, and each R4 coverage gap, conflict, or
+unresolved-intent item has its own destination and
+reasoned layer impact. A Reverse cycle may close while upstream intent remains
+unknown, but those feature units are not counted or described as recovered.
+The existing Reverse Issue records the affected feature list, unresolved
+reason, and destination Issue. Do not apply the same recovery method to other
+scope until the PO has reviewed the whole R3 result.
+
 The `upgrade` reverse type does not use RGC. All other types (`code`, `design`,
 `normalization`, `fullback`) must pass RGC before the Reverse Issue can be
 closed.
+
+In a consumer repository, R0-R4 evidence is stored under the tracked
+`docs/reverse/<issue-number>/` directory and linked from the Reverse Issue.
 
 ## When to load this skill
 
@@ -60,8 +74,11 @@ closed.
 - [ ] `R2-as-is-design.md` exists; DAG is present and navigable.
 - [ ] `R2-as-is-test-design.md` exists IF `has_existing_tests=true`.
 - [ ] `R3-intent-hypotheses.yaml` exists; `po_reviewed: true` is set.
-- [ ] `R4-gap-register.yaml` exists; `forward_routing` and `promotion_strategy`
-  are set; all H-NN hypotheses have resolutions.
+- [ ] `R4-gap-register.yaml` records the existing `forward_routing` and
+  `promotion_strategy` values, each coverage gap/conflict and unresolved-intent item's
+  destination, and a reasoned update / no-impact / unknown assessment for each
+  related layer; all H-NN hypotheses are accounted for, including items whose
+  coverage is confirmed but intent provenance is unknown or historical.
 
 ### V-model test-design state (reverse.md §2.1)
 
@@ -75,8 +92,10 @@ closed.
 ### Forward merge readiness
 
 - [ ] `forward_routing` is one of: `L1`, `L3`, `L4`, `L5`, `gap-only`.
-- [ ] Routing destination Issue exists (or `gap-only-defer` is documented in
-  debt/readiness-defer with a backlog reference).
+- [ ] Each gap links its existing/new destination Issue or backlog item;
+  each unresolved-intent item is listed in the existing Reverse Issue with
+  its reason and destination, and is excluded from recovered results.
+  `gap-only` is linked to the relevant backlog/debt destination.
 - [ ] Any invalidated Forward gates are named in `R4-gap-register.yaml`
   `invalidated_gates` list.
 - [ ] No open gap is silently dropped: each unresolved item is deferred to debt

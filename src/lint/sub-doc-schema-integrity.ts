@@ -7,7 +7,7 @@
  * `dev/docs/design/harness/L6-function-design/` 配下 18 件が sub_doc 未宣言、または schema 外の
  * bespoke 値 (`skill-index` / `function-spec-addendum` / `context` / `graph` / `memory` / `secret` /
  * `skill-admission` 等) を独自宣言していた。内容を確認すると全件が既存 function-spec doc
- * (gate-confirm.md / plan-schedule-lint.md 等、残存する契約文書) と同型の
+ * (gate-confirm.md 等) と同型の
  * L6 単体契約 doc (`L6 contract marker` + `pair_artifact: .../L7-unit-test-design.md`) であり、
  * L6 の sub_doc catalog は「関数仕様 doc という artifact *type*」を表す coarse な bucket である
  * (L4 §1b の per-product-artifact 標準成果物カタログとは異なる粒度、§1b-1 grounding)。

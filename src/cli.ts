@@ -336,6 +336,7 @@ type SessionStartSideEffectInput = {
   input: SessionHookInput;
   deps: ReturnType<typeof nodeDeps>;
   json?: boolean;
+  resolvedProject?: ReturnType<typeof requireProjectMemoryRoot>;
 };
 
 function runSessionStartSideEffects({
@@ -343,6 +344,7 @@ function runSessionStartSideEffects({
   input,
   deps,
   json = false,
+  resolvedProject,
 }: SessionStartSideEffectInput): void {
   materializeSkillAssets(repoRoot);
   try {
@@ -355,7 +357,7 @@ function runSessionStartSideEffects({
   // 並列 provider ごとに DB / memory を再読する必要がなく、lifecycle dispatch
   // (SessionStart/Stop) は呼び出し側で継続するため、JSON 経路では省略する。
   if (json) return;
-  const project = requireProjectMemoryRoot(repoRoot);
+  const project = resolvedProject ?? requireProjectMemoryRoot(repoRoot);
   const escalationBlock = attemptEscalationBlock(repoRoot, input.session_id);
   surfaceSessionStartDigestToStdout(repoRoot, project, { escalationBlock });
   process.stdout.write(statusSessionStartBlock({ repoRoot, sessionId: input.session_id, project }));
@@ -431,7 +433,7 @@ function surfaceSessionStartDigestToStdout(
   const memory = readMemoryThroughService(repoRoot, { limit: 5 }, project);
   let unclaimedInbox: ReturnType<typeof recoverAndSummarizeClaudeInboxForSessionStart> | undefined;
   try {
-    unclaimedInbox = recoverAndSummarizeClaudeInboxForSessionStart({ repoRoot });
+    unclaimedInbox = recoverAndSummarizeClaudeInboxForSessionStart({ repoRoot, project });
   } catch {
     unclaimedInbox = undefined;
   }
@@ -1002,10 +1004,8 @@ session
     const repoRoot = requireRuntimeRepoRoot();
     const deps = nodeDeps(repoRoot, gitHead);
     dispatch(input, deps, HOOK_EVENT_SESSION_START);
-    if (input.hook_event_name === HOOK_EVENT_SESSION_START && hookSessionId) {
-      registerClaudeWakeForSessionStart(repoRoot, hookSessionId, input.source);
-    }
-    runSessionStartSideEffects({ repoRoot, input, deps });
+    const resolvedProject = registerClaudeWakeForSessionStart(repoRoot, input, hookSessionId);
+    runSessionStartSideEffects({ repoRoot, input, deps, resolvedProject });
     sessionStartRoadmapNext(repoRoot);
     process.stdout.write(codexLaneNoticeForHook(repoRoot, HOOK_EVENT_SESSION_START, input));
     process.stdout.write(`session-log: start ${input.session_id ?? "ut-tdd-cli"}\n`);

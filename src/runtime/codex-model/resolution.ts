@@ -58,20 +58,27 @@ export type CodexModelListing =
     }
   | { readonly state: "unverified"; readonly entries: readonly CodexModelListEntry[] };
 
-export type CodexModelResolution =
-  | {
-      readonly ok: true;
-      readonly series: CodexModelSeries;
-      readonly model: string;
-      readonly source: "refreshed" | "unverified";
-      /** 最後に `refreshed` で解決した時刻。 */
-      readonly resolvedAt: string;
-    }
-  | {
-      readonly ok: false;
-      readonly series: CodexModelSeries;
-      readonly reason: CodexModelReason;
-    };
+/** GUI の経路で一覧を取得しようとして、同梱の `codex` が見つからなかった。直し方だけを変える。 */
+interface EngineMissing {
+  readonly engineMissing?: true;
+}
+
+export type CodexModelResolution = EngineMissing &
+  (
+    | {
+        readonly ok: true;
+        readonly series: CodexModelSeries;
+        readonly model: string;
+        readonly source: "refreshed" | "unverified";
+        /** 最後に `refreshed` で解決した時刻。 */
+        readonly resolvedAt: string;
+      }
+    | {
+        readonly ok: false;
+        readonly series: CodexModelSeries;
+        readonly reason: CodexModelReason;
+      }
+  );
 
 function parseEntries(text: string): CodexModelListEntry[] | undefined {
   const models = (JSON.parse(text) as { models?: unknown } | null)?.models;

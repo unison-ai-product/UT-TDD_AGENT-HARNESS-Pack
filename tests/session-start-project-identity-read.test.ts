@@ -19,22 +19,14 @@ import { defaultHarnessDbPath, openHarnessDb } from "../src/state-db/index.ts";
 import { migrate } from "../src/state-db/migration.ts";
 import { heavyAfterAll, heavyBeforeAll } from "./support/hook-bounds.ts";
 import { ensureTrackedProjectIdentity } from "./support/project-identity-fixture.ts";
+import {
+  type Command,
+  IDENTITY_READ,
+  summarizeRootReads,
+  TOPOLOGY,
+} from "./support/session-start-root-reads.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
-interface Command {
-  file: "git" | "gh";
-  args: string[];
-}
-
-const TOPOLOGY = ["rev-parse --show-toplevel", "rev-parse --path-format=absolute --git-common-dir"];
-const IDENTITY_READ = [
-  "rev-parse --show-object-format",
-  "rev-parse HEAD",
-  "ls-tree",
-  "show",
-  "rev-parse HEAD",
-  "remote get-url origin",
-];
 const SESSION_ID = "session-start-identity-read";
 const SESSION_MEMORY = {
   memory_id: "memory:session-start-observation",
@@ -128,23 +120,6 @@ function inboxMarkerPath(entryPath: string, suffix: ".claim" | ".terminal.json")
   return join(dirname(dirname(entryPath)), basename(entryPath, ".json") + suffix);
 }
 
-function summarizeRootReads(commands: Command[]): string[][] {
-  const resolutions: string[][] = [];
-  for (const { file, args } of commands) {
-    if (file !== "git" || args[0] !== "-C") continue;
-    const git = args.slice(2);
-    const command = git.join(" ");
-    if (command === TOPOLOGY[0]) resolutions.push([]);
-    const current = resolutions.at(-1);
-    if (!current) continue;
-    const signature = git[0] === "ls-tree" || git[0] === "show" ? git[0] : command;
-    if (TOPOLOGY.includes(signature) || IDENTITY_READ.includes(signature)) {
-      current.push(signature);
-    }
-  }
-  return resolutions;
-}
-
 describe("SessionStart project identity reads", () => {
   let root: string;
   let commandLog: Command[];
@@ -236,7 +211,7 @@ describe("SessionStart project identity reads", () => {
     );
 
     const resolutions = summarizeRootReads(commandLog);
-    expect(resolutions).toHaveLength(3);
+    expect(resolutions).toHaveLength(1);
     for (const git of resolutions) {
       expect(git.slice(0, 2 + IDENTITY_READ.length)).toEqual([...TOPOLOGY, ...IDENTITY_READ]);
     }
@@ -369,10 +344,10 @@ describe("SessionStart project identity reads", () => {
     }
   });
 
-  it("P-PMEMROOT-006: reads identity once in each of the three resolutions", () => {
+  it("P-PMEMROOT-006: resolves the project root once per SessionStart", () => {
     const resolutions = summarizeRootReads(commandLog);
     expect(resolutions.map((git) => git.filter((command) => command === "show").length)).toEqual([
-      1, 1, 1,
+      1,
     ]);
   });
 });

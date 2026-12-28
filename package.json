@@ -1,6 +1,6 @@
 {
   "name": "ut-tdd",
-  "version": "0.3.0-canary.1",
+  "version": "0.3.0-canary.2",
   "description": "UT-TDD Agent Harness - AI agent workflow, verification, and distribution foundation (TypeScript core, ADR-001)",
   "repository": {
     "type": "git",

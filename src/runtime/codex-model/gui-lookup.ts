@@ -5,7 +5,11 @@
  * 知らせと subagent の検査が共有する。取得は 1 つの lookup につき 1 回だけで、結果を使い回す。
  */
 import type { CodexModelSeries } from "../../shared/codex-model-series.ts";
-import { fetchCodexModelListWith, guiListInvocation } from "./gui-engine.ts";
+import {
+  fetchCodexModelListWith,
+  guiListInvocation,
+  resolveGuiCodexCommand,
+} from "./gui-engine.ts";
 import { codexModelRecordRoot, createCodexModelRecordStore } from "./record-store.ts";
 import {
   CODEX_MODEL_REASONS,
@@ -26,6 +30,8 @@ export const GUI_RECORD_FRESH_MS = 60 * 60_000;
 export interface GuiCodexModelPorts extends CodexModelPorts {
   /** CLI の経路の記録。GUI の記録が使えないときだけ、`unverified` として読む。 */
   readonly readCliRecord: (series: CodexModelSeries) => CodexModelRecord | undefined;
+  /** 拡張機能に同梱の `codex` が見つからないか。取得できなかったときの直し方を選ぶのに使う。 */
+  readonly engineMissing: () => boolean;
 }
 
 export interface GuiCodexModelLookup {
@@ -50,7 +56,10 @@ export function createGuiCodexModelLookup(ports: GuiCodexModelPorts): GuiCodexMo
       const cli = readCodexModelRecordSafely({ readRecord: ports.readCliRecord }, series);
       record = usable(cli) ? cli : (gui ?? cli);
     }
-    return decideCodexModel({ series, listing, record, now: ports.now() });
+    const decided = decideCodexModel({ series, listing, record, now: ports.now() });
+    return listing.state !== "refreshed" && ports.engineMissing()
+      ? { ...decided, engineMissing: true }
+      : decided;
   };
 
   const latest = (series: CodexModelSeries): CodexModelResolution => {
@@ -94,6 +103,7 @@ export function nodeGuiCodexModelPorts(
     readRecord: gui.read,
     writeRecord: gui.write,
     readCliRecord: createCodexModelRecordStore(root, "cli").read,
+    engineMissing: () => resolveGuiCodexCommand(env) === undefined,
     now: () => new Date(),
   };
 }

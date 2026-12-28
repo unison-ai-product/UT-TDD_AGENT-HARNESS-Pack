@@ -1,4 +1,6 @@
 import { createHash } from "node:crypto";
+import { constants, gzipSync } from "node:zlib";
+import { REVIEWED_NODE_VERSION } from "../runtime/node-bootstrap.ts";
 import type { PublicationReleaseIdentity } from "../schema/release-manifest.ts";
 import {
   AUTHORING_TEMPLATE_ARTIFACT_PATHS,
@@ -8,7 +10,6 @@ import {
 const RELEASE_ID = /^rel-sha256:([a-f0-9]{64})$/;
 const SHA256 = /^sha256:([a-f0-9]{64})$/;
 const TAR_BLOCK_SIZE = 512;
-const STORED_BLOCK_SIZE = 65_535;
 
 export interface SealedPublicationEntry {
   readonly sourcePath: string;
@@ -35,6 +36,7 @@ export interface PackPublicationAssets {
 }
 
 export type PackPublicationAssetError =
+  | "unreviewed_toolchain"
   | "invalid_release"
   | "artifact_mismatch"
   | "unsupported_entry"
@@ -202,40 +204,19 @@ function createTar(entries: readonly SealedPublicationEntry[]): Buffer | null {
   return Buffer.concat(chunks);
 }
 
-let crcTable: Uint32Array | undefined;
-
-function crc32(bytes: Uint8Array): number {
-  if (!crcTable) {
-    crcTable = new Uint32Array(256);
-    for (let index = 0; index < 256; index += 1) {
-      let value = index;
-      for (let bit = 0; bit < 8; bit += 1)
-        value = (value & 1) !== 0 ? 0xedb88320 ^ (value >>> 1) : value >>> 1;
-      crcTable[index] = value >>> 0;
-    }
-  }
-  let value = 0xffffffff;
-  for (const byte of bytes) value = crcTable[(value ^ byte) & 0xff] ^ (value >>> 8);
-  return (value ^ 0xffffffff) >>> 0;
-}
-
-function fixedGzip(bytes: Uint8Array): Buffer {
-  const source = Buffer.from(bytes);
-  const chunks: Buffer[] = [Buffer.from([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 255])];
-  if (source.length === 0) chunks.push(Buffer.from([1, 0, 0, 255, 255]));
-  for (let offset = 0; offset < source.length; offset += STORED_BLOCK_SIZE) {
-    const length = Math.min(STORED_BLOCK_SIZE, source.length - offset);
-    const header = Buffer.alloc(5);
-    header[0] = offset + length === source.length ? 1 : 0;
-    header.writeUInt16LE(length, 1);
-    header.writeUInt16LE(~length & 0xffff, 3);
-    chunks.push(header, source.subarray(offset, offset + length));
-  }
-  const trailer = Buffer.alloc(8);
-  trailer.writeUInt32LE(crc32(source), 0);
-  trailer.writeUInt32LE(source.length >>> 0, 4);
-  chunks.push(trailer);
-  return Buffer.concat(chunks);
+/**
+ * 方式と固定値は pack-publication-gzip.md §4.1。4 つの options は既定値と同じでも省かない。
+ * header の OS byte は実行環境で変わるため 255 (unknown) に置き換える。
+ */
+function compressPackTar(tar: Uint8Array): Buffer {
+  const bytes = gzipSync(tar, {
+    level: 9,
+    memLevel: 9,
+    windowBits: 15,
+    strategy: constants.Z_DEFAULT_STRATEGY,
+  });
+  bytes[9] = 0xff;
+  return bytes;
 }
 
 export function deriveReleaseAssetInventoryDigest(assets: readonly PublicationAsset[]): string {
@@ -283,6 +264,9 @@ export function derivePackPublicationAssets(input: {
   readonly release: PublicationReleaseIdentity;
   readonly entries: readonly SealedPublicationEntry[];
 }): PackPublicationAssetResult {
+  // 圧縮後の byte は Node に同梱の zlib に依存する (pack-publication-gzip.md §4.1 の 8)。
+  if (process.version !== REVIEWED_NODE_VERSION)
+    return { ok: false, error: "unreviewed_toolchain" };
   const releaseMatch = RELEASE_ID.exec(input.release.releaseId);
   if (!releaseMatch) return { ok: false, error: "invalid_release" };
   const authoringSet = validateAuthoringArtifactSet(
@@ -299,7 +283,7 @@ export function derivePackPublicationAssets(input: {
 
   const tarBytes = createTar(input.entries);
   if (!tarBytes) return { ok: false, error: "unsupported_entry" };
-  const tarballBytes = fixedGzip(tarBytes);
+  const tarballBytes = compressPackTar(tarBytes);
   const tarballName = `ut-tdd-pack-${releaseMatch[1]}.tar.gz`;
   const tarball: PublicationAsset = Object.freeze({
     name: tarballName,

@@ -1,11 +1,4 @@
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
@@ -32,7 +25,6 @@ import { ensureTrackedProjectIdentity } from "./support/project-identity-fixture
 import { removeTestTree } from "./support/temp-tree.ts";
 
 const projectMemoryRootResolution = vi.hoisted(() => ({ count: 0 }));
-const directoryReadObservations = vi.hoisted(() => ({ paths: [] as string[] }));
 
 vi.mock("../src/runtime/project-memory-root.ts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/runtime/project-memory-root.ts")>();
@@ -43,15 +35,6 @@ vi.mock("../src/runtime/project-memory-root.ts", async (importOriginal) => {
       return actual.requireProjectMemoryRoot(repoRoot);
     }),
   };
-});
-
-vi.mock("node:fs", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("node:fs")>();
-  const readdirSync = ((...args: Parameters<typeof actual.readdirSync>) => {
-    directoryReadObservations.paths.push(String(args[0]));
-    return actual.readdirSync(...args);
-  }) as typeof actual.readdirSync;
-  return { ...actual, readdirSync };
 });
 
 const memory: MemoryEntry = {
@@ -78,7 +61,7 @@ function generationPath(root: string, sessionId: string): string {
 }
 
 describe("Claude memory delivery backlog visibility", () => {
-  it("SessionStart inbox route recovers before summarizing with two validated contexts", async () => {
+  it("SessionStart inbox route recovers before summarizing with the caller's validated context", async () => {
     const root = fixture();
     try {
       const runSessionStart = recoverAndSummarizeClaudeInboxForSessionStart;
@@ -117,81 +100,16 @@ describe("Claude memory delivery backlog visibility", () => {
       projectMemoryRootResolution.count = 0;
       const summary = runSessionStart({
         repoRoot: root,
+        project,
         pullRequestState: (pr) => ({ pr, state: "MERGED", headSha: review.exactHead }),
       });
-      expect(projectMemoryRootResolution.count).toBe(2);
+      expect(projectMemoryRootResolution.count).toBe(0);
       expect(summary).toMatchObject({
         pending: 1,
         targetMismatchPending: 1,
         terminalized: 1,
         workspaceId,
       });
-    } finally {
-      removeTestTree(root);
-    }
-  });
-
-  it("SessionStart inbox route rejects unavailable identity before reading inbox files", async () => {
-    const root = fixture();
-    try {
-      const runSessionStart = recoverAndSummarizeClaudeInboxForSessionStart;
-      const project = resolveProjectMemoryRoot(root);
-      if (!project.ok) throw new Error(project.reason);
-      const inboxDirectory = join(project.runtimeBusRoot, "claude-memory-wake", "inbox");
-      publishClaudeInboxEntry(
-        root,
-        buildClaudeInboxEntry({
-          memory,
-          operationId: "invalid-identity",
-          workspaceId: project.projectNamespace,
-        }),
-      );
-      writeFileSync(join(root, "ut-tdd.project.json"), '{"invalid":true}\n', "utf8");
-      directoryReadObservations.paths.length = 0;
-      expect(() => runSessionStart({ repoRoot: root })).toThrow(
-        "project_memory_root_project_identity_unavailable",
-      );
-      expect(directoryReadObservations.paths).not.toContain(inboxDirectory);
-    } finally {
-      removeTestTree(root);
-    }
-  });
-
-  it("SessionStart inbox route rejects unavailable identity after recovery before summary", async () => {
-    const root = fixture();
-    try {
-      const runSessionStart = recoverAndSummarizeClaudeInboxForSessionStart;
-      const project = resolveProjectMemoryRoot(root);
-      if (!project.ok) throw new Error(project.reason);
-      const digest = "d".repeat(16);
-      const review = buildClaudeProviderReviewInboxEntry({
-        memory,
-        projectId: project.projectId,
-        operationId: "drift-after-recovery",
-        workspaceId: project.projectNamespace,
-        producer: { provider: "codex", sessionId: "codex-session-start" },
-        target: { scope: "session", provider: "claude", sessionId: "claude-session-start" },
-        requestDigest: digest,
-        requestPath: `.ut-tdd/review/requests/${digest}.json`,
-        pr: 228,
-        exactHead: "b".repeat(40),
-        reviewRevision: "session-start-r2",
-        authorFamily: "codex",
-      });
-      const inboxPath = publishClaudeInboxEntry(root, review);
-      projectMemoryRootResolution.count = 0;
-      expect(() =>
-        runSessionStart({
-          repoRoot: root,
-          pullRequestState: (pr) => {
-            writeFileSync(join(root, "ut-tdd.project.json"), '{"drift":true}\n', "utf8");
-            return { pr, state: "MERGED", headSha: review.exactHead };
-          },
-        }),
-      ).toThrow("project_memory_root_project_identity_unavailable");
-      const runtimeRoot = join(project.runtimeBusRoot, "claude-memory-wake");
-      expect(readdirSync(runtimeRoot).some((name) => name.endsWith(".terminal.json"))).toBe(true);
-      expect(existsSync(inboxPath)).toBe(true);
     } finally {
       removeTestTree(root);
     }

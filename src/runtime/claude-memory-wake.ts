@@ -1164,30 +1164,28 @@ function summarizeUnclaimedInboxAtRuntimeRoot(input: {
 }
 
 /**
- * SessionStart-only composition. Each phase keeps its existing identity check:
- * recovery resolves its runtime root once, then summary revalidates identity
- * after recovery and reuses that second resolved root/workspace ID locally.
+ * SessionStart-only composition. 呼び出し側が検証済みの project root を復旧と要約で使う。
+ * 解決は Git を何本も起動するため、ここでは解決し直さない (#1938)。
  */
 export function recoverAndSummarizeClaudeInboxForSessionStart(input: {
   repoRoot: string;
+  project: ReturnType<typeof requireProjectMemoryRoot>;
   pullRequestState?: (pr: number) => ClaudeInboxPullRequestObservation | undefined;
 }): ClaudeInboxBacklogSummary {
+  const root = join(input.project.runtimeBusRoot, "claude-memory-wake");
   try {
-    const recoveryRoot = runtimeRoot(input.repoRoot);
-    recoverClaudeInboxBacklogAtRuntimeRoot({ ...input, dryRun: false }, recoveryRoot, () =>
-      readInboxAtRuntimeRoot(recoveryRoot),
+    recoverClaudeInboxBacklogAtRuntimeRoot({ ...input, dryRun: false }, root, () =>
+      readInboxAtRuntimeRoot(root),
     );
   } catch {
     // SessionStart recovery remains fail-open; unknown PR state keeps entries live.
   }
 
-  const resolved = requireProjectMemoryRoot(input.repoRoot);
-  const summaryRoot = join(resolved.runtimeBusRoot, "claude-memory-wake");
   return summarizeUnclaimedInboxAtRuntimeRoot({
     repoRoot: input.repoRoot,
-    root: summaryRoot,
-    workspaceId: resolved.projectNamespace,
-    readEntries: () => readInboxAtRuntimeRoot(summaryRoot),
+    root,
+    workspaceId: input.project.projectNamespace,
+    readEntries: () => readInboxAtRuntimeRoot(root),
   });
 }
 

@@ -9,21 +9,19 @@ import {
   parseCodemodReport,
   parseHandEdits,
   parseMoves,
+  type RestructureCodemodPort,
+  type RestructureMovePin,
+  type RestructureResult,
   readBlob,
   readTree,
   sameEntry,
   sha256,
+  type TreeEntry,
+  type TrustedExpectedTreeBuild,
+  type TrustedExpectedTreeReport,
   validatePinnedSources,
   validPin,
 } from "./design-protection-restructure-inputs.ts";
-import type {
-  RestructureCodemodPort,
-  RestructureMovePin,
-  RestructureResult,
-  TreeEntry,
-  TrustedExpectedTreeBuild,
-  TrustedExpectedTreeReport,
-} from "./design-protection-restructure-move.ts";
 import { decodeUtf8, type GitCommandPort, resolveCommit } from "./git-diff.ts";
 
 interface PreparedExpectedTreeInput {
@@ -39,7 +37,7 @@ interface PreparedExpectedTreeInput {
 
 type AddReason = (code: string, path?: string, detail?: string) => void;
 
-export function prepareTrustedRestructureBase(
+function prepareTrustedRestructureBase(
   input: { git: GitCommandPort; trustedBase: string; pin: RestructureMovePin },
   result: RestructureResult,
   add: AddReason,
@@ -177,7 +175,7 @@ export function buildTrustedRestructureExpectedTree(input: {
 }
 
 /** Build TE from the trusted base and the closed bookkeeping overlay contract. */
-export function buildTrustedExpectedTreeFromPrepared({
+function buildTrustedExpectedTreeFromPrepared({
   input,
   prepared,
   result = { evaluated: true, reasons: [] },
