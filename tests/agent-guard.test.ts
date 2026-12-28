@@ -24,10 +24,10 @@ function agent(tool_input: AgentGuardInput["tool_input"]): AgentGuardInput {
 describe("normalizeModelFamily", () => {
   it("uses the approved Claude model IDs in the guard catalog", () => {
     expect(CLAUDE_MODEL_FAMILY_CATALOG).toEqual({
-      haiku: "claude-haiku-5-5",
-      sonnet: "claude-sonnet-5-5",
-      opus: "claude-opus-5-5",
-      fable: "claude-fable-5-2",
+      haiku: "haiku",
+      sonnet: "sonnet",
+      opus: "opus",
+      fable: "fable",
     });
   });
 
@@ -91,19 +91,22 @@ describe("evaluateAgentGuard", () => {
   });
 
   it("treats Codex spawn_agent as a guarded subagent spawn surface", () => {
-    expect(
-      evaluateAgentGuard(
-        { tool_name: "spawn_agent", tool_input: { subagent_type: "Plan", model: "sonnet" } },
-        ctx(),
-      ).code,
-    ).toBe(0);
-    expect(
-      evaluateAgentGuard(
-        { tool_name: "spawn_agent", tool_input: { agent: "claude", model_family: "sonnet" } },
-        ctx(),
-      ).code,
-    ).toBe(0);
-    expect(evaluateAgentGuard({ tool_name: "spawn_agent", tool_input: {} }, ctx()).code).toBe(2);
+    // The Codex series rules replace G3-G6 for this tool (#2939): the judge gets the input as is,
+    // its decision stands, and a Claude model never passes on the Claude rules.
+    const claudeModel = { subagent_type: "Plan", model: "sonnet" };
+    for (const tool_input of [claudeModel, { agent: "claude", model_family: "sonnet" }, {}]) {
+      const input = { tool_name: "spawn_agent", tool_input };
+      expect(evaluateAgentGuard(input, ctx()).code).toBe(2);
+      const judged: unknown[] = [];
+      const codexSpawn = (received: unknown) => {
+        judged.push(received);
+        return { code: 2 as const, message: "judged as Codex" };
+      };
+      const decision = evaluateAgentGuard(input, { allowRaw: false, codexSpawn });
+      expect(decision.code).toBe(2);
+      expect(decision.message).toContain("judged as Codex");
+      expect(judged).toEqual([tool_input]);
+    }
   });
 
   it("blocks null / omitted tool_input (fail-close)", () => {

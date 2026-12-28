@@ -5,8 +5,8 @@ source_id: [ZIP-DOC-017]
 source_entries:
   - zip_entry: "vmodel-docgen-clean/templates/17_設計一覧・定義集.yaml"
     sha256: "sha256:392f8d8ab23996fbdf82a80654a25528b5d2b5816882b88ab3c478d4b191090c"
-disposition: "merge → docs/governance/vmodel-document-catalog.md"
-port_index: docs/templates/vmodel/README.md
+disposition: "merge → dev/docs/governance/vmodel-document-catalog.md"
+port_index: product/parts/templates/README.md
 issue: <Issue 番号>
 ---
 

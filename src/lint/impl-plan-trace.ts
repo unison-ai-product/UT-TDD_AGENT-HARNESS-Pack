@@ -9,6 +9,7 @@
  */
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { listDualRootDocPaths } from "../shared/dual-root-docs.ts";
 import { normalizePath } from "./shared.ts";
 
 /** module 単位の設計所有で解消した旧 known-debt。 */
@@ -47,17 +48,6 @@ function listSrcTs(dir: string, repoRoot: string, acc: string[]): void {
   }
 }
 
-function listMarkdownFiles(dir: string, acc: string[]): void {
-  for (const e of readdirSync(dir)) {
-    const full = join(dir, e);
-    if (statSync(full).isDirectory()) {
-      listMarkdownFiles(full, acc);
-    } else if (e.endsWith(".md")) {
-      acc.push(full);
-    }
-  }
-}
-
 function addDesignTrace(file: string, tracedPaths: Set<string>, namedModules: Set<string>): void {
   const content = readFileSync(file, "utf8");
   for (const m of content.matchAll(/src\/[A-Za-z0-9_./-]+\.ts/g)) {
@@ -78,9 +68,9 @@ export function loadImplPlanTraceInput(repoRoot: string): ImplPlanTraceInput {
   const tracedPaths = new Set<string>();
   const namedModules = new Set<string>();
   try {
-    const designFiles: string[] = [];
-    listMarkdownFiles(join(repoRoot, "docs", "design"), designFiles);
-    for (const file of designFiles) addDesignTrace(file, tracedPaths, namedModules);
+    for (const rel of listDualRootDocPaths(repoRoot, ["docs/design"], /\.md$/)) {
+      addDesignTrace(join(repoRoot, rel), tracedPaths, namedModules);
+    }
   } catch {
     // design 不在は空集合 (fail-open)
   }

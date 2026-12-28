@@ -205,4 +205,58 @@ export function registerConsumerRuntimeUpdateWorktreeOracles(input: {
       },
     });
   });
+
+  it("CANDIDATE-U-CWTRT-019: --update switches a worktree to main's pin and rolls back on failure", async () => {
+    const fixture = input.getFixture();
+    let worktreeRoot = "";
+    let oldBundle = "";
+    let oldBundleTree: string[] = [];
+    await input.runOracle({
+      beforeUpdate: async ({ consumerRoot }) => {
+        worktreeRoot = join(dirname(consumerRoot), "linked-worktree");
+        execFileSync("git", ["worktree", "add", "--quiet", worktreeRoot, "HEAD"], {
+          cwd: consumerRoot,
+        });
+        await setupApi.setupConsumerWorktreeRuntime({
+          currentRoot: consumerRoot,
+          worktreePath: worktreeRoot,
+          releaseDirectory: fixture.releaseDir,
+          expectedConsumerDigest: fixture.anchor,
+        });
+        oldBundle = runtimeUpdateActivePointer(worktreeRoot).bundlePath;
+        oldBundleTree = snapshotRuntimeUpdateTree(oldBundle);
+      },
+      afterUpdate: async ({ consumerRoot, nextFixture }) => {
+        const update = (extra: { readonly fault?: () => void } = {}) =>
+          setupApi.setupConsumerWorktreeRuntime({
+            currentRoot: consumerRoot,
+            worktreePath: worktreeRoot,
+            releaseDirectory: nextFixture.releaseDir,
+            expectedConsumerDigest: nextFixture.anchor,
+            updateWorktree: true,
+            ...extra,
+          });
+        const mainBefore = snapshotRuntimeUpdateTree(join(consumerRoot, ".ut-tdd"));
+        const worktreeBefore = snapshotRuntimeUpdateTree(worktreeRoot);
+        const fault = () => {
+          throw new Error("injected worktree update failure");
+        };
+        await expect(update({ fault })).rejects.toThrow("injected worktree update failure");
+        expect(snapshotRuntimeUpdateTree(worktreeRoot)).toEqual(worktreeBefore);
+
+        expect(await update()).toMatchObject({ status: "installed", tag: nextFixture.tag });
+        const pointer = runtimeUpdateActivePointer(worktreeRoot);
+        const history = readFileSync(join(pointer.bundlePath, "history.jsonl"), "utf8");
+        expect(history.trim().split("\n")).toHaveLength(2);
+        expect(
+          readFileSync(join(pointer.bundlePath, "ut-tdd.mjs")).equals(
+            readFileSync(join(runtimeUpdateActivePointer(consumerRoot).bundlePath, "ut-tdd.mjs")),
+          ),
+        ).toBe(true);
+        expect(snapshotRuntimeUpdateTree(oldBundle)).toEqual(oldBundleTree);
+        expect(await update()).toMatchObject({ status: "already-installed" });
+        expect(snapshotRuntimeUpdateTree(join(consumerRoot, ".ut-tdd"))).toEqual(mainBefore);
+      },
+    });
+  });
 }

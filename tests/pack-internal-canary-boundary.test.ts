@@ -16,6 +16,7 @@ import {
   buildCleanDistributionPlan,
   validateAuthoringArtifactSet,
 } from "../src/setup/index.ts";
+import { gatedDispatch } from "./helpers/canary-delegation-record.ts";
 import {
   CANARY_ASSET_NAMES,
   CANARY_FIXTURE_TAG,
@@ -464,7 +465,7 @@ describe("#418 Pack-only internal canary boundary (PR-1 / first layer)", () => {
       expect(memoryRegistration.content_digest).toMatch(/^sha256:[a-f0-9]{64}$/);
       expect(existsSync(join(fixture.consumerRoot, memoryRegistration.source_path))).toBe(true);
 
-      const reviewDispatch = wrapperRun([
+      gatedDispatch(wrapperRun, fixture.consumerRoot, consumerHead, [
         "review",
         "live-dispatch",
         "--memory-id",
@@ -480,10 +481,6 @@ describe("#418 Pack-only internal canary boundary (PR-1 / first layer)", () => {
         "--author-family=codex",
         "--author-model=gpt-6-luna",
       ]);
-      expect(reviewDispatch.status, processDiagnostic(reviewDispatch)).toBe(1);
-      expect(reviewDispatch.stdout.trim(), processDiagnostic(reviewDispatch)).toBe(
-        "review live-dispatch: no_live_claude_workspace",
-      );
       const requestDir = join(fixture.consumerRoot, ".ut-tdd", "review", "requests");
       const requestFiles = readdirSync(requestDir).filter((name) =>
         /^[a-f0-9]{64}\.json$/.test(name),
@@ -590,7 +587,7 @@ describe("#418 Pack-only internal canary boundary (PR-1 / first layer)", () => {
         "view",
         "418",
         "--json",
-        "headRefOid,state,statusCheckRollup",
+        "headRefOid,state,statusCheckRollup,isDraft,mergeable",
       ]);
       expect(ghCalls.filter((args) => args[1] === "merge")).toEqual([
         ["pr", "merge", "418", "--merge", "--match-head-commit", consumerHead],

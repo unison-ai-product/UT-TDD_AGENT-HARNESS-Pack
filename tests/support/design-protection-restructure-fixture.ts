@@ -67,7 +67,7 @@ export function fixturePin(): RestructureMovePin {
     handEditsPath:
       "docs/governance/candidates/v4-roadmap/migration/issue9999-move-hand-edits-fixture.json",
     handEditsSha256: "b".repeat(64),
-    codemodEntryPath: "scripts/fixture-codemod.mjs",
+    codemodEntryPath: "dev/scripts/fixture-codemod.mjs",
     resolutionsSha256: null,
   };
 }

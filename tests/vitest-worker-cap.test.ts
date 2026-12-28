@@ -1,7 +1,7 @@
 /**
  * ローカルの既定の Vitest worker 数の上限 (issue #1665) の oracle。
- * 契約: docs/design/harness/L6-function-design/snapshot-runner-lock.md §16、
- * oracle: docs/test-design/harness/L7-snapshot-runner-lock-test-design.md §3.5。
+ * 契約: dev/docs/design/harness/L6-function-design/snapshot-runner-lock.md §16、
+ * oracle: dev/docs/test-design/harness/L7-unit/L7-snapshot-runner-lock-test-design.md §3.5。
  */
 import { availableParallelism } from "node:os";
 import { describe, expect, it, vi } from "vitest";
@@ -27,8 +27,7 @@ type Resolve = (input: { env: { CI?: string }; cpuCount: number }) => number | u
 // Red では実物を読み、対の通常 it では実装に依らない代用 (何もしない関数) を使う。
 async function loadResolve(t: RedContextAsync): Promise<Resolve> {
   if (t.mode === "pair") return () => undefined;
-  const modulePath = "../src/runtime/vitest-worker-cap.ts";
-  const mod = (await import(/* @vite-ignore */ modulePath)) as Record<string, unknown>;
+  const mod = (await import("../src/runtime/vitest-worker-cap.ts")) as Record<string, unknown>;
   t.expect(typeof mod.resolveLocalVitestMaxWorkers).toBe("function");
   return mod.resolveLocalVitestMaxWorkers as Resolve;
 }

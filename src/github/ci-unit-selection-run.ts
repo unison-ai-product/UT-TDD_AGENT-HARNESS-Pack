@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { resolveChangeDiffRange } from "./change-lane.ts";
-import { buildImpactGraph } from "./ci-impact-graph.ts";
+import { buildImpactGraph, isAcceptanceTestDesignPath } from "./ci-impact-graph.ts";
 import {
   type AttemptResolution,
   resolveUnitAttempts,
@@ -109,7 +109,7 @@ function selectionFor(env: SelectionRunEnv): {
     .split(/\r?\n/)
     .filter(Boolean);
   const readable = (p: string) =>
-    /\.(ts|mts|cts|js|mjs|cjs)$/.test(p) || /^docs\/test-design\/harness\/L12-[^/]*\.md$/.test(p);
+    /\.(ts|mts|cts|js|mjs|cjs)$/.test(p) || isAcceptanceTestDesignPath(p);
   const blobs = readHeadBlobs(root, [
     ...tracked.filter(readable),
     "src/github/ci-unit-selection.ts",

@@ -71,6 +71,59 @@ describe("snapshot runner argv vs pinned Vitest (issue #1247)", () => {
     expect(JSON.parse(result.stdout)).toEqual([]);
   });
 
+  it("CANDIDATE-U-SNAPARG-008 fixed Vitest parser keeps bare -c distinct from config overrides", () => {
+    const source = `
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { pathToFileURL } from "node:url";
+const root = dirname(createRequire(join(process.cwd(), "noop.js")).resolve("vitest/package.json"));
+const cliSource = (await import("node:fs")).readFileSync(join(root, "dist", "cli.js"), "utf8");
+const chunk = /import \\{ c as createCLI \\} from '(\\.\\/chunks\\/[^']+)'/.exec(cliSource);
+if (!chunk) throw new Error("createCLI chunk not found");
+const createCLI = (await import(pathToFileURL(join(root, "dist", chunk[1])).href)).c;
+const values = JSON.parse(process.env.UT_PROBE_CONFIG_ARGS).map((args) => {
+  const cli = createCLI();
+  cli.parse(["node", "vitest", "run", "--config", "fixed.ts", ...args], { run: false });
+  return cli.options.config;
+});
+console.log(JSON.stringify(values));
+`;
+    const cases = [
+      ["-t", "-c"],
+      ["-t", "-c", "--reporter=dot"],
+      ["-t", "-c", "value"],
+      ["-t", "--no-config"],
+      ["-t", "-no-config"],
+      ["-t", "--no-c"],
+      ["-t=-c"],
+      ["--", "--config=other.ts"],
+      ["--", "-c=other.ts"],
+      ["--", "-c", "other.ts"],
+      ["--", "--no-config"],
+    ];
+    const result = spawnSync(process.execPath, ["--input-type=module", "-e", source], {
+      env: { ...process.env, UT_PROBE_CONFIG_ARGS: JSON.stringify(cases) },
+      encoding: "utf8",
+      timeout: 60_000,
+      windowsHide: true,
+    });
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(JSON.parse(result.stdout)).toEqual([
+      "fixed.ts",
+      "fixed.ts",
+      "fixed.ts",
+      "false",
+      "false",
+      "fixed.ts",
+      "fixed.ts",
+      "fixed.ts",
+      "fixed.ts",
+      "fixed.ts",
+      "fixed.ts",
+    ]);
+  });
+
   it("CANDIDATE-U-SNAPARG-005 preserves the report path and its position around --", () => {
     const outputFile = "C:/CI temp/windows report.json";
     const forms = [["--outputFile", outputFile], [`--outputFile=${outputFile}`]];

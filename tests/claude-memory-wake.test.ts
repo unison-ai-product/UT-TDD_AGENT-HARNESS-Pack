@@ -441,8 +441,7 @@ describe("Claude HARNESS memory async wake", () => {
   });
 
   it.each([
-    ["no live workspace", "no_live_claude_workspace"],
-    ["stale workspace", "stale_claude_workspace"],
+    ["no registered workspace", "no_live_claude_workspace"],
     ["incompatible workspace schema", "incompatible_claude_workspace_schema"],
   ] as const)("U-MEMWAKE-007: %s is typed fail-close", (_label, reason) => {
     const root = fixture();
@@ -462,10 +461,6 @@ describe("Claude HARNESS memory async wake", () => {
           })}\n`,
           "utf8",
         );
-        if (reason === "stale_claude_workspace") {
-          const old = new Date(Date.now() - 16 * 60 * 1_000);
-          utimesSync(join(runtime, "session.generation"), old, old);
-        }
       }
       expect(resolveLiveClaudeWorkspace(root)).toMatchObject({ ok: false, reason });
     } finally {

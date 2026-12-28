@@ -33,7 +33,6 @@ const SHARED_MARKERS = [
   "ut-tdd handover",
   "ut-tdd codex --role <role> --task",
   "ut-tdd claude --role <role> --task",
-  "ut-tdd team run --definition .ut-tdd/teams/<team>.yaml",
   "standalone",
   "claude-only",
   "codex-only",
@@ -120,6 +119,12 @@ const FORBIDDEN_ADAPTER_MARKERS = [
   {
     marker: "legacy runtime agent name",
     pattern: new RegExp(String.raw`\bpmo-${LEGACY_RUNTIME_NAME}-`, "i"),
+  },
+  // `ut-tdd team run` は #1119 群4 (#762) で退役した。どの adapter 面にも現行の手順として
+  // 残さない (片側だけの除去・復活を fail-close にする、CANDIDATE-U-TEAMRET-004)。
+  {
+    marker: "retired team run command",
+    pattern: /\but-tdd\s+team\s+run\b/,
   },
   // Bun は #134 (PO 決定 2026-07-22) で permanent ban、package.json も
   // bunAuthority: legacy_migration_debt を宣言している。それでも adapter doc の Hooks 節は

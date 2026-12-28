@@ -1,7 +1,7 @@
 /**
  * issue #2115 (親 #2072、UTV4-FR-064 / UTV4-AC-077) Red tests。本 file は 013 と 019〜023。
- * 契約: docs/design/harness/L6-function-design/ci-unit-selection.md
- * test-design: docs/test-design/harness/L7-ci-unit-selection-test-design.md の
+ * 契約: dev/docs/design/harness/L6-function-design/ci-unit-selection.md
+ * test-design: dev/docs/test-design/harness/L7-unit/L7-ci-unit-selection-test-design.md の
  * `CANDIDATE-U-CISPLIT-013`、`019`〜`023`。正式 ID への昇格 (`CANDIDATE-` を外す) は、設計文書を改訂する別の手続きで行い、
  * 本 PR では test 名の `CANDIDATE-` を保つ (#2090 と同じ)。014〜018 は `ci-unit-selection-red.test.ts`、
  * fixture の健全性は `ci-unit-selection-health.test.ts`。
@@ -181,7 +181,7 @@ function check021(impl: Impl): void {
       unit: "harness-check-pr-discipline",
       env: "linux",
       lane: "full",
-      files: [{ path: "tests/x.test.ts", cases: 1 }],
+      files: [{ path: "dev/tests/x.test.ts", cases: 1 }],
     });
   });
   expect(ok(extra)).toEqual({ ok: true });
@@ -227,7 +227,7 @@ function check022(impl: Impl): void {
 // ---- 023: shadow mode の不変条件 ----
 const RULE: RuleInputs = {
   selection_source: "export function deriveUnitSelection() {}",
-  mapping: { "tests/a.test.ts": ["harness-check-linux"] },
+  mapping: { "dev/tests/a.test.ts": ["harness-check-linux"] },
   workflow_jobs: { "harness-check-linux": { needs: ["classify"] } },
 };
 const RESULTS = UNITS.map((unit, i) => ({
@@ -274,7 +274,7 @@ function check023Pure(impl: Impl): void {
   expect(build("e".repeat(40), RULE).rule_digest).toBe(record.rule_digest);
   for (const [key, value] of [
     ["selection_source", "export function deriveUnitSelection() { return 1; }"],
-    ["mapping", { "tests/a.test.ts": ["harness-check-windows"] }],
+    ["mapping", { "dev/tests/a.test.ts": ["harness-check-windows"] }],
     ["workflow_jobs", { "harness-check-linux": { needs: [] } }],
   ] as const)
     expect(build(SHA, { ...RULE, [key]: value }).rule_digest, key).not.toBe(record.rule_digest);

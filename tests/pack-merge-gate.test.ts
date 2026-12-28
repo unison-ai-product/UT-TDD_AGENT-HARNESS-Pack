@@ -189,5 +189,7 @@ describe("CANDIDATE-U-HPR-038 publish plan wiring", () => {
     expect(plan.commands[gate]).toBe(
       `node src/cli.ts distribution pack-merge-gate --repo ${REPO} --pr 45 --tag v0.2.0-canary.16`,
     );
+    // A canary must never take over `latest` (pack-release-runbook.md §7).
+    expect(plan.commands[release]).toContain("--verify-tag --prerelease --latest=false");
   });
 });

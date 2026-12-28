@@ -61,7 +61,16 @@ export function registerChangeUnitCommands(program: Command): void {
     .option("--body-file <path>", "read body from a file")
     .option("--base <ref>", "base ref of the change unit's diff", "origin/main")
     .action(async (opts: { issue: string; bodyFile?: string; base: string }) => {
-      const body = await readBody(opts);
+      let body: string;
+      try {
+        body = await readBody(opts);
+      } catch (error) {
+        // gh の取得失敗は判定ではない。判定失敗 (exit 1) と区別するため exit 2 と理由コードを返す (#2608)。
+        if (opts.bodyFile) throw error;
+        process.stderr.write("gh-unavailable\n");
+        process.exitCode = 2;
+        return;
+      }
       const parsed = parseImpactBlock(body);
       const root = typeof parsed === "object" ? parsed.root : "";
       const db = openHarnessDb(defaultHarnessDbPath(process.cwd()), { repoRoot: process.cwd() });

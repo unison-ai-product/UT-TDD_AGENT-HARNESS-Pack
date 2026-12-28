@@ -12,7 +12,7 @@ import { loadDiffPrivacyUnits, loadTreePrivacyUnits } from "../src/lint/privacy-
 import { heavyAfterAll, heavyBeforeAll } from "./support/hook-bounds.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
-// Keep the synthetic address out of the source text: tree mode also scans tests/.
+// Keep the synthetic address out of the source text: tree mode also scans dev/tests/.
 const P = ["s".repeat(65), "@", "mail-provider.jp"].join("");
 
 let scratchRoot = "";

@@ -22,11 +22,11 @@ describe("change-lane classification (PLAN-L7-455)", () => {
 
     it("FLAG regression: canonical and runtime-bearing docs always use full lane", () => {
       for (const path of [
-        "docs/governance/README.md",
+        "dev/docs/governance/README.md",
         "docs/design/foo.md",
-        "docs/process/runbook.md",
+        "dev/docs/process/runbook.md",
         "docs/adr/ADR-001.md",
-        "docs/test-design/harness/L7-unit-test-design.md",
+        "dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md",
         "docs/templates/plan.md",
         "docs/handover/session.md",
         ".ut-tdd/memory/foo.md",
@@ -37,11 +37,11 @@ describe("change-lane classification (PLAN-L7-455)", () => {
     it("rejects code, config, workflow, and script paths (fail-close)", () => {
       for (const path of [
         "src/lint/github-ci-policy.ts",
-        "tests/github-ci-policy.test.ts",
+        "dev/tests/github-ci-policy.test.ts",
         "package.json",
         "bun.lock",
         ".github/workflows/harness-check.yml",
-        "scripts/run-vitest-snapshot.ts",
+        "dev/scripts/run-vitest-snapshot.ts",
         ".claude/CLAUDE",
         "AGENTS.md.ts",
       ]) {
@@ -96,7 +96,7 @@ describe("change-lane classification (PLAN-L7-455)", () => {
     });
 
     it("fail-closes to full for unknown/new-shape paths not on the allowlist", () => {
-      const result = classifyChangeLane(["skills/new-skill.yaml"]);
+      const result = classifyChangeLane(["product/parts/skills/new-skill.yaml"]);
       expect(result.lane).toBe("full");
     });
 

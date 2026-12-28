@@ -1,7 +1,7 @@
 # UT-TDD コーディング規約
 
 本書は TypeScript/Node core の coding-rule SSoT であり、コード・テスト・設計文書の量と分割の目安も持つ。
-Requirements reference: `docs/governance/ut-tdd-agent-harness-requirements_v1.2.md` §7.6.1.
+Requirements reference: `dev/docs/governance/ut-tdd-agent-harness-requirements_v1.2.md` §7.6.1.
 実行ゲート: `src/lint/coding-rules.ts` を `ut-tdd doctor` から実行する。
 
 ## 最小実装原則 (anti-over-engineering)
@@ -17,7 +17,7 @@ Requirements reference: `docs/governance/ut-tdd-agent-harness-requirements_v1.2.
 
 coding-rule 文書は workflow step であり、事後の CI note ではない。
 
-- Forward L6: G6/G7 handoff 前に `docs/governance/coding-rules.md` が不変で現在も適用可能か確認する。差分があれば function design delta として更新する。
+- Forward L6: G6/G7 handoff 前に `dev/docs/governance/coding-rules.md` が不変で現在も適用可能か確認する。差分があれば function design delta として更新する。
 - Add-feature: 追加設計に coding-rule への影響を記録する。影響が `unchanged` か、この SSoT と対応する U-CODE tests に反映済みの場合に実装を開始する。
 - Refactor / Retrofit / Recovery / Reverse fullback: 実装言語、lint tool、命名、型付け、error-handling style、generated-code boundary を変える場合は implementation freeze 前にこの SSoT を更新する。
 - Review: reviewer approval 前に `npm run typecheck`、`npm run lint`、`npx vitest run`、`ut-tdd doctor` を green にする。
@@ -33,7 +33,7 @@ coding_rules:
     source:
       - "src/**/*.ts"
     tests:
-      - "tests/**/*.ts"
+      - "dev/tests/**/*.ts"
   rules:
     - id: no-explicit-any
       severity: error
@@ -103,7 +103,7 @@ hard gate 化の順序:
 
 | 対象 | 上限 | 値の持ち主 | 状態 |
 |---|---|---|---|
-| 設計文書 (L6 topic・L7 topic・layer 文書) の行数と責務の数 | 値は写さない | `docs/design/harness/L6-function-design/doc-split-gate.md` §4.2 | 未実装 (#1307〜#1309) |
+| 設計文書 (L6 topic・L7 topic・layer 文書) の行数と責務の数 | 値は写さない | `dev/docs/design/harness/L6-function-design/doc-split-gate.md` §4.2 | 未実装 (#1307〜#1309) |
 | src・tests のファイルの行数 | 未定 | #1310 で決める | 未定 |
 | 関数の行数 | 80 nonblank 行 | 本書「クラス・メソッド構造」の `max-function-lines` | gate ではない (gate 化は #1310) |
 | 循環的複雑度 | 12 | 本書「クラス・メソッド構造」の `max-cyclomatic-complexity` | gate ではない (gate 化は #1310) |
@@ -115,7 +115,7 @@ hard gate 化の順序:
 
 | 指標 | 現行値 | 持ち主 |
 |---|---|---|
-| 循環的複雑度 | 関数あたり 15 超 | `docs/governance/vmodel-refactor-qa-release-gates.md` §2.1 |
+| 循環的複雑度 | 関数あたり 15 超 | `dev/docs/governance/vmodel-refactor-qa-release-gates.md` §2.1 |
 | 重複コード率 | 5% 超 | 同上 |
 | 関数の行数 (helper 抽出の候補) | 120 行 | `src/state-db/refactor-candidate-policy.ts` の `extractHelperLines` |
 | module の行数 (分割の候補) | 700 行 | 同 `splitModuleLines` |
@@ -124,7 +124,7 @@ hard gate 化の順序:
 
 ### 責務の数え方と分割の判断
 
-- 設計文書: 責務の数え方は `docs/design/harness/L6-function-design/doc-split-gate.md` §3 に従う。
+- 設計文書: 責務の数え方は `dev/docs/design/harness/L6-function-design/doc-split-gate.md` §3 に従う。
 - 関数: 1 関数 1 責務とする。
 - module: 1 module の責務の数え方とファイル単位の上限は #1310 で決める。
 - PR: 新規 source_module 1 個を 1 つの論点とする (`CLAUDE.md` §PR スコープ規律 3)。
@@ -135,7 +135,7 @@ hard gate 化の順序:
 
 重複を作らず 1 か所に置く規則文は、`CLAUDE.md` §Rule Placement Convention が持つ。設計文書・tests の重複は次のとおり扱う (#1304 で確定)。コードの重複は「Refactor なし」でよい条件 (下の節) と、上の「Refactor の候補を出す値」の `dedupeFunctionMinLines` が扱う。
 
-- **義務 (PR の中で直す)**: PR が新しく作る重複だけを義務の対象にする。設計文書なら、既存の文書に同じ topic の節・候補 (同じ関数名・finding 名・対象 path を契約の対象にしているもの) があるのに、別の文書や別の節に契約を書くこと。tests なら、`tests/support/` に既にある helper・fixture と同じ役割のものを、テストファイルの中に新しく書くこと。どちらも、PR の中で既存の側へ統合して直す。数値の閾値は置かない。文書の重複を測る道具が無く、閾値を書いても確かめられないためである。判定は非著者 family の reviewer が、下の節で PR 本文に貼る grep の結果を材料に行う。
+- **義務 (PR の中で直す)**: PR が新しく作る重複だけを義務の対象にする。設計文書なら、既存の文書に同じ topic の節・候補 (同じ関数名・finding 名・対象 path を契約の対象にしているもの) があるのに、別の文書や別の節に契約を書くこと。tests なら、`dev/tests/support/` に既にある helper・fixture と同じ役割のものを、テストファイルの中に新しく書くこと。どちらも、PR の中で既存の側へ統合して直す。数値の閾値は置かない。文書の重複を測る道具が無く、閾値を書いても確かめられないためである。判定は非著者 family の reviewer が、下の節で PR 本文に貼る grep の結果を材料に行う。
 - **義務にしないもの (計測で拾う)**: 複数の PR にまたがって既に積もった重複は、PR の義務にせず、下の「増加の計測」と「統合候補の抽出」で見つけて Refactor Issue (ラベル `refactor`) に積む。
 
 ### 新しい設計文書を作る条件
@@ -143,14 +143,14 @@ hard gate 化の順序:
 契約を書くときは、既存の文書へ節を足すことを先に検討する。新しい設計文書 (`docs/design/` と `docs/test-design/` の新規ファイル。L6 / L7 の対を含む) を作ってよいのは、次のどれかに当たるときだけとする。
 
 1. 契約の対象 (関数名・finding 名・対象 path) を `docs/design/` と `docs/test-design/` で grep して、契約の対象として扱っている既存の節が無い。
-2. 既存の文書に節を足すと、その文書が `docs/design/harness/L6-function-design/doc-split-gate.md` §4.2 の上限を超える。
+2. 既存の文書に節を足すと、その文書が `dev/docs/design/harness/L6-function-design/doc-split-gate.md` §4.2 の上限を超える。
 3. 既存の文書と変更の理由が違う (別の module の契約で、同じ文書に置くと別々の理由で同時に変更されることになる)。
 
 新しく作るときは、PR 本文に `新規文書の理由:` で始まる行を置き、当たる条件の番号と、1 の grep のコマンドと結果を書く。reviewer は、grep の結果と理由が食い違っていないか (同じ対象を扱う節が既にあるのに新しく作っていないか) を見る。食い違いは軽作業の是正 (既存の文書への統合) として同じ PR の中で直す。
 
 ### 契約 PR の Refactor 工程
 
-契約 PR (`docs/design/`・`docs/test-design/` を変え、`src/`・`scripts/` を含まない PR) も、契約を書いた後に Refactor 工程を通す。
+契約 PR (`docs/design/`・`docs/test-design/` を変え、`src/`・`dev/scripts/` を含まない PR) も、契約を書いた後に Refactor 工程を通す。
 
 1. 同じ topic の既存の節・候補を探す (上の条件 1 と同じ grep)。重複していれば 1 か所に統合し、残りは統合先を指す 1 行にするか削除する。
 2. 置き換えた記述は削除する。「旧記述」「撤回」などの注記を付けて残さない。置き換えた `CANDIDATE-*` の行も表から消す。経緯は git の履歴と PR 本文が持つ。ただし、正式 ID の oracle を退役させるときは、下の「tests の Refactor 工程」の手順に従う。
@@ -160,19 +160,19 @@ hard gate 化の順序:
 
 ### tests の Refactor 工程
 
-実装 PR の Refactor commit は `tests/` の内容差分 0 である (`skills/test-driven-development.md`)。そのため、tests の構造を直す作業は実装 PR に混ぜず、tests の Refactor PR として別に出す。
+実装 PR の Refactor commit は `dev/tests/` の内容差分 0 である (`product/parts/skills/test-driven-development.md`)。そのため、tests の構造を直す作業は実装 PR に混ぜず、tests の Refactor PR として別に出す。
 
-- **tests の Refactor PR**: `tests/` だけを変え、`src/`・`scripts/`・`docs/test-design/` を変えない。commit は `refactor(tests):` とする。許すのは、重複した helper・fixture の `tests/support/` への統合と、テストファイルの rename・移動・分割である。テストの assertion を変えず、実行されるテストの数と、テストが引用する oracle ID の集合を変えない (`docs/governance/oracle-test-trace-baseline.json` が増えも減りもしない)。PR 本文に、変更前後のテストの数を書く。
+- **tests の Refactor PR**: `dev/tests/` だけを変え、`src/`・`dev/scripts/`・`docs/test-design/` を変えない。commit は `refactor(tests):` とする。許すのは、重複した helper・fixture の `dev/tests/support/` への統合と、テストファイルの rename・移動・分割である。テストの assertion を変えず、実行されるテストの数と、テストが引用する oracle ID の集合を変えない (`dev/docs/governance/oracle-test-trace-baseline.json` が増えも減りもしない)。PR 本文に、変更前後のテストの数を書く。
 - **統合候補の抽出**: 同じ名前の helper 関数がテストファイルで何か所定義されているかを、次のコマンドで出す。3 か所以上で定義されている名前を統合候補とする。候補であって義務ではない。同じ名前でも役割が違うものは統合しない。`const x = () => ...` の形の helper はこのコマンドでは拾えない。
 
   ```bash
-  git grep -hoE '^(export )?function [A-Za-z0-9_]+' origin/main -- 'tests/*.test.ts' | sed -E 's/^(export )?function //' | sort | uniq -c | sort -rn | awk '$1>=3'
+  git grep -hoE '^(export )?function [A-Za-z0-9_]+' origin/main -- 'dev/tests/*.test.ts' | sed -E 's/^(export )?function //' | sort | uniq -c | sort -rn | awk '$1>=3'
   ```
 
-- **退役した oracle の除去**: 既存の ratchet と同じ順で行う。手順の型は `docs/design/harness/L6-function-design/oracle-test-citation-trace.md` §6.5 である。
-  - test-design の宣言と、テストの同じ ID のラベルは、同じ PR で外す。`oracle-test-trace` が、未引用の宣言と未宣言の引用をそれぞれ違反にするためである。この PR は `src/` を含まない (設計書保護 gate、`docs/design/harness/L6-function-design/design-protection-diff-gate.md` §10.2)。
+- **退役した oracle の除去**: 既存の ratchet と同じ順で行う。手順の型は `dev/docs/design/harness/L6-function-design/oracle-test-citation-trace.md` §6.5 である。
+  - test-design の宣言と、テストの同じ ID のラベルは、同じ PR で外す。`oracle-test-trace` が、未引用の宣言と未宣言の引用をそれぞれ違反にするためである。この PR は `src/` を含まない (設計書保護 gate、`dev/docs/design/harness/L6-function-design/design-protection-diff-gate.md` §10.2)。
   - 実装も退役させるときは、テスト本体と `src/` の削除を後の実装 PR で行う。
-  - 最後の引用テストが消える ID は、テストを消す PR で `docs/governance/oracle-test-trace-baseline.json` から外す。baseline は縮小だけを許し、残すと stale baseline として違反になる。
+  - 最後の引用テストが消える ID は、テストを消す PR で `dev/docs/governance/oracle-test-trace-baseline.json` から外す。baseline は縮小だけを許し、残すと stale baseline として違反になる。
   - 退役していない oracle のテストを、tests の Refactor PR で消さない。
 
 ### 増加の計測
@@ -202,18 +202,18 @@ for c in 89f32c1b1 909b26c77; do printf '== %s %s\n' "$(git log -1 --format=%cs 
 | `docs/test-design` | 46 本 937KB | 75 本 1549KB | +65% |
 | `docs/governance/candidates` | 54 本 462KB | 76 本 12132KB | 約 26 倍 |
 
-同じ時点で、上の統合候補のコマンドでは、同じ名前の helper `git` が 15 か所、`runCli` が 11 か所で定義されていた。一時ディレクトリは、`mkdtempSync` を直接使うテストファイルが 135 本、`tests/support/temp-tree.ts` を使うものが 28 本である (`git grep -l <語> origin/main -- tests | wc -l`)。
+同じ時点で、上の統合候補のコマンドでは、同じ名前の helper `git` が 15 か所、`runCli` が 11 か所で定義されていた。一時ディレクトリは、`mkdtempSync` を直接使うテストファイルが 135 本、`dev/tests/support/temp-tree.ts` を使うものが 28 本である (`git grep -l <語> origin/main -- tests | wc -l`)。
 
 ### 「Refactor なし」でよい条件と判定者
 
-- 条件 (#1300 で確定): 実装 PR (`src/` か `scripts/` を変える PR) で Refactor commit を置かず「Refactor なし (理由)」で済ませてよいのは、次の 2 つを両方満たすときだけとする。
+- 条件 (#1300 で確定): 実装 PR (`src/` か `dev/scripts/` を変える PR) で Refactor commit を置かず「Refactor なし (理由)」で済ませてよいのは、次の 2 つを両方満たすときだけとする。
   1. PR 本文に、行頭の `Refactor なし (理由)` が 1 行ある。理由は空でなく、何を見て直す余地が無いとしたかを書く (例: 「1 関数内の 7 行の分岐の修正だけで、構造を足していない」)。
   2. Green の差分が、本節「量の上限」の関数の行数・循環的複雑度・制御のネスト・関数の引数の上限と、「Refactor の候補を出す値」(helper 抽出の候補・module の行数・module の export 数・重複した関数) のどれにも、新しく触れていない。新しく触れるとは、変更前は内側だったものが変更後に超えること、または Green で足したコードが超えることをいう。重複は同じ PR の中で作ったものだけを数える。
 - 2 を満たしやすい典型は、1 関数内の局所修正と、`src/` 配下の docs・config・テストデータだけの変更である。典型に当たっても 2 の確認は省かない。
 - 2 に触れたときは、同じ PR に Refactor commit を積んで直す。大きな構造変更が要るときは Refactor Issue (ラベル `refactor`) を起票し、PR 本文から指す。
 - PR をまたぐ重複 (複数の PR に分かれて積もった重複や、既存コードとの重複) は、この条件では扱わない。計測で発火する Refactor チケット (#1304 / #1310) が扱う。
-- 判定者: 条件を満たすかは、成果物を書いていない非著者 family の reviewer が判定する。著者の自己申告は根拠にしない。判定は verdict の `REFACTOR:` 欄に書き、`ut-tdd pr merge` は実装 PR で欄が無いか不合格の値なら merge を拒否する (契約は確定済み、実装は #1300 の実装チケットで入れる)。欄の形と gate の規則は `docs/design/harness/L6-function-design/merge-gate-refactor-stage.md` が持つ (本節の条件は gate が機械で判定するものではなく、gate が見るのは判定の記録である)。
-- 区別: 実装 PR の中の Refactor commit (Green の後の `refactor:`。`CLAUDE.md` §PR スコープ規律 5 と `skills/test-driven-development.md`) と、Refactor mode (独立した作業。`docs/process/modes/refactor.md`) は別のものとして扱う。
+- 判定者: 条件を満たすかは、成果物を書いていない非著者 family の reviewer が判定する。著者の自己申告は根拠にしない。判定は verdict の `REFACTOR:` 欄に書き、開発元の checkout の `ut-tdd pr merge` は実装 PR で欄が無いか不合格の値なら merge を拒否する。欄の形と gate の規則は `dev/docs/design/harness/L6-function-design/merge-gate-refactor-stage.md` が持つ (本節の条件は gate が機械で判定するものではなく、gate が見るのは判定の記録である)。
+- 区別: 実装 PR の中の Refactor commit (Green の後の `refactor:`。`CLAUDE.md` §PR スコープ規律 5 と `product/parts/skills/test-driven-development.md`) と、Refactor mode (独立した作業。`dev/docs/process/modes/refactor.md`) は別のものとして扱う。
 - 大きな構造変更は、Refactor Issue と設計文書に記録する。
 
 ## 機械 surface の言語
@@ -244,4 +244,4 @@ token 自体は ASCII のままにする。
 - fail-open は catch block が明示 state を返す/記録する、または fail-open intent をその場に文書化する場合だけ許可する。silent catch block と rethrow-only catch block は例外ではない。
 - boundary rules は v2 では意図的に最小とする。`lint` は pure、`runtime` は governance checks より下位、`schema` は feature modules より下位に置く。
 - 例外の必要性と適用条件を policy の GitHub Issue に記録し、この SSoT と lint tests を同時に更新する。
-- **変動点外部化 (左肺設計義務、定義 = `docs/design/harness/L5-detailed-design/internal-processing.md` C.7)**: 設計 doc の変動点 (変更・追加が頻出する箇所 = project 差 / 増える集合 / 差し替え実装 / 閾値対応表) は設計時に外部化 (config/registry/policy) し、外部化設計 (何が変わる/機構/固定契約/未知キー fail-close) を doc に内包する。ハードコード→後日 retrofit の発生源を潰す。変動しない箇所の外部化は禁止 (過大外部化 = YAGNI)。他 layer 設計 author も本義務に従う。
+- **変動点外部化 (左肺設計義務、定義 = `dev/docs/design/harness/L5-detailed-design/internal-processing.md` C.7)**: 設計 doc の変動点 (変更・追加が頻出する箇所 = project 差 / 増える集合 / 差し替え実装 / 閾値対応表) は設計時に外部化 (config/registry/policy) し、外部化設計 (何が変わる/機構/固定契約/未知キー fail-close) を doc に内包する。ハードコード→後日 retrofit の発生源を潰す。変動しない箇所の外部化は禁止 (過大外部化 = YAGNI)。他 layer 設計 author も本義務に従う。

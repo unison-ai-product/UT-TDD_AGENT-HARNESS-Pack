@@ -26,7 +26,7 @@ function fixture(): CatalogInput {
         ordinal: 1,
         sourceTitle: "企画書",
         disposition: "merge",
-        targetRef: "docs/design/harness/L5-detailed-design/physical-data.md",
+        targetRef: "dev/docs/design/harness/L5-detailed-design/physical-data.md",
         reason: "上流企画へ統合",
         rowDigest: digest("source"),
         manifestDigest: digest("manifest"),
@@ -60,7 +60,7 @@ function fixture(): CatalogInput {
         edgeId: "SOURCE-TARGET-001",
         sourceId: "ZIP-DOC-001",
         targetType: "artifact_path",
-        targetRef: "docs/design/harness/L5-detailed-design/physical-data.md",
+        targetRef: "dev/docs/design/harness/L5-detailed-design/physical-data.md",
         disposition: "merge",
         rowDigest: digest("source-target"),
       },
@@ -80,7 +80,8 @@ function fixture(): CatalogInput {
 function supportedSourceTargetFixture(): CatalogInput {
   const input = fixture();
   input.sourceTargetEdges[0].targetType = "artifact_path";
-  input.sourceTargetEdges[0].targetRef = "docs/design/harness/L5-detailed-design/physical-data.md";
+  input.sourceTargetEdges[0].targetRef =
+    "dev/docs/design/harness/L5-detailed-design/physical-data.md";
   return input;
 }
 
@@ -192,14 +193,14 @@ describe("DocumentDispositionCatalog", () => {
     const input = fixture();
     input.sourceTargetEdges[0].targetType = "artifact_path";
     input.sourceTargetEdges[0].targetRef =
-      "docs/design/harness/L5-detailed-design/physical-data.md";
+      "dev/docs/design/harness/L5-detailed-design/physical-data.md";
     const target = input.itemTargetEdges[0] as (typeof input.itemTargetEdges)[number] & {
       issue?: string;
       planId?: string;
     };
     target.targetStatus = "defer";
     target.targetKind = "artifact_path";
-    target.targetRef = "docs/design/harness/L5-detailed-design/physical-data.md";
+    target.targetRef = "dev/docs/design/harness/L5-detailed-design/physical-data.md";
     target.planId = "PLAN-L6-01";
     delete target.issue;
 

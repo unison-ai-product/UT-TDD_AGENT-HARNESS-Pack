@@ -1,6 +1,6 @@
 /**
  * `hold` ラベルによる `ut-tdd pr merge` の deny (#2477、UTV4-AC-049 (b) / AC-060 (b))。
- * 契約は docs/design/harness/L6-function-design/label-control-hold-backflow.md §2。
+ * 契約は dev/docs/design/harness/L6-function-design/label-control-hold-backflow.md §2。
  * 純粋関数だけを持つ。gh の取得は merge-hold-github.ts。
  */
 

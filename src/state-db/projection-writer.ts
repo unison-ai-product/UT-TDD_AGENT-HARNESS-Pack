@@ -7,7 +7,6 @@ import { parse as parseYaml } from "yaml";
 import type { DocumentExportProjectionRows } from "../export/document-export.ts";
 import {
   buildDocumentExportDataset,
-  type CanonicalDocumentFamily,
   parseCanonicalDocumentStructure,
 } from "../export/document-export.ts";
 import { loadRelationGraphSourceSet } from "../graph/loader.ts";
@@ -48,17 +47,19 @@ import {
   catalogVerificationProfiles,
   recommendVerificationProfiles,
 } from "../lint/verification-profile.ts";
-import { loadMemoryEntries } from "../memory/index.ts";
 import { RepositoryModelEvaluationConfig } from "../projection/adapters/model-evaluation-config.ts";
 import { projectModelEvaluations as projectModelEvaluationsApplication } from "../projection/application/project-model-evaluations.ts";
 import { projectOperationalMetrics as projectOperationalMetricsApplication } from "../projection/application/project-operational-metrics.ts";
 import type { ProjectionEvent } from "../projection/contracts/projection-store.ts";
 import { HARNESS_DB_TABLES } from "../schema/harness-db.ts";
+import { resolveDesignRoot } from "../shared/design-root.ts";
 import { materializeSkillAssets, resolveSkillFiles } from "../shared/embedded-skills.ts";
+import { listLogicalRootFiles } from "../shared/logical-roots.ts";
 import { normalizePath } from "../shared/source-text.ts";
 import { stableId } from "../stable-id.ts";
 import { analyzePairFreeze, loadPairDocs, type PairOrphanReason } from "../vmodel/lint.ts";
 import { deriveArtifactProgressDecision } from "./artifact-progress-decision.ts";
+import { canonicalDocInputs } from "./canonical-doc-inputs.ts";
 import { DESIGN_QUALITY_CHECK_IDS, type DesignQualityCheckId } from "./design-detection.ts";
 import {
   projectFeedbackEvents,
@@ -78,6 +79,7 @@ import {
 } from "./gate-run-evidence-projection.ts";
 import { defaultHarnessDbPath, type HarnessDb, openHarnessDb } from "./index.ts";
 import { migrate, rowCounts } from "./migration.ts";
+import { memoryEntryProjectionRows } from "./project-memory-entries.ts";
 import { projectionInputFailure } from "./projection-input-guard.ts";
 import {
   projectRuntimeGuardrailDecisionFromSessionEvent as projectRuntimeGuardrailDecisionFromSessionEventCore,
@@ -85,10 +87,7 @@ import {
   projectRuntimeSkillInvocationsFromSessionLogs as projectRuntimeSkillInvocationsFromSessionLogsCore,
   projectRuntimeTestRunFromSessionEvent as projectRuntimeTestRunFromSessionEventCore,
 } from "./runtime-projections.ts";
-import {
-  projectSkillEvaluations as projectSkillEvaluationsCore,
-  projectSkillMetrics as projectSkillMetricsCore,
-} from "./skill-projections.ts";
+import { projectSkillEvaluations as projectSkillEvaluationsCore } from "./skill-projections.ts";
 import { projectSpecIr } from "./spec-ir-projections.ts";
 import { clearRebuildableProjectionTables } from "./sqlite-projection-rebuild.ts";
 import { type ProjectionFindingInput, SqliteProjectionStore } from "./sqlite-projection-store.ts";
@@ -110,6 +109,7 @@ export type {
 
 export interface RebuildHarnessDbInput {
   repoRoot?: string;
+  memoryRepoRoot?: string;
   db?: HarnessDb;
   relationGraph?: RelationGraphProjection;
   documentExports?: DocumentExportProjectionRows;
@@ -852,8 +852,11 @@ function projectVerificationEvidence(
   }
 }
 
-function defaultRelationGraphProjection(repoRoot: string): RelationGraphProjection {
-  const sourceSet = loadRelationGraphSourceSet(repoRoot);
+function defaultRelationGraphProjection(
+  repoRoot: string,
+  memoryRepoRoot: string,
+): RelationGraphProjection {
+  const sourceSet = loadRelationGraphSourceSet(repoRoot, memoryRepoRoot);
   return collectRelationGraphProjection({
     ...sourceSet,
     dbTables: HARNESS_DB_TABLES.map((table) => ({
@@ -1327,31 +1330,6 @@ function projectDocumentExportCatalogs(db: HarnessDb): void {
   }
 }
 
-function canonicalDocInputs(repoRoot: string): Array<{
-  family: CanonicalDocumentFamily;
-  path: string;
-  content: string;
-}> {
-  const roots: Array<{ family: CanonicalDocumentFamily; dir: string }> = [
-    { family: "concept", dir: join(repoRoot, "docs", "governance") },
-    { family: "requirements", dir: join(repoRoot, "docs", "design", "harness", "L1-requirements") },
-    { family: "design", dir: join(repoRoot, "docs", "design", "harness") },
-    { family: "adr", dir: join(repoRoot, "docs", "adr") },
-    { family: "test-design", dir: join(repoRoot, "docs", "test-design") },
-  ];
-  const docs: Array<{ family: CanonicalDocumentFamily; path: string; content: string }> = [];
-  const seen = new Set<string>();
-  for (const root of roots) {
-    for (const path of assetFiles(root.dir, /\.md$/i)) {
-      const rel = normalizePath(relative(repoRoot, path));
-      if (seen.has(rel)) continue;
-      seen.add(rel);
-      docs.push({ family: root.family, path: rel, content: readFileSync(path, "utf8") });
-    }
-  }
-  return docs.sort((a, b) => a.path.localeCompare(b.path));
-}
-
 function defaultDocumentExportProjection(repoRoot: string): DocumentExportProjectionRows {
   const projections = canonicalDocInputs(repoRoot).map((doc) =>
     parseCanonicalDocumentStructure({
@@ -1433,11 +1411,10 @@ function importedSourcePaths(content: string): string[] {
   return [...paths].sort();
 }
 
-function projectTestCaseCatalog(repoRoot: string, db: HarnessDb): void {
+export function projectTestCaseCatalog(repoRoot: string, db: HarnessDb): void {
   const indexedAt = nowIso();
-  for (const path of assetFiles(join(repoRoot, "tests"), /\.test\.ts$/i)) {
-    const rel = normalizePath(relative(repoRoot, path));
-    const content = readFileSync(path, "utf8");
+  for (const rel of listLogicalRootFiles(repoRoot, "tests", /\.test\.ts$/i)) {
+    const content = readFileSync(join(repoRoot, rel), "utf8");
     const sources = importedSourcePaths(content);
     const testCases = extractTestCases(content);
     for (const [index, testCase] of testCases.entries()) {
@@ -1601,32 +1578,6 @@ function projectAutomationAssets(repoRoot: string, db: HarnessDb): void {
   }
 }
 
-function projectMemoryEntries(repoRoot: string, db: HarnessDb): void {
-  for (const entry of loadMemoryEntries(repoRoot)) {
-    recordProjectionEvent(db, {
-      table: "memory_entries",
-      id: entry.memory_id,
-      row: {
-        memory_id: entry.memory_id,
-        kind: entry.kind,
-        title: entry.title,
-        body: entry.body,
-        tags: entry.tags.join(","),
-        source_path: normalizePath(entry.source_path),
-        updated_at: entry.updated_at,
-        content_hash: entry.content_hash,
-      },
-    });
-  }
-}
-
-function projectSkillMetrics(db: HarnessDb): void {
-  projectSkillMetricsCore({
-    db,
-    deps: { nowIso, stableId, recordProjectionEvent },
-  });
-}
-
 export function projectSkillEvaluations(db: HarnessDb, opts?: { asOf?: string }): void {
   projectSkillEvaluationsCore({
     db,
@@ -1751,7 +1702,8 @@ function parseScreenTraceRows(content: string): Array<{
  * src/web に render が在る画面のみ implemented とし、宣言外は not-implemented を維持する。
  */
 function projectScreens(repoRoot: string, db: HarnessDb): void {
-  const screenListPath = join(repoRoot, "docs", "design", "harness", "L2-screen", "screen-list.md");
+  const designRoot = resolveDesignRoot(repoRoot);
+  const screenListPath = join(repoRoot, designRoot, "L2-screen", "screen-list.md");
   if (!existsSync(screenListPath)) return;
   const listContent = readFileSync(screenListPath, "utf8");
   const indexedAt =
@@ -1779,14 +1731,7 @@ function projectScreens(repoRoot: string, db: HarnessDb): void {
       },
     });
   }
-  const screenReqPath = join(
-    repoRoot,
-    "docs",
-    "design",
-    "harness",
-    "L1-requirements",
-    "screen-requirements.md",
-  );
+  const screenReqPath = join(repoRoot, designRoot, "L1-requirements", "screen-requirements.md");
   if (!existsSync(screenReqPath)) return;
   const reqContent = readFileSync(screenReqPath, "utf8");
   for (const trace of parseScreenTraceRows(reqContent)) {
@@ -1808,6 +1753,7 @@ function projectScreens(repoRoot: string, db: HarnessDb): void {
 
 export function rebuildHarnessDb(input: RebuildHarnessDbInput = {}): RebuildHarnessDbResult {
   const repoRoot = input.repoRoot ?? process.cwd();
+  const memoryRepoRoot = input.memoryRepoRoot ?? repoRoot;
   const missing = projectionInputFailure(
     repoRoot,
     input.db?.path ?? defaultHarnessDbPath(repoRoot),
@@ -1828,7 +1774,7 @@ export function rebuildHarnessDb(input: RebuildHarnessDbInput = {}): RebuildHarn
   try {
     const relationGraph =
       input.relationGraph ??
-      time("load-relation-graph", () => defaultRelationGraphProjection(repoRoot));
+      time("load-relation-graph", () => defaultRelationGraphProjection(repoRoot, memoryRepoRoot));
     const documentExports =
       input.documentExports ??
       time("load-document-exports", () => defaultDocumentExportProjection(repoRoot));
@@ -1850,11 +1796,11 @@ export function rebuildHarnessDb(input: RebuildHarnessDbInput = {}): RebuildHarn
       });
       time("automation-memory", () => {
         projectAutomationAssets(repoRoot, db);
-        projectMemoryEntries(repoRoot, db);
+        for (const e of memoryEntryProjectionRows(memoryRepoRoot))
+          recordProjectionEvent(db, { table: "memory_entries", ...e });
       });
       time("runtime-skill-logs", () => projectRuntimeSkillInvocationsFromSessionLogs(repoRoot, db));
       time("skill-projections", () => {
-        projectSkillMetrics(db);
         projectSkillEvaluations(db);
       });
       if (!input.skipTokenTelemetry) {
@@ -1897,7 +1843,7 @@ export function rebuildHarnessDb(input: RebuildHarnessDbInput = {}): RebuildHarn
       time("spec-ir", () => projectSpecIr(repoRoot, db, projectionDeps));
       time("feedback", () => {
         projectFeedbackLifecycle(repoRoot, db, projectionDeps);
-        projectVerificationDefectRoutingRefactorCandidates(db, projectionDeps);
+        projectVerificationDefectRoutingRefactorCandidates(repoRoot, db, projectionDeps);
         projectFeedbackEvents(db, projectionDeps);
         reconcileFeedbackLifecycle(repoRoot, db, projectionDeps);
         projectTroubleEvents(db, projectionDeps);

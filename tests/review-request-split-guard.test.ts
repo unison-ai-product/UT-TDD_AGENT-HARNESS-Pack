@@ -37,6 +37,7 @@ import {
   reviewIdentityDigest,
 } from "../src/feedback/review-verdict-custody.ts";
 import { MODEL_IDS } from "../src/team/model-policy.ts";
+import { okAttestation } from "./support/review-attestation-namespaces.ts";
 
 const root = process.cwd();
 const HEAD = "a".repeat(40);
@@ -123,14 +124,13 @@ function makeTerminal(repo: string, request: ReviewAttestationRequest): void {
   );
   const attestation: ReviewAttestation = {
     provider: "claude",
-    role: "blind-reviewer",
     model: "claude-opus-5-5",
     pr: request.pr,
     head: request.exactHead,
     reviewRevision: request.reviewRevision,
     startedAt: request.requestedAt,
     completedAt: "2026-12-10T00:01:00.000Z",
-    exitCode: 0,
+    ...okAttestation(),
     attempt: attempt.attempt,
     invocationNonce: request.invocationNonce,
   };

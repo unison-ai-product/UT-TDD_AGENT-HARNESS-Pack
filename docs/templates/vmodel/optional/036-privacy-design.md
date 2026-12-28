@@ -5,8 +5,8 @@ source_id: [ZIP-DOC-036]
 source_entries:
   - zip_entry: "vmodel-docgen-clean/templates/36_プライバシー設計書.yaml"
     sha256: "sha256:925a90f9ea7db642b19a42c7d760e8c6a8e54d397037af4981c507ea5229c0de"
-disposition: "reference → docs/design/harness/L4-basic-design/security.md"
-port_index: docs/templates/vmodel/README.md
+disposition: "reference → dev/docs/design/harness/L4-basic-design/security.md"
+port_index: product/parts/templates/README.md
 issue: <Issue 番号>
 ---
 

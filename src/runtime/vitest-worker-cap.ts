@@ -1,5 +1,5 @@
 // ローカルの既定の Vitest worker 数の上限 (issue #1665)。
-// 契約: docs/design/harness/L6-function-design/snapshot-runner-lock.md §16。
+// 契約: dev/docs/design/harness/L6-function-design/snapshot-runner-lock.md §16。
 // 純関数で、環境変数と CPU 数は引数で受ける。値は vitest.config.ts の test.maxWorkers に入る。
 
 export const LOCAL_VITEST_MAX_WORKERS_CEILING = 4;

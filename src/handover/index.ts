@@ -2,8 +2,8 @@
  * handover — 機械ポインタ `.ut-tdd/handover/CURRENT.json` (今どこ、機械可読 SSoT)。
  * 散文 scaffold (`docs/handover/session-handover-<date>.md`) の生成は #1062 段階6 で停止した。
  *
- * 設計 (①): docs/design/harness/L6-function-design/handover-mechanism.md (PLAN-L6-06 add-design)。
- * テスト設計 (③): docs/test-design/harness/L7-unit-test-design.md §1.8 U-HOVER-001〜007。
+ * 設計 (①): dev/docs/design/harness/L6-function-design/handover-mechanism.md (PLAN-L6-06 add-design)。
+ * テスト設計 (③): dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md §1.8 U-HOVER-001〜007。
  * PLAN: PLAN-L7-04-handover-mechanism (add-impl)。
  *
  * 設計判断: 機械が答えられる「今どこ」(CURRENT.json) だけを書く。

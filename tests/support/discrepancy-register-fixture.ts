@@ -1,4 +1,4 @@
-// L7: docs/test-design/harness/L7-l8-discrepancy-register-test-design.md (#2481) の fixture `dsr-ok`。
+// L7: dev/docs/test-design/harness/L7-unit/L7-l8-discrepancy-register-test-design.md (#2481) の fixture `dsr-ok`。
 export interface DsrRow {
   id: string;
   summary: string;
@@ -17,7 +17,7 @@ function row(id: string, disposition: string, author: string, triager: string): 
   return {
     id,
     summary: `${id} の食い違い`,
-    design_ref: "docs/design/harness/L6-function-design/foo.md",
+    design_ref: "dev/docs/design/harness/L6-function-design/foo.md",
     as_built_ref: "src/foo.ts",
     author_family: author,
     disposition,

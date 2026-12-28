@@ -14,17 +14,16 @@ Use repository-local UT-TDD commands for harness state and delegation.
 
 ## Model routing defaults
 
-Route work to the cheapest model class that can own the outcome; reserve frontier
-models for judgement.
+Route work to the cheapest model class that can own the outcome; reserve frontier models for judgement. Every model defaults to middle effort; raise to high when shallow, then move to the stronger model.
 
 | Model class | Default use | Effort |
 |---|---|---|
-| Claude Opus (`claude-opus-5-5`) | final review, judgement gates, hardest design decisions | middle / xhigh |
-| Claude Sonnet (`claude-sonnet-5-5`) | docs, design, UI/UX, structured review | middle (xhigh for UI/UX) |
-| Claude Haiku (`claude-haiku-5-5`) | scouting, triage, lightweight parallel checks | high, small scoped tasks |
-| GPT/Codex worker (`gpt-6-luna`) | test implementation lanes | high |
-| GPT/Codex spark (`gpt-6-luna`) | lightweight implementation lanes | high |
-| GPT frontier (`gpt-6.1-sol`) | gated top-tier review/consultation | low |
+| Claude Opus (`opus`) | final review, judgement gates, hardest design decisions | middle |
+| Claude Sonnet (`sonnet`) | docs, design, UI/UX, structured review | middle (xhigh for UI/UX) |
+| Claude Haiku (`haiku`) | scouting, triage, lightweight parallel checks | middle, small scoped tasks |
+| GPT/Codex worker (`luna`) | test implementation lanes | middle |
+| GPT/Codex spark (`luna`) | lightweight implementation lanes | middle |
+| GPT frontier (`sol`) | gated top-tier review/consultation | middle |
 
 - Give agents the full goal, constraints, and done-criteria in the first turn.
 - Separate creation from judgement: prefer a different model family for review.

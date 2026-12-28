@@ -84,7 +84,7 @@ describe("branch-kind-check", () => {
   it("requires PLAN when docs/chore branches touch skill docs", () => {
     const result = analyzeBranchKind({
       branch: "docs/skill-update",
-      changedPaths: ["skills/review-checklist.md"],
+      changedPaths: ["product/parts/skills/review-checklist.md"],
       plans: [],
     });
 

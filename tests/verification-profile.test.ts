@@ -54,7 +54,7 @@ describe("verification profile recommendation", () => {
 
   it("recommends DB and browser profiles from changed files", () => {
     const result = recommendVerificationProfiles([
-      "docs/design/harness/L5-detailed-design/physical-data.md",
+      "dev/docs/design/harness/L5-detailed-design/physical-data.md",
       "src/web/app.tsx",
     ]);
 
@@ -199,7 +199,7 @@ describe("verification profile recommendation", () => {
     const result = runVerificationProfile("bun-unit", { dryRun: true }, deps());
 
     expect(result?.status).toBe("dry-run");
-    expect(result?.command).toBe("node scripts/run-vitest-snapshot.ts");
+    expect(result?.command).toBe("node dev/scripts/run-vitest-snapshot.ts");
   });
 
   it("saves normalized evidence records for later DB collection", () => {
@@ -361,7 +361,7 @@ describe("MCP profile config and safety (U-MCPPROFILE-001..014)", () => {
     // command is the head token; args carry the remaining argv (no re-inclusion
     // of the executable, no whole-command-string-as-one-arg).
     expect(config.mcpServers["bun-unit"].command).toBe("node");
-    expect(config.mcpServers["bun-unit"].args).toEqual(["scripts/run-vitest-snapshot.ts"]);
+    expect(config.mcpServers["bun-unit"].args).toEqual(["dev/scripts/run-vitest-snapshot.ts"]);
 
     // Wrapper command whose first token ("ut-tdd") differs from the probe-hint
     // executable ("node"): the launch command is the command head, not the hint.
@@ -370,7 +370,7 @@ describe("MCP profile config and safety (U-MCPPROFILE-001..014)", () => {
 
     // Regression for the pre-fix bug: args must never be the whole command line.
     for (const server of Object.values(config.mcpServers)) {
-      expect(server.args).not.toContain("node scripts/run-vitest-snapshot.ts");
+      expect(server.args).not.toContain("node dev/scripts/run-vitest-snapshot.ts");
       expect(server.args[0]).not.toBe(server.command);
     }
   });
@@ -433,7 +433,7 @@ describe("MCP profile config and safety (U-MCPPROFILE-001..014)", () => {
       recommendations: recommendVerificationProfiles([
         "src/web/app.tsx",
         ".github/workflows/ci.yml",
-        "docs/design/harness/L5-detailed-design/physical-data.md",
+        "dev/docs/design/harness/L5-detailed-design/physical-data.md",
       ]).recommendations,
       allowExternal: true,
     });

@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   analyzeCodingRules,
@@ -7,8 +10,107 @@ import {
   loadCodingRulePolicy,
   loadCodingWorkflowDocs,
 } from "../src/lint/coding-rules.ts";
+import { removeTestTree } from "./support/temp-tree.ts";
 
 describe("U-CODE coding-rules lint", () => {
+  it("keeps all three workflow identities across dual roots and fails closed when both are empty", () => {
+    const root = mkdtempSync(join(tmpdir(), "coding-workflow-dual-root-"));
+    try {
+      const paths = ["forward/L00-L06-design-phase.md", "modes/add-feature.md", "modes/README.md"];
+      for (const rel of paths) {
+        const oldPath = join(root, "docs", "process", rel);
+        const newPath = join(root, "dev", "docs", "process", rel);
+        mkdirSync(join(oldPath, ".."), { recursive: true });
+        mkdirSync(join(newPath, ".."), { recursive: true });
+        writeFileSync(oldPath, "same workflow\n");
+        writeFileSync(newPath, "same workflow\n");
+      }
+      const policyPath = join(root, "docs", "governance", "coding-rules.md");
+      mkdirSync(join(policyPath, ".."), { recursive: true });
+      const policyText = [
+        "- id: no-explicit-any",
+        "- id: no-suppression-comment",
+        "- id: file-name-kebab",
+        "- id: max-source-params",
+        "- id: structured-error-handling",
+        "- id: module-boundary",
+        "- id: machine-surface-language",
+        "",
+      ].join("\n");
+      writeFileSync(policyPath, policyText);
+      const movedPolicyPath = join(root, "dev", "docs", "governance", "coding-rules.md");
+      mkdirSync(join(movedPolicyPath, ".."), { recursive: true });
+      writeFileSync(movedPolicyPath, policyText);
+      expect(loadCodingRulePolicy(root)?.ruleIds).toHaveLength(7);
+      rmSync(movedPolicyPath);
+      expect(loadCodingRulePolicy(root)?.path).toBe("docs/governance/coding-rules.md");
+      writeFileSync(movedPolicyPath, policyText);
+      const docs = loadCodingWorkflowDocs(root);
+      expect(docs).toHaveLength(4);
+      expect(
+        docs
+          .filter(
+            (doc) => doc.path.includes("docs/process/") || doc.path.includes("dev/docs/process/"),
+          )
+          .filter((doc) => doc.exists),
+      ).toHaveLength(3);
+      expect(analyzeCodingRules([], undefined, docs).violations).not.toContainEqual(
+        expect.objectContaining({ rule: "coding-workflow-missing-doc" }),
+      );
+      writeFileSync(
+        join(root, "dev", "docs", "process", "modes", "add-feature.md"),
+        "conflicting workflow\n",
+      );
+      expect(() => loadCodingWorkflowDocs(root)).toThrow(/dual_root_doc_conflict/);
+      writeFileSync(movedPolicyPath, "- id: conflicting-policy\n");
+      expect(() => loadCodingRulePolicy(root)).toThrow(/dual_root_doc_conflict/);
+      const emptyRoot = mkdtempSync(join(tmpdir(), "coding-workflow-empty-"));
+      try {
+        const emptyDocs = loadCodingWorkflowDocs(emptyRoot);
+        expect(loadCodingRulePolicy(emptyRoot)).toBeNull();
+        expect(emptyDocs).toHaveLength(4);
+        expect(emptyDocs.every((doc) => !doc.exists)).toBe(true);
+        expect(
+          analyzeCodingRules([], undefined, emptyDocs).violations.filter(
+            (violation) => violation.rule === "coding-workflow-missing-doc",
+          ),
+        ).toHaveLength(4);
+      } finally {
+        removeTestTree(emptyRoot);
+      }
+    } finally {
+      removeTestTree(root);
+    }
+  });
+  it("loads all four coding workflow requirements from the moved root alone", () => {
+    const root = mkdtempSync(join(tmpdir(), "coding-workflow-moved-only-"));
+    try {
+      for (const rel of [
+        "governance/coding-rules.md",
+        "process/forward/L00-L06-design-phase.md",
+        "process/modes/add-feature.md",
+        "process/modes/README.md",
+      ]) {
+        const path = join(root, "dev", "docs", rel);
+        mkdirSync(join(path, ".."), { recursive: true });
+        writeFileSync(
+          path,
+          rel === "governance/coding-rules.md" ? "- id: no-explicit-any\n" : "moved workflow\n",
+        );
+      }
+      const docs = loadCodingWorkflowDocs(root);
+      expect(docs).toHaveLength(4);
+      expect(docs.every((doc) => doc.exists && doc.path.startsWith("dev/docs/"))).toBe(true);
+      expect(loadCodingRulePolicy(root)?.path).toBe("dev/docs/governance/coding-rules.md");
+      expect(
+        analyzeCodingRules([], undefined, docs).violations.filter(
+          (violation) => violation.rule === "coding-workflow-missing-doc",
+        ),
+      ).toHaveLength(0);
+    } finally {
+      removeTestTree(root);
+    }
+  });
   it("detects source naming, explicit any, suppression comments, and >3 source params", () => {
     const suppression = ["// @ts", "-ignore"].join("");
     const docs: CodingRulesDoc[] = [

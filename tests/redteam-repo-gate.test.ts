@@ -34,7 +34,7 @@ interface Fake {
 function port(f: Fake = {}): RepoGatePort {
   const working: Record<string, string> = {
     [BASELINE_PATH]: baselineText,
-    "tests/redteam-scenarios.test.ts": "x",
+    "dev/tests/redteam-scenarios.test.ts": "x",
     ...f.working,
   };
   return {

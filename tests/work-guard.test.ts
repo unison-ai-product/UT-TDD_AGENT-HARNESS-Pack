@@ -109,7 +109,7 @@ describe("work guard (PLAN-L7-114) — 作業衝突ガードレール", () => {
     const target = normalizeRepoRelative("C:/repo/src/plan/lint.ts", repoRoot);
     const result = evaluateWorkGuard({
       targetPath: target,
-      uncommittedFiles: ["src/plan/lint.ts", "tests/plan-lint.test.ts"],
+      uncommittedFiles: ["src/plan/lint.ts", "dev/tests/plan-lint.test.ts"],
       sessionTouchedFiles: ["CLAUDE.md", "AGENTS.md", "src/cli.ts"],
       bypass: false,
     });

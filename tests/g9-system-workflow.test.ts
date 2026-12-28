@@ -4,6 +4,7 @@ import {
   g9SystemWorkflowMessages,
   loadG9SystemWorkflowInput,
 } from "../src/lint/g9-system-workflow.ts";
+import { registerCitedManifestOracles } from "./support/cited-manifest-oracles.ts";
 
 const workflowBlock = [
   "## G9-WORKFLOW",
@@ -233,6 +234,35 @@ describe("g9-system-workflow lint", () => {
     expect(g9SystemWorkflowMessages(result)[0]).toContain("OK");
   });
 
+  it("uses the injected H_move evidence resolver without weakening prefix checks", () => {
+    const base = {
+      repoRoot: process.cwd(),
+      l9TestDesign: `${workflowBlock}\n${stRows}`,
+      gatesMd: gateBlock,
+      evidenceManifests: [fullRowManifest],
+    };
+    expect(analyzeG9SystemWorkflow({ ...base, evidencePathExists: () => true }).ok).toBe(true);
+    const denied = analyzeG9SystemWorkflow({ ...base, evidencePathExists: () => false });
+    expect(denied.ok).toBe(false);
+    expect(denied.violations.some((item) => item.includes("evidence_path missing"))).toBe(true);
+    expect(
+      denied.violations.some((item) => item.includes("coverage") && item.includes("path missing")),
+    ).toBe(true);
+    const badPrefix = {
+      ...fullRowManifest,
+      commands: fullRowManifest.commands.map((command) => ({
+        ...command,
+        evidence_path: "outside/evidence.json",
+      })),
+    };
+    const prefixResult = analyzeG9SystemWorkflow({
+      ...base,
+      evidenceManifests: [badPrefix],
+      evidencePathExists: () => true,
+    });
+    expect(prefixResult.violations.some((item) => item.includes("prefix not allowed"))).toBe(true);
+  });
+
   it("allows GitHub Actions workflow paths as CI-boundary evidence", () => {
     const result = analyzeG9SystemWorkflow({
       repoRoot: process.cwd(),
@@ -261,5 +291,37 @@ describe("g9-system-workflow lint", () => {
 
     expect(result.ok).toBe(true);
     expect(result.stCaseCount).toBeGreaterThanOrEqual(10);
+  });
+
+  // 設計済みの ST 行を全て覆い、command とは別の path を 1 件だけ引用する manifest。
+  const citedManifest = {
+    ...fullRowManifest,
+    coverage: fullRowManifest.coverage.map((entry, index) =>
+      index === 0 ? { ...entry, evidence_paths: ["tests/review-evidence.test.ts"] } : entry,
+    ),
+  };
+  registerCitedManifestOracles({
+    gate: "G9",
+    cited: [
+      ...new Set([
+        ...citedManifest.commands.map((command) => command.evidence_path),
+        ...citedManifest.coverage.flatMap((entry) => entry.evidence_paths),
+      ]),
+    ],
+    analyze: (repoRoot, commandPath) =>
+      analyzeG9SystemWorkflow({
+        repoRoot,
+        l9TestDesign: `${workflowBlock}\n${stRows}`,
+        gatesMd: gateBlock,
+        evidenceManifests: [
+          {
+            ...citedManifest,
+            commands: citedManifest.commands.map((command) => ({
+              ...command,
+              evidence_path: commandPath,
+            })),
+          },
+        ],
+      }),
   });
 });

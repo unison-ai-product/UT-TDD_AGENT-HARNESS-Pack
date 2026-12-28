@@ -1,4 +1,4 @@
-> **正本化済** (PLAN-REVERSE-01 で DISCOVERY-04 dogfood 実績から正本化、2026-06-04)。docs/process は forward/modes/gates の運用正本。規範変更は concept/requirements (上位正本) 先行 → 本 dir へ反映する。
+> **正本化済** (PLAN-REVERSE-01 で DISCOVERY-04 dogfood 実績から正本化、2026-06-04)。dev/docs/process は forward/modes/gates の運用正本。規範変更は concept/requirements (上位正本) 先行 → 本 dir へ反映する。
 
 # Incident 駆動モデル
 
@@ -65,7 +65,7 @@ Incident は **本番稼働中の障害・SLO 重大逸脱・セキュリティ�
 
 hotfix を打ちっぱなしにせず、Reverse fullback (R0-R4、`confirmed_reverse_type=fullback`) を経由して V-model のドキュメント体系・トレーサビリティへ収束させる。
 
-> **再発防止テストの ③-first 規律 (IMP-045)**: 上表「再発防止テスト → L8/L9」は ④ テストコードを直接足す意味ではない。恒久対策の Reverse fullback では §2.1 のとおり **③ テスト設計の as-is を観測・記録 (Reverse 自身は ③ を generates しない) → Forward 合流先 (L4/L5 等) の pair-freeze (G4/G5) で ①⇔③ を凍結 → その後 L8/L9 で ④ 実施**する。①③ 不在のまま ④ だけ追加するのは AP-7/AP-8 違反 (concept §3.5 AP-7 右側ペア未凍結 + §3.4 QA 追加テスト設計分離原則)。
+> **再発防止テストの ③-first 規律 (IMP-045)**: 上表「再発防止テスト → L9/L10」は ④ テストコードを直接足す意味ではない。恒久対策の Reverse fullback では §2.1 のとおり **③ テスト設計の as-is を観測・記録 (Reverse 自身は ③ を generates しない) → Forward 合流先 (L4/L5 等) の pair-freeze (G4/G5) で ①⇔③ を凍結 → その後 L9/L10 で ④ 実施**する。①③ 不在のまま ④ だけ追加するのは AP-7/AP-8 違反 (concept §3.5 AP-7 右側ペア未凍結 + §3.4 QA 追加テスト設計分離原則)。
 
 ---
 

@@ -14,7 +14,7 @@ import { removeTestTree } from "./temp-tree.ts";
 import { headSnapshotRoot } from "./workspace-roots.ts";
 
 export function guardTracePreloadPath(): string {
-  return join(headSnapshotRoot(), "tests", "support", "e4-guard-filesystem-trace.cjs");
+  return join(headSnapshotRoot(), "dev/tests", "support", "e4-guard-filesystem-trace.cjs");
 }
 
 export function guardTraceNodeOptions(preloadPath = guardTracePreloadPath()): string {

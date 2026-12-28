@@ -1,7 +1,7 @@
 /**
  * issue #2169 Red (#2066 slice B、#2172 の分割 PR-B): CANDIDATE-U-CIUPG-001。
- * 契約: docs/design/harness/L6-function-design/release-harness-development.md §3.1・§5.2、
- * docs/test-design/harness/L7-release-harness-development-test-design.md §5・§6。
+ * 契約: dev/docs/design/harness/L6-function-design/release-harness-development.md §3.1・§5.2、
+ * dev/docs/test-design/harness/L7-unit/L7-release-harness-development-test-design.md §5・§6。
  * 期待値は literal で持ち、実装の定数から組み立てない。
  *
  * 契約が名指しする public entry は `verifyReleasePin(pin, assetDir) => PinVerdict`
@@ -31,9 +31,8 @@ import { loadIfPresent } from "./support/human-free-acceptance-fixtures.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 const ROOT = headSnapshotRoot();
-const PIN_REL = "tests/fixtures/release-upgrade/canary14-pin.json";
+const PIN_REL = "dev/tests/fixtures/release-upgrade/canary14-pin.json";
 const MODULE_PATH = "src/setup/release-harness-development.ts";
-const MODULE_SPEC = ["..", "src", "setup", "release-harness-development.ts"].join("/");
 const SHA256 = /^sha256:[0-9a-f]{64}$/;
 const COMMIT_SHA = /^[0-9a-f]{40}$/;
 const ASSET_SUFFIXES = [
@@ -205,7 +204,10 @@ async function observeAll(
 }
 
 async function loadVerifier(): Promise<Verifier> {
-  const mod = await loadIfPresent<Mod>(MODULE_PATH, () => import(/* @vite-ignore */ MODULE_SPEC));
+  const mod = await loadIfPresent<Mod>(
+    MODULE_PATH,
+    () => import("../src/setup/release-harness-development.ts"),
+  );
   expect(mod.verifyReleasePin).toBeTypeOf("function");
   return mod.verifyReleasePin as Verifier;
 }

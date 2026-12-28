@@ -1,6 +1,8 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
+import { placedRootDir } from "./design-root.ts";
 import { readRegularFileSync, writeFileIfAbsentSync } from "./fs.ts";
 
 export interface EmbeddedSkillAsset {
@@ -33,7 +35,6 @@ const EMBEDDED_SKILLS: readonly EmbeddedSkillAsset[] = bundled
         content: require("ut-tdd-skills/agent-cost-design.md") as string,
       },
       { path: "agent-design.md", content: require("ut-tdd-skills/agent-design.md") as string },
-      { path: "agent-teams.md", content: require("ut-tdd-skills/agent-teams.md") as string },
       {
         path: "api-and-interface-design.md",
         content: require("ut-tdd-skills/api-and-interface-design.md") as string,
@@ -372,11 +373,15 @@ export function resolveSkillFiles(
   assets: readonly EmbeddedSkillAsset[] = embeddedSkillAssets(),
 ): ResolvedSkillFile[] {
   const root = resolve(repoRoot);
-  const consumerRootName = existsSync(join(root, "skills"))
-    ? "skills"
-    : assets.length === 0 && existsSync(join(root, "docs", "skills"))
-      ? join("docs", "skills")
-      : undefined;
+  const placedSkillsRoot = isHarnessSourceCheckout(root) ? placedRootDir("skills") : null;
+  const consumerRootName =
+    placedSkillsRoot !== null && skillFiles(join(root, placedSkillsRoot)).length > 0
+      ? placedSkillsRoot
+      : existsSync(join(root, "skills"))
+        ? "skills"
+        : assets.length === 0 && existsSync(join(root, "docs", "skills"))
+          ? join("docs", "skills")
+          : undefined;
   const consumerRoot = consumerRootName ? join(root, consumerRootName) : undefined;
   const consumer = new Map<string, string>();
   for (const path of skillFiles(consumerRoot ?? ""))
@@ -412,10 +417,14 @@ export function resolveSkillFiles(
   return [...resolved.values()].sort((a, b) => a.path.localeCompare(b.path));
 }
 
-export function ensureSkillAssetsIgnored(existing: string | null): string {
+/**
+ * setup が書く `.ut-tdd/` の runtime と状態を ignore する。CI の新しい checkout でも差分に出さないため。
+ * 導入先が書いて共有する差し替えと memory は除外しない (親ごと除外すると否定の行で戻せない)。
+ */
+export function ensureRuntimeStateIgnored(existing: string | null): string {
   const start = "# UT-TDD:skill-assets:start";
   const end = "# UT-TDD:skill-assets:end";
-  const managed = `${start}\n.ut-tdd/assets/\n${end}`;
+  const managed = `${start}\n.ut-tdd/*\n!.ut-tdd/overrides/\n!.ut-tdd/memory/\n${end}`;
   if (existing === null || existing.trim() === "") return `${managed}\n`;
   const startAt = existing.indexOf(start);
   const endAt = existing.indexOf(end);

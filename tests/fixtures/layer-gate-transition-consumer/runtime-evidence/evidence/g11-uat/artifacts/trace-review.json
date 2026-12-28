@@ -1,0 +1,68 @@
+{
+  "requirements": [
+    {
+      "requirement_id": "FR-01",
+      "status": "traced"
+    },
+    {
+      "requirement_id": "NFR-01",
+      "status": "traced"
+    },
+    {
+      "requirement_id": "NFR-02",
+      "status": "traced"
+    },
+    {
+      "requirement_id": "NFR-03",
+      "status": "traced"
+    },
+    {
+      "requirement_id": "NFR-04",
+      "status": "traced"
+    },
+    {
+      "requirement_id": "NFR-05",
+      "status": "traced"
+    },
+    {
+      "requirement_id": "NFR-06",
+      "status": "traced"
+    },
+    {
+      "requirement_id": "NFR-07",
+      "status": "traced"
+    },
+    {
+      "requirement_id": "NFR-08",
+      "status": "traced"
+    },
+    {
+      "requirement_id": "NFR-11",
+      "status": "traced"
+    },
+    {
+      "requirement_id": "NFR-12",
+      "status": "traced"
+    },
+    {
+      "requirement_id": "NFR-13",
+      "status": "traced"
+    },
+    {
+      "requirement_id": "NFR-14",
+      "status": "traced"
+    },
+    {
+      "requirement_id": "NFR-15",
+      "status": "traced"
+    },
+    {
+      "requirement_id": "NFR-16",
+      "status": "traced"
+    },
+    {
+      "requirement_id": "NFR-17",
+      "status": "traced"
+    }
+  ]
+}

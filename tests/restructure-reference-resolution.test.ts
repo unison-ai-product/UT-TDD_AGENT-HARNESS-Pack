@@ -8,15 +8,15 @@ import type { ResolutionTableBlob } from "../src/restructure/resolution-selectio
 import { selectResolutionTable } from "../src/restructure/resolution-selection.ts";
 
 const moveTableSha256 = "a".repeat(64);
-const blob = Buffer.from("layout: docs/design/harness/L6-function-design\n", "utf8");
+const blob = Buffer.from("layout: dev/docs/design/harness/L6-function-design\n", "utf8");
 const blobOid = "b".repeat(40);
 const target: ResolutionHit = {
   file: "docs/structure.md",
   blob: blobOid,
   offset: Buffer.byteLength("layout: "),
-  end: Buffer.byteLength("layout: docs/design/harness/L6-function-design"),
+  end: Buffer.byteLength("layout: dev/docs/design/harness/L6-function-design"),
   kind: "tail_distinctive",
-  text: "docs/design/harness/L6-function-design",
+  text: "dev/docs/design/harness/L6-function-design",
 };
 
 function sidecar(
@@ -35,7 +35,7 @@ function entry(overrides: Record<string, unknown> = {}): Record<string, unknown>
     file: target.file,
     blob: target.blob,
     offset: target.offset,
-    text: "docs/design/harness/L6-function-design",
+    text: "dev/docs/design/harness/L6-function-design",
     action: "replace",
     replacement: "product/engine/L6-function-design",
     ...overrides,

@@ -1,17 +1,19 @@
 import { createHash } from "node:crypto";
+import type { ReviewAuthorship } from "../shared/review-family.ts";
 
 export const REVIEW_REQUEST_SCHEMA_VERSION = "review-request/v1" as const;
 /** authorModel を identity に含める版 (#2480)。authorModel の無い request は v1 のまま digest を変えない。 */
 export const REVIEW_REQUEST_SCHEMA_VERSION_V2 = "review-request/v2" as const;
+/** 著者が複数の family の版 (#2274)。coAuthorFamilies の無い request は v1 / v2 のまま digest を変えない。 */
+export const REVIEW_REQUEST_SCHEMA_VERSION_V3 = "review-request/v3" as const;
 
 const REVISION_PATTERN = /^rv1-([a-f0-9]{64})$/;
 
-export interface ReviewCustodyRequest {
+export interface ReviewCustodyRequest extends ReviewAuthorship {
   readonly memoryId: string;
   readonly pr: number;
   readonly exactHead: string;
   readonly reviewRevision: string;
-  readonly authorFamily: "codex" | "claude";
   /** author の model (自己申告、#2480)。あれば identity (v2) に含め、requestDigest に束縛する。 */
   readonly authorModel?: string;
   readonly invocationNonce?: string;
@@ -34,12 +36,14 @@ export function canonicalJson(value: unknown): string {
   return JSON.stringify(value) ?? "null";
 }
 
-export function reviewIdentityObject(request: ReviewCustodyRequest): {
-  schemaVersion: typeof REVIEW_REQUEST_SCHEMA_VERSION | typeof REVIEW_REQUEST_SCHEMA_VERSION_V2;
+export function reviewIdentityObject(request: ReviewCustodyRequest): ReviewAuthorship & {
+  schemaVersion:
+    | typeof REVIEW_REQUEST_SCHEMA_VERSION
+    | typeof REVIEW_REQUEST_SCHEMA_VERSION_V2
+    | typeof REVIEW_REQUEST_SCHEMA_VERSION_V3;
   memoryId: string;
   pr: number;
   exactHead: string;
-  authorFamily: "codex" | "claude";
   authorModel?: string;
 } {
   const base = {
@@ -48,6 +52,14 @@ export function reviewIdentityObject(request: ReviewCustodyRequest): {
     exactHead: request.exactHead,
     authorFamily: request.authorFamily,
   };
+  if (request.coAuthorFamilies !== undefined) {
+    return {
+      schemaVersion: REVIEW_REQUEST_SCHEMA_VERSION_V3,
+      ...base,
+      coAuthorFamilies: request.coAuthorFamilies,
+      ...(request.authorModel === undefined ? {} : { authorModel: request.authorModel }),
+    };
+  }
   if (request.authorModel === undefined) {
     return { schemaVersion: REVIEW_REQUEST_SCHEMA_VERSION, ...base };
   }

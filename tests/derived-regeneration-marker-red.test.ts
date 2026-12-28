@@ -39,7 +39,7 @@ import {
 } from "./support/derived-regeneration-harness.ts";
 
 const AUTOFIX_PATH = "src/lint/autofix.ts";
-const loadAutofix = () => import(/* @vite-ignore */ ["..", "src", "lint", "autofix.ts"].join("/"));
+const loadAutofix = () => import("../src/lint/autofix.ts");
 
 // child_process の呼び出しを記録する (021: git の操作 0 回を観測する)。実際の呼び出しは通す。
 const spawned = vi.hoisted(() => [] as string[]);

@@ -32,8 +32,8 @@ import {
 } from "./fixtures/ops-controls-fixtures.ts";
 
 // Red (#1725): 候補 oracle を it.fails で登録する。対象は stub (src/ops-controls/controls.ts) で、Green の PR が it に戻す。
-// 設計: docs/design/harness/L6-function-design/consumer-operations-controls.md
-// テスト設計: docs/test-design/harness/L7-consumer-operations-controls-test-design.md
+// 設計: dev/docs/design/harness/L6-function-design/consumer-operations-controls.md
+// テスト設計: dev/docs/test-design/harness/L7-unit/L7-consumer-operations-controls-test-design.md
 
 describe("consumer operations controls: 統制・ツール record (Red, #1725)", () => {
   it("fixture の前提: 統制 4 件と 2 本の preset が組める (Red の前提)", () => {

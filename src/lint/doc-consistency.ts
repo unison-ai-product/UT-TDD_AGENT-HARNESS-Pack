@@ -14,6 +14,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { logicalDocPath } from "../shared/logical-scan.ts";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, "..", "..");
@@ -30,12 +31,12 @@ export interface DocConsistencySource {
 
 // A-120 I-5: repoRoot 注入可 (default = ROOT で挙動保存)。
 export function loadDocConsistencyDocs(repoRoot: string = ROOT): DocConsistencySource {
-  const read = (p: string) => readFileSync(resolve(repoRoot, p), "utf-8");
+  const read = (p: string) => readFileSync(resolve(repoRoot, logicalDocPath(repoRoot, p)), "utf-8");
   return {
-    l1Functional: read("docs/design/harness/L1-requirements/functional-requirements.md"),
-    l3Functional: read("docs/design/harness/L3-functional/functional-requirements.md"),
-    screen: read("docs/design/harness/L1-requirements/screen-requirements.md"),
-    nfr: read("docs/design/harness/L1-requirements/nfr.md"),
+    l1Functional: read("dev/docs/design/harness/L1-requirements/functional-requirements.md"),
+    l3Functional: read("dev/docs/design/harness/L3-functional/functional-requirements.md"),
+    screen: read("dev/docs/design/harness/L1-requirements/screen-requirements.md"),
+    nfr: read("dev/docs/design/harness/L1-requirements/nfr.md"),
   };
 }
 

@@ -1,7 +1,8 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { resolveVModelRoots } from "../shared/design-root.ts";
+import { listVModelDocPaths, resolveVModelRoots } from "../shared/design-root.ts";
+import { resolveGateAssetOverride, resolveUniqueDualRootDoc } from "../shared/dual-root-docs.ts";
 import { fmValue } from "./shared.ts";
 
 declare const __UT_TDD_BUNDLED__: boolean;
@@ -38,15 +39,15 @@ const EMBEDDED_GATE_ASSETS: readonly EmbeddedGateAsset[] = bundled
   : [];
 
 export function readGateAssetText(repoRoot: string, path: GateAssetPath): string {
-  const consumerPath = join(repoRoot, path);
-  if (existsSync(consumerPath)) return readFileSync(consumerPath, "utf8");
+  const override = resolveGateAssetOverride(repoRoot, path);
+  if (override !== null) return readFileSync(join(repoRoot, override), "utf8");
   if (bundled) {
     const asset = EMBEDDED_GATE_ASSETS.find((candidate) => candidate.path === path);
     if (!asset) throw new Error(`embedded gate asset is missing from the Node bundle: ${path}`);
     return asset.content;
   }
   const sourceRoot = resolve(dirname(fileURLToPath(import.meta.url)), "../..");
-  return readFileSync(resolve(sourceRoot, path), "utf8");
+  return readFileSync(join(sourceRoot, resolveUniqueDualRootDoc(sourceRoot, path) ?? path), "utf8");
 }
 
 export interface GateStatus {
@@ -125,30 +126,15 @@ export function parseConfirmDoc(
   };
 }
 
-function walkMarkdown(dir: string): string[] {
-  if (!existsSync(dir)) return [];
-  const out: string[] = [];
-  for (const entry of readdirSync(dir)) {
-    const p = join(dir, entry);
-    const s = statSync(p);
-    if (s.isDirectory()) out.push(...walkMarkdown(p));
-    else if (entry.endsWith(".md")) out.push(p);
-  }
-  return out;
-}
-
 export function loadGateConfirmDocs(repoRoot: string = process.cwd()): GateConfirmDocs {
   const gateText = readGateAssetText(repoRoot, "docs/governance/gate-design.md");
   const roots = resolveVModelRoots(repoRoot);
-  const designRoot = join(repoRoot, roots.designRoot);
-  const testRoot = join(repoRoot, roots.testDesignRoot);
-  const docs: ConfirmDoc[] = [];
-  for (const p of walkMarkdown(designRoot)) {
-    docs.push(parseConfirmDoc(p, readFileSync(p, "utf8"), "design"));
-  }
-  for (const p of walkMarkdown(testRoot)) {
-    docs.push(parseConfirmDoc(p, readFileSync(p, "utf8"), "test-design"));
-  }
+  const load = (root: string, kind: ConfirmDoc["kind"]): ConfirmDoc[] =>
+    listVModelDocPaths(repoRoot, root).map((path) => {
+      const file = join(repoRoot, path);
+      return parseConfirmDoc(file, readFileSync(file, "utf8"), kind);
+    });
+  const docs = [...load(roots.designRoot, "design"), ...load(roots.testDesignRoot, "test-design")];
   return { gateText, docs };
 }
 

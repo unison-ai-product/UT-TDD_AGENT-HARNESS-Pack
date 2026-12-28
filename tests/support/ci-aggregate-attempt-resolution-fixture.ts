@@ -1,5 +1,6 @@
 /** Shared synthetic artifact builders for #2531 CANDIDATE-U-CISHARD-015. */
 import { createHash } from "node:crypto";
+import { importRepoModule } from "./repo-layout.ts";
 
 export type Artifact = { name: string; bytes: Uint8Array };
 export type AggregateName = "node-generation" | "windows-lane" | "windows-shard";
@@ -94,10 +95,14 @@ export function current(overrides: Record<string, unknown> = {}) {
     workflow_revision: sha,
     subject_revision: sha,
     needs: [
-      ...nodeSlots.map((job) => ({ job: `node-generation-${job}`, result: "success" })),
-      ...laneSlots.map((job) => ({ job: `windows-lane-${job}`, result: "success" })),
-      ...shardSlots.map((job) => ({ job: `windows-shard-${job}`, result: "success" })),
-    ],
+      "classify",
+      "harness-check-pr-discipline",
+      "harness-check-static",
+      "harness-check-linux",
+      "harness-check-windows",
+      "node-generation-linux",
+      "node-generation-windows",
+    ].map((job) => ({ job, result: "success" })),
     windows_lane: "full",
     ...overrides,
   };
@@ -109,8 +114,9 @@ export async function resolveAggregateSlots(
   artifacts: readonly Artifact[],
   context: unknown,
 ): Promise<Record<string, unknown>> {
-  const implementationPath = "../../src/lint/ci-aggregate-attempt-resolution.ts";
-  const implementation = await import(implementationPath);
+  const implementation = (await importRepoModule(
+    "src/github/ci-aggregate-attempt-resolution.ts",
+  )) as { resolveAggregateSlots: (a: readonly Artifact[], c: unknown) => Record<string, unknown> };
   return implementation.resolveAggregateSlots(artifacts, context);
 }
 

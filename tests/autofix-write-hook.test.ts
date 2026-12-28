@@ -1,7 +1,7 @@
 /**
  * issue #2074 Green: `ut-tdd autofix` の oracle (L7 `L7-autofix-before-fail-test-design.md` §3) のうち、
  * 書き込み手順 (009、021) と pre-push の実 hook (020 の a、022、024) を判定する。
- * tests/autofix.test.ts から code-size の上限 (500 行) のために分けた。assert は変えていない。
+ * dev/tests/autofix.test.ts から code-size の上限 (500 行) のために分けた。assert は変えていない。
  */
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -160,9 +160,9 @@ describe("U-AUTOFIX write procedure (non-overwriting)", () => {
 
 describe("U-AUTOFIX pre-push hook (real hook, stub CLI)", () => {
   // 実 hook は書き込める実行 snapshot から起動する。POSIX では HEAD snapshot が 0o444 で封印され、
-  // 実行 bit の無い hook を git が黙って飛ばすため (tests/secret-scan-diff.test.ts と同じ置き場)。
+  // 実行 bit の無い hook を git が黙って飛ばすため (dev/tests/secret-scan-diff.test.ts と同じ置き場)。
   const snapshot = process.cwd();
-  const hooksDir = join(snapshot, "scripts", "git-hooks");
+  const hooksDir = join(snapshot, "dev/scripts", "git-hooks");
   const stubCli = [
     'import { readFileSync, writeFileSync } from "node:fs";',
     "writeFileSync(process.env.AUTOFIX_LOG ?? '', JSON.stringify({ args: process.argv.slice(2), stdin: readFileSync(0, 'utf8') }));",

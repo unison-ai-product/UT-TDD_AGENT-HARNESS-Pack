@@ -1,4 +1,4 @@
-// L6: docs/design/harness/L6-function-design/vmodel-layer-registry.md (#2338, UTV4-FR-066 / AC-079)。
+// L6: dev/docs/design/harness/L6-function-design/vmodel-layer-registry.md (#2338, UTV4-FR-066 / AC-079)。
 // v4 の層の registry と v3.1 の契約を突き合わせる純関数。file を読まず、入力を書き換えない。
 
 export interface LayerRegistryResult {
@@ -63,7 +63,7 @@ interface Parsed {
   left: { layer: string; pairs: string[] }[];
   retired: { v31Layer: string; split: { layer: string; gate: string }[] }[];
   contractGates: Map<string, string>;
-  contractL11Pairs: string[];
+  contractReviewLayers: string[];
 }
 
 function parse(registry: unknown, contract: unknown, errors: string[]): Parsed {
@@ -72,7 +72,7 @@ function parse(registry: unknown, contract: unknown, errors: string[]): Parsed {
     left: [],
     retired: [],
     contractGates: new Map(),
-    contractL11Pairs: [],
+    contractReviewLayers: [],
   };
   if (!isRec(registry)) {
     errors.push("lr.schema_invalid:registry must be a mapping");
@@ -153,6 +153,11 @@ function parse(registry: unknown, contract: unknown, errors: string[]): Parsed {
     }
   }
 
+  parseContract(contract, out, errors);
+  return out;
+}
+
+function parseContract(contract: unknown, out: Parsed, errors: string[]): void {
   const contractLayers = isRec(contract) && Array.isArray(contract.layers) ? contract.layers : null;
   if (!contractLayers) {
     errors.push("lr.schema_invalid:contract.layers must be an array");
@@ -164,7 +169,7 @@ function parse(registry: unknown, contract: unknown, errors: string[]): Parsed {
       }
       out.contractGates.set(item.layer, item.gate);
       if (item.layer === "L11") {
-        out.contractL11Pairs = Array.isArray(item.pair_layers)
+        out.contractReviewLayers = Array.isArray(item.pair_layers)
           ? item.pair_layers.filter(isLayerId)
           : [];
       }
@@ -172,7 +177,112 @@ function parse(registry: unknown, contract: unknown, errors: string[]): Parsed {
     if (!out.contractGates.has("L11"))
       errors.push("lr.schema_invalid:contract.layers L11 is required");
   }
-  return out;
+
+  const reviewSource = resolveContractReviewLayers({
+    contract,
+    layers: contractLayers,
+    v1Layers: out.contractReviewLayers,
+    errors,
+  });
+  out.contractReviewLayers = reviewSource.layers;
+  if (reviewSource.finalV2) {
+    for (const retired of out.retired) {
+      const seen = new Set<string>();
+      for (const entry of retired.split) {
+        if (seen.has(entry.layer)) {
+          errors.push(
+            `lr.schema_invalid:registry.retired_layers.split_into duplicate layer ${entry.layer}`,
+          );
+        }
+        seen.add(entry.layer);
+      }
+    }
+  }
+}
+
+const V1_SCHEMA = "ut-tdd.vmodel-contract/v1";
+const V2_SCHEMA = "ut-tdd.vmodel-contract/v2";
+
+/** Resolve the review source using the same stage discriminator as the v2 compiler. */
+function resolveContractReviewLayers(input: {
+  contract: unknown;
+  layers: unknown[] | null;
+  v1Layers: string[];
+  errors: string[];
+}): { layers: string[]; finalV2: boolean } {
+  const { contract, layers, v1Layers, errors } = input;
+  if (!isRec(contract)) return { layers: v1Layers, finalV2: false };
+  const schemaVersion = contract.schema_version;
+  if (schemaVersion === undefined || schemaVersion === V1_SCHEMA) {
+    return { layers: v1Layers, finalV2: false };
+  }
+  if (schemaVersion !== V2_SCHEMA) {
+    errors.push("lr.schema_invalid:contract.schema_version unsupported");
+    return { layers: [], finalV2: false };
+  }
+  const workflow = isRec(contract.forward_workflow) ? contract.forward_workflow : null;
+  const declared = workflow?.pair_reciprocity_exceptions;
+  const exceptionValues = workflow?.pair_reciprocity_exception_contracts;
+  if (!Array.isArray(declared) || !Array.isArray(exceptionValues)) {
+    errors.push("lr.schema_invalid:contract.forward_workflow pair exceptions are required");
+    return { layers: [], finalV2: false };
+  }
+  if (!exceptionValues.every(isRec)) {
+    errors.push(
+      "lr.schema_invalid:contract.forward_workflow.pair_reciprocity_exception_contracts entries must be mappings",
+    );
+    return { layers: [], finalV2: false };
+  }
+  const exceptionLayers = exceptionValues.map((value) => value.layer);
+  const l12Records = exceptionValues.filter((value) => value.layer === "L12");
+  if (l12Records.length > 1) {
+    errors.push("lr.schema_invalid:contract must have exactly one L12 pair exception");
+    return { layers: [], finalV2: false };
+  }
+  if (JSON.stringify(declared) !== JSON.stringify(exceptionLayers)) {
+    errors.push(
+      "lr.schema_invalid:contract.forward_workflow pair exception declarations must match contracts",
+    );
+    return { layers: [], finalV2: false };
+  }
+  const pathOnly = JSON.stringify(exceptionLayers) === JSON.stringify(["L11", "L13"]);
+  const finalV2 = JSON.stringify(exceptionLayers) === JSON.stringify(["L12", "L13"]);
+  if (pathOnly) return { layers: v1Layers, finalV2: false };
+  if (!finalV2) {
+    errors.push("lr.schema_invalid:contract v2 stage must declare L11,L13 or L12,L13 exceptions");
+    return { layers: [], finalV2: false };
+  }
+
+  const allowed = l12Records[0].allowed_pair_layers;
+  if (!Array.isArray(allowed) || !allowed.every(isLayerId)) {
+    errors.push("lr.schema_invalid:contract L12 allowed_pair_layers must be an array of layer ids");
+    return { layers: [], finalV2: false };
+  }
+  if (new Set(allowed).size !== allowed.length) {
+    errors.push("lr.schema_invalid:contract L12 allowed_pair_layers contains duplicate layer ids");
+    return { layers: [], finalV2: false };
+  }
+
+  const contractL12Records = layers?.filter((value) => isRec(value) && value.layer === "L12") ?? [];
+  if (contractL12Records.length !== 1 || !isRec(contractL12Records[0])) {
+    errors.push("lr.schema_invalid:contract.layers must have exactly one L12 layer");
+    return { layers: [], finalV2: false };
+  }
+  const l12 = contractL12Records[0];
+  const obligations = isRec(l12) ? l12.legacy_obligations : undefined;
+  if (!Array.isArray(obligations) || obligations.length !== 1 || !isRec(obligations[0])) {
+    errors.push(
+      "lr.schema_invalid:contract L12.legacy_obligations must hold exactly one G11 object",
+    );
+    return { layers: [], finalV2: false };
+  }
+  if (obligations[0].source_gate !== "G11" || obligations[0].source_layer !== "L11") {
+    errors.push(
+      "lr.schema_invalid:contract L12.legacy_obligations must identify source_gate G11 and source_layer L11",
+    );
+    return { layers: [], finalV2: false };
+  }
+  return { layers: allowed as string[], finalV2: true };
 }
 
 function pairSet(parsed: Parsed): { right: Set<string>; left: Set<string> } {
@@ -248,12 +358,12 @@ export function checkLayerRegistry(input: {
   if (!retired) {
     findings.add("lr.general_review_remains:L11 retired_layers has no v3.1 L11 record");
   } else {
-    const splitLayers = new Set(retired.split.map((s) => s.layer));
-    for (const layer of parsed.contractL11Pairs) {
+    const splitLayers = new Set(retired.split.map((entry) => entry.layer));
+    for (const layer of parsed.contractReviewLayers) {
       if (!splitLayers.has(layer)) findings.add(`lr.review_gate_missing:${layer}`);
     }
     for (const s of retired.split) {
-      if (!parsed.contractL11Pairs.includes(s.layer)) {
+      if (!parsed.contractReviewLayers.includes(s.layer)) {
         findings.add(`lr.review_gate_unknown:${s.layer}`);
       } else if (s.gate !== parsed.contractGates.get(s.layer)) {
         findings.add(

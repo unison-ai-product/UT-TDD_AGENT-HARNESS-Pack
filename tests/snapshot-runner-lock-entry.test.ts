@@ -1,7 +1,7 @@
 /**
  * snapshot runner の同時実行の排他 (issue #1665) の runner の入口 (block C) の oracle。
- * 契約: docs/design/harness/L6-function-design/snapshot-runner-lock.md §8・§9・§11・§14、
- * oracle: docs/test-design/harness/L7-snapshot-runner-lock-test-design.md §3.3。
+ * 契約: dev/docs/design/harness/L6-function-design/snapshot-runner-lock.md §8・§9・§11・§14、
+ * oracle: dev/docs/test-design/harness/L7-unit/L7-snapshot-runner-lock-test-design.md §3.3。
  */
 import { describe, expect, it } from "vitest";
 import type {
@@ -115,8 +115,8 @@ describe("snapshot runner lock: block C entrypoint", () => {
         { argv: ["--help"] },
         { argv: ["--not-an-option"] },
         { argv: ["--watch"] },
-        { argv: ["tests/setup.test.ts"], getuid: () => 0 },
-        { argv: ["tests/setup.test.ts"], badWait: true },
+        { argv: ["dev/tests/setup.test.ts"], getuid: () => 0 },
+        { argv: ["dev/tests/setup.test.ts"], badWait: true },
       ];
       for (const c of cases) {
         const h = harness({
@@ -138,7 +138,7 @@ describe("snapshot runner lock: block C entrypoint", () => {
     async (t) => {
       const main = await loadMain(t);
       const ok = harness({});
-      main(["tests/setup.test.ts"], {}, ok.deps);
+      main(["dev/tests/setup.test.ts"], {}, ok.deps);
       t.expect(ok.calls.filter((c) => c !== "parseWaitMs")).toEqual([
         "acquire",
         "stageEnv",
@@ -154,7 +154,7 @@ describe("snapshot runner lock: block C entrypoint", () => {
       });
       let thrown: unknown;
       try {
-        main(["tests/setup.test.ts"], {}, failing.deps);
+        main(["dev/tests/setup.test.ts"], {}, failing.deps);
       } catch (error) {
         thrown = error;
       }
@@ -173,7 +173,7 @@ describe("snapshot runner lock: block C entrypoint", () => {
       const busy = harness({
         acquisition: { kind: "busy", holder, waitedMs: 0, lockDir: "D" },
       });
-      const busyCode = main(["tests/setup.test.ts"], {}, busy.deps);
+      const busyCode = main(["dev/tests/setup.test.ts"], {}, busy.deps);
       t.expect(busyCode).toBe(2);
       t.expect(afterAcquire(busy.calls).filter((c) => c === "run" || c === "release")).toEqual([]);
       t.expect(busy.lines.some((l) => /(?:^|\s)holder_pid=4242(?:\s|$)/.test(l))).toBe(true);
@@ -182,7 +182,7 @@ describe("snapshot runner lock: block C entrypoint", () => {
       const unavailable = harness({
         acquisition: { kind: "unavailable", reason: "EPERM", lockDir: "D" },
       });
-      const unavailableCode = main(["tests/setup.test.ts"], {}, unavailable.deps);
+      const unavailableCode = main(["dev/tests/setup.test.ts"], {}, unavailable.deps);
       t.expect(unavailableCode).toBe(3);
       t.expect(
         afterAcquire(unavailable.calls).filter((c) => c === "run" || c === "release"),

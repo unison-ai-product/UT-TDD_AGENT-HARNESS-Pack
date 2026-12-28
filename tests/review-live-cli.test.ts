@@ -25,7 +25,7 @@ import {
 } from "../src/feedback/review-attestation.ts";
 import type { ClaudeReviewInboxEntry } from "../src/runtime/claude-memory-wake.ts";
 import { resolveProjectMemoryRoot } from "../src/runtime/project-memory-root.ts";
-import { ensureTrackedProjectIdentity } from "./support/project-identity-fixture.ts";
+import { prepareReviewFixtureRoot, withReviewHome } from "./support/delegation-record-fixture.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 const head = "a".repeat(40);
@@ -38,8 +38,7 @@ function fixture(): {
   envelope: ClaudeReviewInboxEntry;
 } {
   const root = mkdtempSync(join(tmpdir(), "ut-review-live-cli-"));
-  roots.push(root);
-  ensureTrackedProjectIdentity(root, "fixture/review-live-cli");
+  roots.push(prepareReviewFixtureRoot(root, "fixture/review-live-cli"));
   const memoryDirectory = join(root, ".ut-tdd", "memory");
   mkdirSync(memoryDirectory, { recursive: true });
   const memoryPath = join(memoryDirectory, "feedback-d3a.md");
@@ -467,7 +466,7 @@ process.stdin.on("end", () => {
     const match = prompt.match(new RegExp("^" + key + ":\\s*(.*)$", "m"));
     return key + ": " + (match ? match[1].trim() : "");
   }).join("\n");
-  fs.writeFileSync(process.env.UT_TDD_REVIEW_VERDICT_FILE, fields + "\nVERDICT: PASS\n", "utf8");
+  fs.writeFileSync(process.env.UT_TDD_REVIEW_VERDICT_FILE, fields + "\nATTACK: fixture counter-example attempt\nVERDICT: PASS\n", "utf8");
   process.stdout.write("VERDICT: PASS\n");
 });
 `,
@@ -486,7 +485,7 @@ process.stdin.on("end", () => {
     process.env.UT_TDD_CLAUDE_BIN = stub;
     try {
       const result = executeLiveReviewDelegation({
-        repoRoot: root,
+        repoRoot: withReviewHome(root),
         cliPath: join(process.cwd(), "src", "cli.ts"),
         provider: "claude",
         args: [
@@ -556,7 +555,7 @@ process.stdin.on("end", () => {
     const field = prompt.match(new RegExp("^" + key + ":\\s*(.*)$", "m"));
     return key + ": " + (field ? field[1].trim() : "");
   }).join("\n");
-  fs.writeFileSync(match[1], fields + "\nVERDICT: PASS\n", "utf8");
+  fs.writeFileSync(match[1], fields + "\nATTACK: fixture counter-example attempt\nVERDICT: PASS\n", "utf8");
   process.stdout.write("VERDICT: PASS\n");
 });
 `,
@@ -575,7 +574,7 @@ process.stdin.on("end", () => {
     process.env.UT_TDD_CLAUDE_BIN = stub;
     try {
       const result = executeLiveReviewDelegation({
-        repoRoot: root,
+        repoRoot: withReviewHome(root),
         cliPath: join(process.cwd(), "src", "cli.ts"),
         provider: "claude",
         args: [
@@ -698,7 +697,7 @@ process.stdin.on("end", () => {
       providerAvailable: () => true,
       runReview: ({ repoRoot, provider, args }) =>
         executeLiveReviewDelegation({
-          repoRoot,
+          repoRoot: withReviewHome(repoRoot),
           provider,
           args,
           cliPath: executionCliPath,

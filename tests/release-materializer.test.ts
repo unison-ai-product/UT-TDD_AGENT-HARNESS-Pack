@@ -70,7 +70,7 @@ describe("U-RELMAN-011 versioned release materializer", () => {
         { path: "docs/skills/example.md", mode: "100644", content: bytes("skill") },
         { path: ".github/workflows/harness-check.yml", mode: "100755", content: bytes("wrong") },
         {
-          path: "docs/templates/github/common/pack-harness-check.yml",
+          path: "product/parts/templates/github/common/pack-harness-check.yml",
           mode: "100644",
           content: template,
         },
@@ -189,6 +189,20 @@ describe("U-RELMAN-011 versioned release materializer", () => {
       const hit = result.entries.find((entry) => entry.path === artifact);
       expect(Buffer.from(hit?.content ?? []).toString()).toBe("artifact");
     }
+  });
+
+  it("moved physical L6 source and legacy artifact still resolve as one authoring projection", () => {
+    const artifact = "docs/templates/design/L6-function-spec-template.md";
+    const movedSource = "product/parts/templates/design/L6-function-spec.md";
+    const result = ok(
+      fixture([
+        { path: movedSource, mode: "100644", content: bytes("moved-source") },
+        { path: artifact, mode: "100644", content: bytes("artifact") },
+      ]),
+    );
+    const entry = result.entries.find((candidate) => candidate.path === artifact);
+    expect(Buffer.from(entry?.content ?? []).toString()).toBe("artifact");
+    expect(result.entries.some((candidate) => candidate.path === movedSource)).toBe(false);
   });
 
   it("invalid plan、missing source、0 artifactをtyped invalidへ倒す", () => {

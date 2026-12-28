@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, relative } from "node:path";
+import { treePathsFromFiles } from "../git/tree-paths.ts";
 import {
   FILE_PLACEMENT_SCHEMA_VERSION,
   MoveTableSchema,
@@ -42,17 +43,12 @@ export function generateMoveTable(input: {
   const trackedFiles = tree
     .filter((e) => e.type === "blob" || e.type === "commit")
     .map((e) => e.path);
-  const trackedTrees = new Set<string>();
-  for (const file of trackedFiles) {
-    const parts = file.split("/");
-    for (let i = 1; i < parts.length; i++) trackedTrees.add(parts.slice(0, i).join("/"));
-  }
   const generated = rowsToMoves({
     rows: input.rows ?? TARGET_PLACEMENT_ROWS,
     transitional: input.transitional ?? TRANSITIONAL_PLACEMENT_ROWS,
     selectedIds: input.selectedIds,
     trackedFiles,
-    trackedTrees: [...trackedTrees],
+    trackedTrees: treePathsFromFiles(trackedFiles),
   });
   if (!generated.ok) return generated;
   const table = MoveTableSchema.safeParse({

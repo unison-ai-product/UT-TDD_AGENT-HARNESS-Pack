@@ -9,6 +9,10 @@ import {
   type LocalGitObjectReader,
 } from "../src/setup/release-artifact-resolver.ts";
 import { gitChecked, gitTextTrimmed } from "./support/git.ts";
+import {
+  HOSTED_BUILD_INPUT_MAPPINGS,
+  HOSTED_BUILD_INPUT_PATHS,
+} from "./support/hosted-pack-build-input-admission.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 const SOURCE_REPOSITORY = "source-fixture";
@@ -18,12 +22,7 @@ const PACK_C1_SHA = "2".repeat(40);
 const TARGET = "tsconfig.node.json";
 const DIFFERENT_BYTES = "different committed Pack bytes";
 const UNSELECTED = "docs/templates/vmodel/review-examples/excluded.md";
-const SELECTED = [
-  "docs/governance/node-toolchain-provenance.json",
-  "docs/governance/vmodel-document-catalog.md",
-  "docs/templates/vmodel/fixture.md",
-  TARGET,
-];
+const SELECTED = HOSTED_BUILD_INPUT_PATHS;
 
 type GitBindingReader = {
   sourceRepository: string;
@@ -45,8 +44,14 @@ function treeRecords(files: ReadonlyMap<string, Buffer>): Uint8Array {
 }
 
 function fixture(change: "none" | "unavailable" | "unselectable" | "missing" | "bom") {
-  const sourceTree = new Map([...SELECTED, UNSELECTED].map((path) => [path, Buffer.from(path)]));
-  const packTree = new Map(sourceTree);
+  const sourceTree = new Map(
+    HOSTED_BUILD_INPUT_MAPPINGS.map(({ sourcePath, c1Name }) => [sourcePath, Buffer.from(c1Name)]),
+  );
+  const packTree = new Map(
+    HOSTED_BUILD_INPUT_MAPPINGS.map(({ c1Name }) => [c1Name, Buffer.from(c1Name)]),
+  );
+  sourceTree.set(UNSELECTED, Buffer.from(UNSELECTED));
+  packTree.set(UNSELECTED, Buffer.from(UNSELECTED));
   packTree.set(UNSELECTED, Buffer.from("unselected Pack bytes"));
 
   if (change === "unselectable") sourceTree.delete(TARGET);
@@ -71,15 +76,23 @@ function fixture(change: "none" | "unavailable" | "unselectable" | "missing" | "
   };
 }
 
-function writeCommittedTree(repository: string, targetBytes: string): string {
+function writeCommittedTree(
+  repository: string,
+  targetBytes: string,
+  tree: "source" | "pack",
+): string {
   mkdirSync(repository);
   gitChecked(repository, ["init", "--quiet", "--object-format=sha1"]);
-  for (const path of SELECTED) {
+  const paths = HOSTED_BUILD_INPUT_MAPPINGS.map(({ sourcePath, c1Name }) =>
+    tree === "source" ? sourcePath : c1Name,
+  );
+  for (const { sourcePath, c1Name } of HOSTED_BUILD_INPUT_MAPPINGS) {
+    const path = tree === "source" ? sourcePath : c1Name;
     const fullPath = join(repository, path);
     mkdirSync(dirname(fullPath), { recursive: true });
-    writeFileSync(fullPath, path === TARGET ? targetBytes : path);
+    writeFileSync(fullPath, c1Name === TARGET ? targetBytes : c1Name);
   }
-  gitChecked(repository, ["add", "--", ...SELECTED]);
+  gitChecked(repository, ["add", "--", ...paths]);
   gitChecked(repository, [
     "-c",
     "user.name=Binding Fixture",
@@ -100,8 +113,8 @@ function writeCommittedTree(repository: string, targetBytes: string): string {
 function realMismatch(root: string) {
   const sourceRepository = join(root, "source");
   const packRepository = join(root, "pack");
-  const sourceSha = writeCommittedTree(sourceRepository, TARGET);
-  const packC1Sha = writeCommittedTree(packRepository, DIFFERENT_BYTES);
+  const sourceSha = writeCommittedTree(sourceRepository, TARGET, "source");
+  const packC1Sha = writeCommittedTree(packRepository, DIFFERENT_BYTES, "pack");
   writeFileSync(join(packRepository, TARGET), readFileSync(join(sourceRepository, TARGET)));
 
   const listTree = vi.fn(createLocalGitObjectReader().listTree);
@@ -176,6 +189,7 @@ describe("Hosted Pack committed build input binding", () => {
     expect(source).not.toEqual(pack);
     expect(packBuildInputs.selectPackBuildInputs([...inputs.sourceTree.keys()])).toEqual({
       ok: true,
+      mappings: HOSTED_BUILD_INPUT_MAPPINGS,
       paths: SELECTED,
     });
     expect(await inputs.git.listTree(SOURCE_REPOSITORY, PACK_C1_SHA)).toEqual({

@@ -5,8 +5,8 @@ source_id: [ZIP-DOC-109]
 source_entries:
   - zip_entry: "vmodel-docgen-clean/templates/109_QA診断・品質チェックリスト.yaml"
     sha256: "sha256:d8f006a5f82f7ff26469818a73c3d6414077b3836c5db6233333d77c4a78496a"
-disposition: "merge → docs/process/gates.md"
-port_index: docs/templates/vmodel/README.md
+disposition: "merge → dev/docs/process/gates.md"
+port_index: product/parts/templates/README.md
 issue: <Issue 番号>
 ---
 

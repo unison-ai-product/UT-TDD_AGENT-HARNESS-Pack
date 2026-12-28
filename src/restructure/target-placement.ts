@@ -3,7 +3,7 @@ import { canonicalPath, PROTECTED_ROOTS } from "../schema/file-placement.ts";
 
 /**
  * 段階 3 の目標構造の行の整合・移動の生成・classify (Issue #2412)。
- * 正本の仕様: docs/design/harness/L6-function-design/target-placement-registry.md §5・§6・§10。
+ * 正本の仕様: dev/docs/design/harness/L6-function-design/target-placement-registry.md §5・§6・§10。
  * 純関数だけを置く。git と file system は move-table-generation.ts が読む。
  */
 

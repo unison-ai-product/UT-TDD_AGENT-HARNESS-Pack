@@ -5,8 +5,8 @@ skill_type: process
 applies_to:
   layers:
     - L7
-    - L8
-    - L10
+    - L9
+    - L11
     - L12
     - L14
   drive_models:
@@ -52,8 +52,8 @@ decision_points:
   (例: `./src/doctor/rule-quality.ts` の `checkDesignLanguage`)。repo root で、対象の commit を checkout した
   tree に対して流す。
 - テストで確かめる側は snapshot runner を使う: `npm run test -- <テストファイル>` (素の `npx vitest run` は
-  runner に拒否されて exit 1)。例: gate の数が変わったら `npm run test -- tests/gate-static.test.ts`。
-  `tests/l6-completion.test.ts` は固定入力を渡す単体テストで、実文書を読まない。check の代わりにはならない。
+  runner に拒否されて exit 1)。例: gate の数が変わったら `npm run test -- dev/tests/gate-static.test.ts`。
+  `dev/tests/l6-completion.test.ts` は固定入力を渡す単体テストで、実文書を読まない。check の代わりにはならない。
   あわせて `npm run typecheck` と `npm run lint`。
 - runner は git の **HEAD** を snapshot に展開して流す。未 commit の変更は実行されない。一時的な変更 (項目 4・6)
   を試すときは、次の使い捨て worktree 手順を使う (push しない):
@@ -112,14 +112,14 @@ decision_points:
 - 何を: 文書を動かす・分けるときに、その文書を path で読むテストと検査。
 - どう確かめる: `git grep -n '<文書名>' -- src tests` で洗い出し、該当テストを
   `npm run test -- <テストファイル>` で流す。実例: skill を足したら `src/shared/embedded-skills.ts` に登録する
-  (無いと `tests/release-consumer-skills.test.ts` が落ちる。このテストは未 commit の変更があると
+  (無いと `dev/tests/release-consumer-skills.test.ts` が落ちる。このテストは未 commit の変更があると
   `node-bootstrap-source-dirty` で落ちるので、commit 後の clean tree で流す)。
 
 ### 9. 言語
 
 - 何を: `docs/` の文書は日本語で書く。
 - どう確かめる: `node --input-type=module -e "const m=await import('./src/doctor/rule-quality.ts');const r=m.checkDesignLanguage('.');console.log(r.ok,r.messages.join(' | '));process.exit(r.ok?0:1)"`
-  を repo root で流す (変更した文書を実際に読む。`tests/design-language.test.ts` は固定文字列の単体テストで代わりにならない)。コード・識別子・コマンド・
+  を repo root で流す (変更した文書を実際に読む。`dev/tests/design-language.test.ts` は固定文字列の単体テストで代わりにならない)。コード・識別子・コマンド・
   PLAN ID・path は原語のままでよい。
 
 ## 縮める条件

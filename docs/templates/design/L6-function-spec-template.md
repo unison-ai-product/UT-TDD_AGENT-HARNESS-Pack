@@ -4,13 +4,13 @@ layer: L6
 sub_doc: <slug>
 status: draft
 source_id: [ZIP-DOC-024]
-pair_artifact: docs/test-design/harness/L7-unit-test-design.md
-related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md
+pair_artifact: dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md
+related_l0: dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md
 issue: <Issue 番号>
 ---
 
 <!--
-L6 機能設計テンプレート (唯一の L6 雛形。旧 docs/templates/design/L6-function-spec-template.md を統合 #2427。S 粒度 = Sonnet 級実装即応、正本: docs/governance/design-doc-implementation-readiness.md §2)
+L6 機能設計テンプレート (唯一の L6 雛形。旧 docs/templates/design/L6-function-spec-template.md を統合 #2427。S 粒度 = Sonnet 級実装即応、正本: dev/docs/governance/design-doc-implementation-readiness.md §2)
 7 必須要素: ①配置 ②IF 契約 ③事前/事後条件 ④失敗モード ⑤データ形 ⑥エッジケース表 ⑦検証接続。
 各節の HOW-TO コメントは執筆後に削除してよい。要素を満たせない場合は「なぜ不要か」を 1 行で明記する (無言の欠落にしない)。
 -->

@@ -1,6 +1,6 @@
 /**
  * プロセス表の取得と、照合した 1 プロセスの停止の OS 別実装 (issue #1459)。
- * 契約: docs/design/harness/L6-function-design/process-reap.md §4、§6.3。
+ * 契約: dev/docs/design/harness/L6-function-design/process-reap.md §4、§6.3。
  * 外部コマンドの出力文面は解析しない。PowerShell は自分で組んだ JSON と終了コードだけを返す (I8)。
  */
 import { spawnSync } from "node:child_process";

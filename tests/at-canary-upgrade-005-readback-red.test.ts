@@ -37,7 +37,7 @@ type Runner = {
 
 const moduleName = "../scripts/at-canary-upgrade-005.mjs";
 const runner: Runner = await import(moduleName);
-const publicScriptPath = join(headSnapshotRoot(), "scripts/at-canary-upgrade-005.mjs");
+const publicScriptPath = join(headSnapshotRoot(), "dev/scripts/at-canary-upgrade-005.mjs");
 
 describe("CANDIDATE-U-HFACC-024: E4 receipt readback fixtures", () => {
   it("public --config rejects a missing config before acceptance side effects", () => {

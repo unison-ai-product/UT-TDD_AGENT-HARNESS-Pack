@@ -237,7 +237,7 @@ describe("Issue #424 Slice 5 clean Pack/provider parity", () => {
         workspaceId: string;
       }
     ).workspaceId;
-    const target = { ...entry.target, sessionId: "foreign-claude" };
+    const target = { scope: "session", provider: "claude", sessionId: "foreign-claude" };
     const envelopeDigest = createHash("sha256")
       .update(
         JSON.stringify({

@@ -1,4 +1,5 @@
 import { parse as parseYaml } from "yaml";
+import { placedDocId } from "../shared/dual-root-docs.ts";
 
 /** U-DOWN: 設計文書の frontmatter `owner:` を数える lint (純関数)。 */
 export type DesignDocOwnerCode =
@@ -37,12 +38,12 @@ export interface OwnerCount {
   unreadable: boolean;
 }
 
-function frontmatterOf(text: string): string | null {
+export function frontmatterOf(text: string): string | null {
   const m = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text);
   return m ? (m[1] ?? "") : null;
 }
 
-function namesIn(value: unknown): number {
+export function namesIn(value: unknown): number {
   if (Array.isArray(value)) return value.filter((v) => String(v).trim() !== "").length;
   if (value === null || value === undefined) return 0;
   const withoutParens = String(value).replace(/\([^)]*\)|（[^）]*）/g, "");
@@ -67,21 +68,23 @@ export function checkDesignDocOwners(input: {
   config: DesignDocOwnerConfig;
 }): DesignDocOwnerResult {
   const findings: DesignDocOwnerFinding[] = [];
-  const grandfathered = new Set(input.config.grandfathered);
+  // 一覧と文書は文書 ID (placedDocId) で照合する。#2237 の移動の前後で同じ文書は同じ ID になる。
+  const grandfathered = new Set(input.config.grandfathered.map(placedDocId));
   for (const doc of input.docs) {
     const { count, unreadable } = countOwners(doc.text);
+    const id = placedDocId(doc.path);
     if (unreadable) findings.push({ path: doc.path, code: "down.frontmatter_unreadable" });
     else if (count >= 2) findings.push({ path: doc.path, code: "down.owner_multiple" });
-    else if (count === 0 && !grandfathered.has(doc.path))
+    else if (count === 0 && !grandfathered.has(id))
       findings.push({ path: doc.path, code: "down.owner_missing" });
-    else if (count === 1 && grandfathered.has(doc.path))
+    else if (count === 1 && grandfathered.has(id))
       findings.push({ path: doc.path, code: "down.baseline_stale" });
   }
   const previous = input.config.previousGrandfathered;
   // 比較元が無い (導入 PR) ときは、merge-base の tree に既に有る文書だけを猶予の対象にする。
-  const before = new Set(previous ?? input.config.baseTreeDocs ?? []);
-  for (const path of grandfathered) {
-    if (!before.has(path)) findings.push({ path, code: "down.baseline_grew" });
+  const before = new Set((previous ?? input.config.baseTreeDocs ?? []).map(placedDocId));
+  for (const path of new Set(input.config.grandfathered)) {
+    if (!before.has(placedDocId(path))) findings.push({ path, code: "down.baseline_grew" });
   }
   findings.sort((a, b) => a.path.localeCompare(b.path) || a.code.localeCompare(b.code));
   return { ok: findings.length === 0, findings };

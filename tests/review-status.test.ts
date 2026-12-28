@@ -11,13 +11,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe } from "vitest";
 import { type RedContext, redWithPreparationPair } from "./support/red-pair.ts";
+import { importRepoModule } from "./support/repo-layout.ts";
 
 // Issue #2373 / L7-review-status-auto-merge-test-design (CANDIDATE-U-RVSTAT-*)。
 // slice 1 (verdict を commit status `ut-tdd/review` として書く) の Red。実装 (src/feedback/review-status.ts)
 // は未実装で、契約候補の関数を `api(t)` で呼ぶ。設定 (branch protection / auto-merge) は読まず、gh は port で注入する。
 
-const MODULE_PATH = "../src/feedback/review-status.ts";
-const loaded = (await import(MODULE_PATH).catch(() => undefined)) as
+const MODULE_PATH = "src/feedback/review-status.ts";
+const loaded = (await importRepoModule(MODULE_PATH).catch(() => undefined)) as
   | Record<string, unknown>
   | undefined;
 

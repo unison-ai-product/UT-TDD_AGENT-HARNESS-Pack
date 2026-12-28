@@ -9,7 +9,6 @@ applies_to:
     - L5
     - L6
     - L7
-    - L11
     - L12
   drive_models:
     - Refactor

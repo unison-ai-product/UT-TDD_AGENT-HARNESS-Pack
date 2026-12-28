@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { inspectHostedBuildWorkflow } from "./support/hosted-pack-build-workflow.ts";
+import { entry, inspectHostedBuildWorkflow } from "./support/hosted-pack-build-workflow.ts";
 
 // These structural controls only exercise the reader. The admission suite loads the real template.
-const command = "node source/scripts/hosted-pack-build.mjs --input run-input.json";
-const ref = "${{ needs.verify.outputs.source_sha }}";
+const command = `node source/${entry} --input run-input.json`;
+const ref = `\${{ needs.verify.outputs.source_sha }}`;
 const yaml = [
   "on:",
   "  push: { tags: ['v*-canary.*'] }",
   "  workflow_dispatch:",
   "jobs:",
   "  verify:",
-  '    outputs: { source_sha: "${{ steps.verify.outputs.source_sha }}" }',
+  `    outputs: { source_sha: "\${{ steps.verify.outputs.source_sha }}" }`,
   "    steps: [{ id: verify, run: verify-inputs }]",
   "  build:",
   "    needs: verify",
@@ -53,7 +53,7 @@ describe("U-HPR-025 workflow structure controls", () => {
     ["checkout from Pack", "unison-ai-product/UT-TDD_AGENT-HARNESS", "example/pack"],
     ["mutable ref", ref, "main"],
     ["unbound SHA", ref, "0000000000000000000000000000000000000001"],
-    ["missing verified output", ref, "${{ needs.absent.outputs.source_sha }}"],
+    ["missing verified output", ref, `\${{ needs.absent.outputs.source_sha }}`],
     ["script outside pinned source", command, command.replace("node source/", "node other/")],
     ["unrelated input", command, command.replace("run-input.json", "/dev/null")],
     ["printed command", command, `echo "${command}"`],

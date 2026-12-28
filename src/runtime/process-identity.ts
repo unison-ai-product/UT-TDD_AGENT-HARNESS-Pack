@@ -1,5 +1,5 @@
 // 単一の pid の identity (process の開始時刻) の観測 (issue #1665)。
-// 契約: docs/design/harness/L6-function-design/snapshot-runner-lock.md §11 の前提と §14 の 4。
+// 契約: dev/docs/design/harness/L6-function-design/snapshot-runner-lock.md §11 の前提と §14 の 4。
 // 同じ process に対して、生きている間ずっと同じ startToken を返す (正規化した値)。
 // Windows は PowerShell Process.StartTime を CIM CreationDate と同じ microsecond UTC token にし、Linux は /proc/<pid>/stat の starttime、その他は `ps -o lstart=`。
 // timeout は 15 秒 (設計 §14 の 4)、再試行しない。観測できないときは "query_failed"、process が無いときは null。

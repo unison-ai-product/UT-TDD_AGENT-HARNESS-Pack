@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { isReviewAuthorship, type ReviewAuthorship } from "../shared/review-family.ts";
 import { reviewInputRoots } from "./review-input-roots.ts";
 import { hasTerminalReviewReceipt, type ReviewCustodyRequest } from "./review-verdict-custody.ts";
 
@@ -13,14 +14,15 @@ function unreadable(name: string): ReviewRequestSplitVerdict {
 }
 
 function restoreCustodyRequest(value: Record<string, unknown>): ReviewCustodyRequest | undefined {
-  const { memoryId, pr, exactHead, reviewRevision, authorFamily, authorModel, invocationNonce } =
-    value;
+  const { memoryId, pr, exactHead, reviewRevision, authorModel, invocationNonce } = value;
+  const { authorFamily, coAuthorFamilies } = value as Partial<ReviewAuthorship>;
   if (
     typeof memoryId !== "string" ||
     typeof pr !== "number" ||
     typeof exactHead !== "string" ||
     typeof reviewRevision !== "string" ||
-    (authorFamily !== "codex" && authorFamily !== "claude") ||
+    authorFamily === undefined ||
+    !isReviewAuthorship(value) ||
     (authorModel !== undefined && typeof authorModel !== "string") ||
     (invocationNonce !== undefined && typeof invocationNonce !== "string")
   ) {
@@ -32,6 +34,7 @@ function restoreCustodyRequest(value: Record<string, unknown>): ReviewCustodyReq
     exactHead,
     reviewRevision,
     authorFamily,
+    ...(coAuthorFamilies === undefined ? {} : { coAuthorFamilies }),
     // authorModel は v2 identity (#2480) の digest 入力。落とすと終端 receipt を v1 digest で探して見失う。
     ...(authorModel === undefined ? {} : { authorModel }),
     ...(invocationNonce === undefined ? {} : { invocationNonce }),

@@ -1,11 +1,9 @@
-import { createHash } from "node:crypto";
-
 /**
  * Clean Pack で authoring に必要なテンプレート集合の唯一の正本。
  *
  * sourcePrefix の family は配下の tracked file を同じ相対名で出力する。
- * sourcePath の family は、選択 revision の Git blob 一件だけを固定 destination
- * へ read-only projection する。.ut-tdd 全体を配布 allowlist にしてはいけない。
+ * sourcePath の family は、固定 destination へ 1 件だけ projection する。
+ * .ut-tdd 全体を配布 allowlist にしてはいけない (team 定義の projection は #1119 群4 で退役)。
  */
 export const AUTHORING_TEMPLATE_INVENTORY = Object.freeze([
   Object.freeze({
@@ -27,13 +25,6 @@ export const AUTHORING_TEMPLATE_INVENTORY = Object.freeze([
     artifactPath: "docs/templates/design/L6-function-spec-template.md",
     requiredArtifactPaths: Object.freeze(["docs/templates/design/L6-function-spec-template.md"]),
   }),
-  Object.freeze({
-    family: "team projection (explicit)",
-    sourcePath: ".ut-tdd/teams/example-review-team.yaml",
-    artifactPath: "docs/templates/team/example-review-team.yaml",
-    requiredArtifactPaths: Object.freeze(["docs/templates/team/example-review-team.yaml"]),
-    projection: "tracked-git-blob",
-  }),
 ] as const);
 
 export type AuthoringTemplateInventoryEntry = (typeof AUTHORING_TEMPLATE_INVENTORY)[number];
@@ -44,16 +35,11 @@ export const AUTHORING_TEMPLATE_ARTIFACT_PATHS = Object.freeze(
 );
 
 // Retired authoring paths remain explicitly denied without being Pack inventory families.
-const RETIRED_AUTHORING_ARTIFACT_PREFIXES = Object.freeze(["docs/templates/plan/"]);
-
-const EXPECTED_TEAM_BLOB = Object.freeze({
-  sourcePath: ".ut-tdd/teams/example-review-team.yaml",
-  artifactPath: "docs/templates/team/example-review-team.yaml",
-  mode: "100644" as const,
-  objectId: "0c5e267a46b97699bd5ce7956eba41b3b6138fbf",
-  byteLength: 977,
-  sha256: "16928b0fbcfa19a3cdcf5eede8f9e4af68ae47088be69b7d6ef0f9b17028a1f2",
-});
+// docs/templates/team/ は team 定義の projection 退役 (#1119 群4) 後も、旧 path の混入を拒否する。
+const RETIRED_AUTHORING_ARTIFACT_PREFIXES = Object.freeze([
+  "docs/templates/plan/",
+  "docs/templates/team/",
+]);
 
 export interface AuthoringInventoryValidation {
   readonly ok: boolean;
@@ -286,66 +272,6 @@ export function validateAuthoringArtifactSet(
     duplicateArtifactPaths,
     sourcePaths,
     unknownArtifactPaths,
-  });
-}
-
-export interface TrackedGitBlob {
-  readonly path: string;
-  readonly mode: string;
-  readonly objectId?: string;
-  readonly bytes: Uint8Array;
-}
-
-export type AuthoringProjectionError =
-  | "source-missing"
-  | "source-duplicate"
-  | "source-path-escape"
-  | "source-symlink"
-  | "source-mode-drift"
-  | "source-bytes-drift";
-
-export type AuthoringProjectionResult =
-  | {
-      readonly ok: true;
-      readonly sourcePath: string;
-      readonly artifactPath: string;
-      readonly mode: "100644";
-      readonly objectId?: string;
-      readonly bytes: Uint8Array;
-    }
-  | { readonly ok: false; readonly error: AuthoringProjectionError };
-
-/** Resolve the explicit team projection from a tracked Git tree, never from a worktree path. */
-export function projectTrackedTeamBlob(input: {
-  readonly blobs: readonly TrackedGitBlob[];
-  readonly expected?: Partial<typeof EXPECTED_TEAM_BLOB>;
-}): AuthoringProjectionResult {
-  const expected = { ...EXPECTED_TEAM_BLOB, ...(input.expected ?? {}) };
-  if (input.blobs.some((blob) => !validRelativePath(blob.path)))
-    return { ok: false, error: "source-path-escape" };
-  const candidates = input.blobs.filter((blob) => normalized(blob.path) === expected.sourcePath);
-  if (candidates.length === 0) return { ok: false, error: "source-missing" };
-  if (candidates.length !== 1) return { ok: false, error: "source-duplicate" };
-  const source = candidates[0];
-  if (!validRelativePath(source.path) || source.path !== expected.sourcePath)
-    return { ok: false, error: "source-path-escape" };
-  if (source.mode === "120000") return { ok: false, error: "source-symlink" };
-  if (source.mode !== expected.mode) return { ok: false, error: "source-mode-drift" };
-  const bytes = new Uint8Array(source.bytes);
-  const digest = createHash("sha256").update(bytes).digest("hex");
-  if (
-    bytes.length !== expected.byteLength ||
-    digest !== expected.sha256 ||
-    (source.objectId !== undefined && source.objectId !== expected.objectId)
-  )
-    return { ok: false, error: "source-bytes-drift" };
-  return Object.freeze({
-    ok: true,
-    sourcePath: expected.sourcePath,
-    artifactPath: expected.artifactPath,
-    mode: "100644",
-    objectId: source.objectId,
-    bytes,
   });
 }
 

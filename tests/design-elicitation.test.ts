@@ -101,17 +101,17 @@ describe("detectFeDesignGaps (候補あり・slot body 不在 → signal 発火)
       {
         slot: "L3:screen-functional",
         has_body: false,
-        doc_path: "docs/design/harness/L3-functional/screen-functional.md",
+        doc_path: "dev/docs/design/harness/L3-functional/screen-functional.md",
       },
       {
         slot: "L5:ui-detail",
         has_body: false,
-        doc_path: "docs/design/harness/L5-detailed-design/ui-detail.md",
+        doc_path: "dev/docs/design/harness/L5-detailed-design/ui-detail.md",
       },
       {
         slot: "L6:screen-spec",
         has_body: false,
-        doc_path: "docs/design/harness/L6-function-design/screen-spec.md",
+        doc_path: "dev/docs/design/harness/L6-function-design/screen-spec.md",
       },
     ];
     const r = detectFeDesignGaps({ candidates: elicited.candidates, slots });

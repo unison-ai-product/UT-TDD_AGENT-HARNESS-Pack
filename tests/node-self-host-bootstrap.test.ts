@@ -149,8 +149,8 @@ function createVerificationFixture(real: bootstrap.NodeGeneration): {
     "package.json",
     "package-lock.json",
     "tsconfig.node.json",
-    "scripts/build-node.mjs",
-    "docs/governance/node-toolchain-provenance.json",
+    "dev/scripts/build-node.mjs",
+    "dev/docs/governance/node-toolchain-provenance.json",
     ...real.receipt.source_files.map((file) => file.path),
     ...real.receipt.external_dependencies.flatMap((dependency) => [
       dependency.package_json_path,
@@ -683,10 +683,8 @@ describe("F0b sealed Node producer candidate oracles", () => {
     try {
       const outfile = join(fixture, "ut-tdd.mjs");
       const metafile = join(fixture, "meta.json");
-      execFileSync(process.execPath, [resolve(root, "scripts/build-node.mjs"), outfile, metafile], {
-        cwd: root,
-        stdio: "pipe",
-      });
+      const builder = resolve(root, "dev/scripts/build-node.mjs");
+      execFileSync(process.execPath, [builder, outfile, metafile], { cwd: root, stdio: "pipe" });
       const meta = JSON.parse(readFileSync(metafile, "utf8")) as {
         inputs?: Record<string, unknown>;
       };
@@ -699,21 +697,21 @@ describe("F0b sealed Node producer candidate oracles", () => {
     }
   });
 
-  it("CAND-NODEBOOT-B2 builder digest mutation fails closed", async () => {
-    const real = await buildReal();
-    const fixture = createVerificationFixture(real);
-    const builderPath = resolve(fixture.root, real.receipt.builder.path);
-    const original = readFileSync(builderPath);
-    const canonicalBuilderPath = resolve(root, real.receipt.builder.path);
-    const canonicalOriginal = readFileSync(canonicalBuilderPath);
+  it.each([
+    ["builder bytes", "", "\nmutation\n"],
+    ["alias plan", "document-catalog", "document-catalog-mutated"],
+  ] as const)("CAND-NODEBOOT-B2 %s mutation fails closed", async (_label, oldText, newText) => {
+    const fixture = createVerificationFixture(await buildReal());
+    const builderPath = join(fixture.root, "dev/scripts/build-node.mjs");
+    const original = readFileSync(builderPath, "utf8");
     try {
-      writeFileSync(builderPath, Buffer.concat([original, Buffer.from("\nmutation\n")]));
+      writeFileSync(builderPath, original.replace(oldText, newText), "utf8");
+      expect(readFileSync(builderPath, "utf8")).not.toBe(original);
       expect(() =>
         bootstrap.verifyNodeGeneration(fixture.root, fixture.generationPath, candidate),
       ).toThrow(/builder-digest-mismatch/);
-      expect(readFileSync(canonicalBuilderPath)).toEqual(canonicalOriginal);
     } finally {
-      writeFileSync(builderPath, original);
+      writeFileSync(builderPath, original, "utf8");
       rmTestDist(fixture.root);
     }
   });

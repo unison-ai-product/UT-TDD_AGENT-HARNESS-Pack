@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { importRepoModule } from "./support/repo-layout.ts";
 import {
   CandidatePreconditionFailure,
   verifySnapshotCandidate,
@@ -110,6 +111,7 @@ function createGitSourceFixture(): GitSourceFixture | null {
   try {
     root = mkdtempSync(join(tmpdir(), "ut-tdd-snapshot-source-red-"));
     if (!gitOk(root, ["init"])) return null;
+    writeFileSync(join(root, "vitest.config.ts"), "export default {};\n");
     writeFileSync(join(root, ".gitattributes"), "staged.txt -text\nunstaged.txt -text\n");
     writeFileSync(join(root, ".gitignore"), "ignored.txt\n");
     writeFileSync(join(root, "staged.txt"), "base staged\n");
@@ -195,14 +197,13 @@ async function runSnapshotRunnerWithStageStubs(
   vi.resetModules();
   const stdoutWrite = vi.spyOn(process.stdout, "write");
   const stderrWrite = vi.spyOn(process.stderr, "write");
-  stdoutWrite.mockImplementation(((chunk: unknown) => {
-    stdout.push(String(chunk));
-    return true;
-  }) as never);
-  stderrWrite.mockImplementation(((chunk: unknown) => {
-    stderr.push(String(chunk));
-    return true;
-  }) as never);
+  const captureWrite = (target: string[]) =>
+    ((chunk: unknown) => {
+      target.push(String(chunk));
+      return true;
+    }) as never;
+  stdoutWrite.mockImplementation(captureWrite(stdout));
+  stderrWrite.mockImplementation(captureWrite(stderr));
   let runnerError: string | null = null;
   try {
     const { runSnapshotTests } = await import("../scripts/run-vitest-snapshot.ts");
@@ -210,8 +211,7 @@ async function runSnapshotRunnerWithStageStubs(
   } catch (error) {
     runnerError = String(error);
   } finally {
-    stdoutWrite.mockRestore();
-    stderrWrite.mockRestore();
+    for (const write of [stdoutWrite, stderrWrite]) write.mockRestore();
     vi.doUnmock("node:child_process");
     vi.resetModules();
   }
@@ -241,8 +241,7 @@ function snapshotRunnerCompletionFailure(capture: SnapshotRunnerCapture): string
 async function loadSubject(): Promise<LeaseApi> {
   // Non-literal specifier so this file transforms before the production subject exists.
   // No repository path is read here (test-repository-isolation forbids import.meta / cwd roots).
-  const specifier = ["..", "src", "runtime", "snapshot-run-lease.ts"].join("/");
-  return (await import(/* @vite-ignore */ specifier)) as unknown as LeaseApi;
+  return (await importRepoModule("src/runtime/snapshot-run-lease.ts")) as unknown as LeaseApi;
 }
 
 const TMP = join("tmp-root");
@@ -549,6 +548,7 @@ describe("snapshot runner lifecycle L7 candidate Red (issue #1129 / #1415)", () 
         try {
           mkdirSync(pack);
           writeFileSync(join(pack, "package.json"), "{}\n");
+          writeFileSync(join(pack, "vitest.config.ts"), "export default {};\n");
         } catch (error) {
           rejectCandidatePrecondition(`Pack fixture setup threw: ${String(error)}`);
         }

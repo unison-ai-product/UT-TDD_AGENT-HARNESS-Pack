@@ -10,7 +10,7 @@ function directCalls(statements: readonly ts.Statement[]) {
     .filter(ts.isCallExpression);
 }
 
-const cliSurfacePath = join(headSnapshotRoot(), "tests", "cli-surface.test.ts");
+const cliSurfacePath = join(headSnapshotRoot(), "dev/tests", "cli-surface.test.ts");
 const program = ts.createProgram([cliSurfacePath], { noLib: true, noResolve: true, types: [] });
 const sourceFile = program.getSourceFile(cliSurfacePath);
 if (!sourceFile || program.getSyntacticDiagnostics(sourceFile).length > 0) {

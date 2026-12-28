@@ -21,8 +21,8 @@ import { resourceKernelPairMappingMessages } from "../src/lint/resource-kernel-p
 import { removeTestTree } from "./support/temp-tree.ts";
 import { headSnapshotRoot, workspaceRead } from "./support/workspace-roots.ts";
 
-const L8_DOC = "docs/test-design/harness/L8-integration-test-design.md";
-const L5_CANONICAL_DOC = "docs/design/harness/L5-detailed-design/resource-kernel-wire-custody.md";
+const L8_DOC = "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md";
+const L5_DOC = "dev/docs/design/harness/L5-detailed-design/resource-kernel-wire-custody.md";
 
 function snapshotRoot(): string {
   // U-RGKPAIR: D0-R の L5↔L8 pair 写像は immutable HEAD の 2 doc を突合して判定する。
@@ -34,7 +34,7 @@ function loadRepoRows() {
   const l8Markdown = readFileSync(join(root, L8_DOC), "utf8");
   return {
     freezeRows: parseFreezeAttributeRows(l8Markdown),
-    mappingRows: parseContractMappingRows(readFileSync(join(root, L5_CANONICAL_DOC), "utf8")),
+    mappingRows: parseContractMappingRows(readFileSync(join(root, L5_DOC), "utf8")),
     laneDeclarations: parseLaneDeclarations(l8Markdown),
     declaredRealRunnerTotal: parseRealRunnerTotal(l8Markdown),
   };
@@ -44,7 +44,7 @@ function loadRepoRows() {
 function planlessPairFixture(): { root: string; cleanup: () => void } {
   const source = snapshotRoot();
   const root = mkdtempSync(join(tmpdir(), "rgk-pair-planless-"));
-  for (const rel of [L8_DOC, L5_CANONICAL_DOC]) {
+  for (const rel of [L8_DOC, L5_DOC]) {
     const target = join(root, rel);
     mkdirSync(dirname(target), { recursive: true });
     writeFileSync(target, readFileSync(join(source, rel), "utf8"), "utf8");
@@ -62,7 +62,7 @@ function parsePlanlessPair(root: string) {
   const l8 = readFileSync(join(root, L8_DOC), "utf8");
   return {
     freezeRows: parseFreezeAttributeRows(l8),
-    mappingRows: parseContractMappingRows(readFileSync(join(root, L5_CANONICAL_DOC), "utf8")),
+    mappingRows: parseContractMappingRows(readFileSync(join(root, L5_DOC), "utf8")),
     laneDeclarations: parseLaneDeclarations(l8),
     declaredRealRunnerTotal: parseRealRunnerTotal(l8),
   };
@@ -77,11 +77,11 @@ function mutatedRepo(mutate: (docs: { l8: string; l5: string }) => { l8: string;
   const root = mkdtempSync(join(tmpdir(), "rgk-pair-doctor-"));
   const docs = mutate({
     l8: readFileSync(join(source, L8_DOC), "utf8"),
-    l5: readFileSync(join(source, L5_CANONICAL_DOC), "utf8"),
+    l5: readFileSync(join(source, L5_DOC), "utf8"),
   });
   for (const [rel, text] of [
     [L8_DOC, docs.l8],
-    [L5_CANONICAL_DOC, docs.l5],
+    [L5_DOC, docs.l5],
   ] as const) {
     mkdirSync(dirname(join(root, rel)), { recursive: true });
     writeFileSync(join(root, rel), text, "utf8");
@@ -94,8 +94,8 @@ describe("Resource Kernel L5↔L8 pair mapping lint (U-RGKPAIR, PLAN-L5-25 §7.1
     const fixture = planlessPairFixture();
     try {
       expect(existsSync(join(fixture.root, "docs/plans"))).toBe(false);
-      expect(existsSync(join(fixture.root, L5_CANONICAL_DOC))).toBe(true);
-      const l5Text = readFileSync(join(fixture.root, L5_CANONICAL_DOC), "utf8");
+      expect(existsSync(join(fixture.root, L5_DOC))).toBe(true);
+      const l5Text = readFileSync(join(fixture.root, L5_DOC), "utf8");
       expect(l5Text).toContain("### D.5 ");
       const sourceIds = [...l5Text.matchAll(/^\| `((?:C-RGK-\d{2}))` \|/gm)].map(
         (match) => match[1],

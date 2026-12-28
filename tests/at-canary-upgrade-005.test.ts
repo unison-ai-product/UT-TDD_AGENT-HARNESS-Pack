@@ -35,7 +35,7 @@ describe("AT-CANARY-UPGRADE-005: E4 runner", () => {
   });
 
   it("public Node entry reports that the host adapter is disconnected", () => {
-    const scriptPath = join(headSnapshotRoot(), "scripts/at-canary-upgrade-005.mjs");
+    const scriptPath = join(headSnapshotRoot(), "dev/scripts/at-canary-upgrade-005.mjs");
     const child = spawnSync(process.execPath, [scriptPath], {
       encoding: "utf8",
       timeout: 5_000,

@@ -55,7 +55,7 @@ export function checkOracleTestTrace(repoRoot: string): { messages: string[]; ok
   }
   try {
     const r = analyzeOracleTestTrace(loadOracleTestTraceInput(repoRoot));
-    return { messages: oracleTestTraceMessages(r), ok: r.ok };
+    return { messages: oracleTestTraceMessages(r, repoRoot), ok: r.ok };
   } catch {
     return {
       messages: ["oracle-test-trace - violation: test-design/tests could not be read"],

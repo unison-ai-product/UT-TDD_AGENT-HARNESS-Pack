@@ -296,7 +296,7 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
   it.each([
     ["protected bookkeeping blob", BOOKKEEPING_PATHS[0], "restructure-protected-mismatch"],
     ["gate module", BOOKKEEPING_PATHS[2], "restructure-gate-modified"],
-    ["codemod entry", "scripts/fixture-codemod.mjs", "restructure-gate-modified"],
+    ["codemod entry", "dev/scripts/fixture-codemod.mjs", "restructure-gate-modified"],
   ] as const)("CANDIDATE-U-DPROT-062: H-side %s is never used to construct T0′", async (_label, path, reason) => {
     const fixture = makeMoveFixture({ protectedMove: true });
     const requests: unknown[] = [];
@@ -381,7 +381,7 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
             fixture.root,
             "mv",
             temporary,
-            "docs/design/harness/L4-basic-design/Repository-Placement.md",
+            "dev/docs/design/harness/L4-basic-design/Repository-Placement.md",
           );
         } else if (variant === "codemod-path")
           writeRepoFile(
@@ -392,7 +392,7 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
         else
           writeRepoFile(
             fixture.root,
-            "docs/design/harness/L6-function-design/design-protection-diff-gate.md",
+            "dev/docs/design/harness/L6-function-design/design-protection-diff-gate.md",
             "ordinary protected contract advanced on main\n",
           );
       });

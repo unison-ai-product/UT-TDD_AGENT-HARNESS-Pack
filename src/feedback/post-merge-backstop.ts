@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { ghCommandEnv } from "../github/gh-command.ts";
+import { isReviewFamily } from "../shared/review-family.ts";
 import {
   analyzeReviewDispatch,
   type PrObservation,
@@ -74,7 +75,7 @@ function isAuthorizedEntry(value: unknown): value is MergeExecutionReceipt["auth
     value.memoryId.length > 0 &&
     typeof value.reviewRevision === "string" &&
     value.reviewRevision.length > 0 &&
-    (value.reviewerFamily === "claude" || value.reviewerFamily === "codex")
+    isReviewFamily(value.reviewerFamily)
   );
 }
 
@@ -160,7 +161,7 @@ function readJsonFiles<T>(repoRoot: string, category: "requests" | "receipts"): 
     .map((name) => JSON.parse(readFileSync(join(directory, name), "utf8")) as T);
 }
 
-function readReviewInputs(repoRoot: string): {
+export function readReviewInputs(repoRoot: string): {
   requests: ReviewRequest[];
   receipts: ReviewReceipt[];
 } {

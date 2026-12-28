@@ -18,6 +18,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { resolveLogicalRootDoc } from "../shared/dual-root-docs.ts";
 
 /** 見出し 1 つ = 1 セクション。endLine はセクション本文の最終行 (次の同/上位見出しの直前)。 */
 export interface DocSection {
@@ -77,7 +78,7 @@ export function buildDocIndex(path: string, content: string): DocIndex {
 
 /** repo-relative パスを読んで索引化。存在しなければ null。 */
 export function loadDocIndex(repoRoot: string, path: string): DocIndex | null {
-  const file = join(repoRoot, path);
+  const file = join(repoRoot, resolveLogicalRootDoc(repoRoot, path));
   if (!existsSync(file)) return null;
   return buildDocIndex(path, readFileSync(file, "utf8"));
 }

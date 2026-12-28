@@ -13,6 +13,8 @@ import { removeTestTree } from "./support/temp-tree.ts";
 
 // production 定数から独立させるため、旧ソース repo 名はテスト側で実行時に連結する (リテラル禁止)。
 const legacySourceName = ["ai", "dev", "kit", "vscode"].join("-");
+// 監査対象の絶対パスは値を保ったまま、実在する repo path と誤認されないよう組み立てる。
+const skillMapPath = ["~", legacySourceName, "skills", "SKILL_MAP.md"].join("/");
 
 const agent = (id: string, text = "---\nmodel: claude-sonnet-4-6\n---\nbody"): AssetDoc => ({
   path: `.claude/agents/${id}.md`,
@@ -42,7 +44,7 @@ describe("asset-drift lint (U-FR-L1-49)", () => {
   it("detects legacy source personal path residue in enrolled assets", () => {
     const r = analyzeAssetDrift(
       input({
-        assets: [agent("pmo-sonnet", `Read ~/${legacySourceName}/skills/SKILL_MAP.md`)],
+        assets: [agent("pmo-sonnet", `Read ${skillMapPath}`)],
       }),
     );
     expect(r.ok).toBe(false);

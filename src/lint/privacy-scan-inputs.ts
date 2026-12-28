@@ -1,6 +1,6 @@
 /**
  * Privacy scan adapters (issue #1391): git, Pack artifact, and denylist-file reading.
- * Contract: docs/design/harness/L6-function-design/privacy-scan.md §2, §4, §6, §10.
+ * Contract: dev/docs/design/harness/L6-function-design/privacy-scan.md §2, §4, §6, §10.
  * Unreadable inputs never collapse into "no hits" (fail-close). The denylist is read only
  * from `<home>/.ut-tdd/privacy-denylist.txt`; its contents never leave the parsed regexes.
  */
@@ -8,6 +8,7 @@ import { execFileSync } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { readRegularFileSync } from "../shared/fs.ts";
+import { pathAtCommit } from "../shared/path-at-commit.ts";
 import {
   analyzePrivacyScan,
   PRIVACY_SCAN_BASELINE_PATH,
@@ -243,11 +244,10 @@ export function loadDiffPrivacyUnits(
 }
 
 function readBaselineAt(repoRoot: string, rev: string): PreviousPrivacyBaseline {
-  const listing = gitText(repoRoot, ["ls-tree", rev, "--", PRIVACY_SCAN_BASELINE_PATH]);
-  if (listing === "") return { kind: "absent" };
-  const parsed = parsePrivacyBaseline(
-    decoder.decode(gitBytes(repoRoot, ["show", `${rev}:${PRIVACY_SCAN_BASELINE_PATH}`])),
-  );
+  const read = (args: readonly string[]) => decoder.decode(gitBytes(repoRoot, args));
+  const path = pathAtCommit(read, rev, PRIVACY_SCAN_BASELINE_PATH);
+  if (path === null) return { kind: "absent" };
+  const parsed = parsePrivacyBaseline(read(["show", `${rev}:${path}`]));
   return parsed === null ? { kind: "unreadable" } : { kind: "found", baseline: parsed };
 }
 

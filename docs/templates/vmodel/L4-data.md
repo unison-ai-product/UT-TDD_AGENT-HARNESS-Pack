@@ -6,8 +6,8 @@ source_id: [ZIP-DOC-027]
 source_entries:
   - zip_entry: "vmodel-docgen-clean/templates/27_ドメインモデル設計書.yaml"
     sha256: "sha256:f89c1f0d46253d7832ec1b49b9c14290165748c1bcd5c30fb0b67782eace95f2"
-disposition_target: "docs/design/harness/L4-basic-design/data.md"
-pair_artifact: docs/test-design/harness/L7-release-consumer-dev-start-test-design.md
+disposition_target: "dev/docs/design/harness/L4-basic-design/data.md"
+pair_artifact: dev/docs/test-design/harness/L7-unit/L7-release-consumer-dev-start-test-design.md
 issue: <Issue 番号>
 ---
 

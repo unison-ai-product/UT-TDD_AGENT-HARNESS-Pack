@@ -45,7 +45,7 @@ function consumerFixture(): string {
   );
   write(root, "docs/plans/PLAN-CONSUMER-01.md", "---\nplan_id: PLAN-CONSUMER-01\n---\n");
   const template = readFileSync(
-    join(process.cwd(), "docs/templates/vmodel/L14-operational-test-design.md"),
+    join(process.cwd(), "product/parts/templates/test-design/L14-operational-test-design.md"),
     "utf8",
   );
   const content = template
@@ -185,11 +185,11 @@ describe("consumer G14 right-arm static gate (U-RCDEV-035)", () => {
 
   it("pins the G14 detector constants to the DOC-L14-OPERATIONAL-TEST catalog row", () => {
     const catalog = readFileSync(
-      join(process.cwd(), "docs/governance/vmodel-document-catalog.md"),
+      join(process.cwd(), "dev/docs/governance/vmodel-document-catalog.md"),
       "utf8",
     );
     const template = readFileSync(
-      join(process.cwd(), "docs/templates/vmodel/L14-operational-test-design.md"),
+      join(process.cwd(), "product/parts/templates/test-design/L14-operational-test-design.md"),
       "utf8",
     );
     expect(rightArmStatic.G14_STATIC_SLOT).toEqual({

@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { SECRET_PATTERN } from "../secret.ts";
+import { dualRootDirs } from "../shared/dual-root-docs.ts";
 
 export interface SecretScanArtifact {
   path: string;
@@ -89,8 +90,13 @@ function walkFiles(dir: string, ctx: WalkContext): void {
 
 const ROOT_SECRET_SCAN_DOCS = ["README.md", "CLAUDE.md", "AGENTS.md", join(".claude", "CLAUDE.md")];
 
-const SECRET_SCAN_DIRS: { rel: string; extensions: readonly string[] }[] = [
-  { rel: "docs", extensions: [".md", ".json", ".yaml", ".yml"] },
+const DOC_SECRET_SCAN_EXTENSIONS = [".md", ".json", ".yaml", ".yml"] as const;
+
+// docs/ は移動 (#2237) で dev/docs/ と product/parts/ へ分かれる。旧 root も残し、移動の前後で
+// scan 範囲が縮まないようにする (#2876、安全面)。
+export const SECRET_SCAN_DIRS: { rel: string; extensions: readonly string[] }[] = [
+  ...dualRootDirs("docs").map((rel) => ({ rel, extensions: DOC_SECRET_SCAN_EXTENSIONS })),
+  { rel: join("product", "parts"), extensions: DOC_SECRET_SCAN_EXTENSIONS },
   { rel: join(".ut-tdd", "audit"), extensions: [".md"] },
   { rel: join(".ut-tdd", "handover"), extensions: [".json", ".md"] },
   { rel: join(".ut-tdd", "logs"), extensions: [".json", ".md"] },

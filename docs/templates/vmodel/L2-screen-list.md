@@ -8,7 +8,7 @@ source_entries:
     sha256: "sha256:08e051b946f099feaf0aa2d83844a376478e7ba56f3362b00c2648f99da83873"
 disposition_target: "対応 Issue #676 (直接の source document が無く、04 基本設計書の画面節と diagrams.yaml の画面遷移図から構成)"
 construction_note: "本 slot は disposition catalog の直接対応が無い例外 (対応 Issue #676)。source は 04 基本設計書の画面一覧/画面遷移章と、diagrams.yaml `画面遷移図` (semantic item catalog `d_screen`) の組み合わせに限り、新規の書き起こしはしていない。"
-pair_artifact: docs/test-design/harness/L7-release-consumer-dev-start-test-design.md
+pair_artifact: dev/docs/test-design/harness/L7-unit/L7-release-consumer-dev-start-test-design.md
 issue: <Issue 番号>
 ---
 

@@ -136,22 +136,22 @@ export function makeGraph(overrides: Partial<ImpactGraph> = {}): ImpactGraph {
     built_from: HEAD_TREE,
     tests: [
       {
-        path: "tests/change-lane.test.ts",
+        path: "dev/tests/change-lane.test.ts",
         units: ["harness-check-linux", "harness-check-windows"],
         reads: ["src/shared/change-lane.ts", "src/github/change-lane.ts"],
       },
       {
-        path: "tests/readability.test.ts",
+        path: "dev/tests/readability.test.ts",
         units: ["harness-check-static", "harness-check-linux", "harness-check-windows"],
         reads: ["src/lint/readability.ts"],
       },
       {
-        path: "tests/node-generation.test.ts",
+        path: "dev/tests/node-generation.test.ts",
         units: ["node-generation-linux", "node-generation-windows"],
         reads: ["src/runtime/node-generation.ts"],
       },
       {
-        path: "tests/pr-guard.test.ts",
+        path: "dev/tests/pr-guard.test.ts",
         units: ["harness-check-pr-discipline"],
         reads: ["src/github/design-protection.ts"],
       },

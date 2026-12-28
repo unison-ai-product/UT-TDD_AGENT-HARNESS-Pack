@@ -125,14 +125,14 @@ the contract's promise is to all clients, not the one currently visible.
 
 ## Boundary with existing skills
 
-- `skills/api-contract.md` governs contract *mechanics*: compatibility
+- `product/parts/skills/api-contract.md` governs contract *mechanics*: compatibility
   classes, consumer lists, deprecation periods, version bumps, and the
   Reverse R1 extraction procedure. This skill governs the *judgement* of
   where the contract's boundary should sit and when a proposed change is
   in-envelope versus an envelope-expansion (version) event. Use this skill to
   decide *whether* something is a version event; use `api-contract.md` to
   execute the version event correctly.
-- `skills/api-and-interface-design.md` governs L2/L3 *boundary placement*:
+- `product/parts/skills/api-and-interface-design.md` governs L2/L3 *boundary placement*:
   which screens/components cross which system boundary, and interface-point
   naming. This skill assumes a boundary already exists and governs the
   *shape and growth discipline* of the contract that sits on that boundary.

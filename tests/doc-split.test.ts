@@ -5,12 +5,15 @@ import {
   type DocRename,
   type DocSplitBaseline,
   type DocSplitSource,
-  measureDoc,
-  parseDocSplitBaseline,
+  measureDoc as measureDocAt,
+  parseDocSplitBaseline as parseDocSplitBaselineAt,
 } from "../src/lint/doc-split.ts";
 
 const L6 = "docs/design/harness/L6-function-design/";
 const L7 = "docs/test-design/harness/";
+const ROOTS = { designRoot: "docs/design/harness", testDesignRoot: "docs/test-design/harness" };
+const measureDoc = (input: DocSplitSource) => measureDocAt(input, ROOTS);
+const parseDocSplitBaseline = (text: string) => parseDocSplitBaselineAt(text, ROOTS);
 const l6 = (name: string) => `${L6}${name}.md`;
 const l7 = (name: string) => `${L7}L7-${name}-test-design.md`;
 const source = (path: string, text: string): DocSplitSource => ({ path, text });
@@ -34,7 +37,15 @@ const analyze = (
   previousBaseline: DocSplitBaseline | null = null,
   mergeBaseMeasures: DocSplitBaseline | null = null,
   renames: readonly DocRename[] = [],
-) => analyzeDocSplit({ sources, baseline, previousBaseline, mergeBaseMeasures, renames });
+) =>
+  analyzeDocSplit({
+    sources,
+    baseline,
+    previousBaseline,
+    mergeBaseMeasures,
+    renames,
+    roots: ROOTS,
+  });
 const reasons = (result: ReturnType<typeof analyzeDocSplit>, kind: string) =>
   result.findings.filter((finding) => finding.kind === kind).map((finding) => finding.reason);
 const findingMessage = (result: ReturnType<typeof analyzeDocSplit>) =>
@@ -112,16 +123,18 @@ describe("doc split gate candidate oracles", () => {
   });
 
   it("U-DOCSPLIT-005: classifies normalized paths recursively", () => {
-    expect(classifyDoc(l6("x"))).toBe("l6-topic");
-    expect(classifyDoc(`${L6}sub/deep/x.md`)).toBe("l6-topic");
-    expect(classifyDoc(`${L7}L7-x-test-design.md`)).toBe("l7-topic");
-    expect(classifyDoc(`${L7}sub/L7-x-test-design.md`)).toBe("l7-topic");
-    expect(classifyDoc(`${L7}L8-integration-test-design.md`)).toBe("layer-doc");
-    expect(classifyDoc(`${L7}sub/x-test-design.md`)).toBe("layer-doc");
-    expect(classifyDoc("docs/design/harness/L5-detailed-design/internal.md")).toBe("layer-doc");
-    expect(classifyDoc("docs/plans/PLAN-1.md")).toBeNull();
-    expect(classifyDoc("docs/design/harness/L6-function-design/x.txt")).toBeNull();
-    expect(classifyDoc("docs\\design\\harness\\L6-function-design\\x.md")).toBe("l6-topic");
+    expect(classifyDoc(l6("x"), ROOTS)).toBe("l6-topic");
+    expect(classifyDoc(`${L6}sub/deep/x.md`, ROOTS)).toBe("l6-topic");
+    expect(classifyDoc(`${L7}L7-x-test-design.md`, ROOTS)).toBe("l7-topic");
+    expect(classifyDoc(`${L7}sub/L7-x-test-design.md`, ROOTS)).toBe("l7-topic");
+    expect(classifyDoc(`${L7}L9-integration-test-design.md`, ROOTS)).toBe("layer-doc");
+    expect(classifyDoc(`${L7}sub/x-test-design.md`, ROOTS)).toBe("layer-doc");
+    expect(classifyDoc("docs/design/harness/L5-detailed-design/internal.md", ROOTS)).toBe(
+      "layer-doc",
+    );
+    expect(classifyDoc("docs/plans/PLAN-1.md", ROOTS)).toBeNull();
+    expect(classifyDoc("docs/design/harness/L6-function-design/x.txt", ROOTS)).toBeNull();
+    expect(classifyDoc("docs\\design\\harness\\L6-function-design\\x.md", ROOTS)).toBe("l6-topic");
   });
 
   it("U-DOCSPLIT-006: enforces class-specific line limits at the boundary", () => {

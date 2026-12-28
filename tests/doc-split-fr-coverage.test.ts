@@ -5,7 +5,7 @@ import { describe, expect, it } from "vitest";
 import { analyzeL6FrCoverage } from "../src/lint/l6-fr-coverage.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
-const basePath = "docs/design/harness/L6-function-design/";
+const basePath = "dev/docs/design/harness/L6-function-design/";
 const substance = [
   "| function | type body | implementation_state |",
   "|---|---|---|",

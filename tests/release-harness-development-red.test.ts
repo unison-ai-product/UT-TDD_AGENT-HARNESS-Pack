@@ -23,7 +23,7 @@ describe("issue #2117 precondition: static fixture soundness (independent of the
     expect(["absent", "loaded"]).toContain(await moduleLoadState(MODULE_PATH, loadModule));
   });
 
-  it("the import path of the implementation module resolves to src/setup (it must not point under tests/)", () => {
+  it("the import path of the implementation module resolves to src/setup (it must not point under dev/tests/)", () => {
     expect(MODULE_SPEC_RESOLVED).toBe("/repo/src/setup/release-harness-development.ts");
   });
 

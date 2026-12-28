@@ -301,12 +301,12 @@ describe("memory clean-cut PR-2: projection, CLI and doctor surfaces (P-MEMCUT-0
       .entries.map((e) => `${e.memory_id}|${e.content_hash}`)
       .sort();
     for (const cwd of [fixture.primary, fixture.linked]) {
-      rmSync(dbPath, { force: true });
+      for (const p of [dbPath, defaultHarnessDbPath(fixture.linked)]) rmSync(p, { force: true });
       const result = runCli(cwd, ["db", "rebuild", "--json"]);
       expect(result.status, cwd).toBe(0);
-      expect(existsSync(dbPath), `rebuild from ${cwd} must write the canonical db`).toBe(true);
-      expect(existsSync(defaultHarnessDbPath(fixture.linked))).toBe(false);
-      const db = openHarnessDb(dbPath, { repoRoot: fixture.primary });
+      const own = defaultHarnessDbPath(cwd); // #2483: the executing worktree's own db
+      expect(existsSync(own), `rebuild from ${cwd} must write its own db`).toBe(true);
+      const db = openHarnessDb(own, { repoRoot: cwd });
       try {
         const rows = db
           .prepare(

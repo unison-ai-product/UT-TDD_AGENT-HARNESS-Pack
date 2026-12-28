@@ -1,7 +1,8 @@
 // A-120 共通化: lint / vmodel が各自コピペしていた frontmatter / DbC / TS module 判定を単一正本化する。
 // 配置 = src/lint (domain-boundary: lint 内 import と vmodel→lint import は許可)。
-import { basename } from "node:path";
+import { basename, isAbsolute, relative, resolve } from "node:path";
 import type ts from "typescript";
+import { citedPathExists } from "../shared/design-root.ts";
 import { normalizePath } from "../shared/source-text.ts";
 
 export { normalizePath } from "../shared/source-text.ts";
@@ -76,4 +77,20 @@ export function tableCells(line: string): string[] {
     .split("|")
     .slice(1, -1)
     .map((cell) => cell.trim().replace(/\*\*/g, ""));
+}
+
+/**
+ * evidence manifest が引用する path の実在 (G8 / G9 / G10 で共用)。repo 外へ出る path は、写す前の元の path で拒否する。
+ * `evidencePathExists` (検査4 の凍結表の resolver) が渡されたときは、それだけを使う (layer-gate-transition.md §2)。
+ */
+export function pathExistsInsideRepo(
+  repoRoot: string | undefined,
+  path: string,
+  evidencePathExists?: (path: string) => boolean,
+): boolean {
+  if (!repoRoot || !path || isAbsolute(path)) return false;
+  const resolved = resolve(repoRoot, path);
+  const rel = relative(repoRoot, resolved);
+  if (rel.startsWith("..") || isAbsolute(rel)) return false;
+  return evidencePathExists ? evidencePathExists(path) : citedPathExists(repoRoot, path);
 }

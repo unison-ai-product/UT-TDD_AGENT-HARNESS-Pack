@@ -36,7 +36,9 @@ const evidence = {
   lane,
   // F0b's sealed generation IDs contain OS-specific executable custody. This
   // CI generation ID is the common run-scoped identity joining both OS legs.
-  generation_id: `node-ci-${subject}-${runId}-${runAttempt}`,
+  // Stable for the workflow run so independently rerun OS legs can still be
+  // joined by the aggregate's existing cross-slot generation identity check.
+  generation_id: `node-ci-${subject}-${runId}`,
   sealed_generation_id: generation.receipt.generation_id,
   artifact_digest: `sha256:${generation.receipt.compiled_cli.sha256}`,
   subject_revision: subject,

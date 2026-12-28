@@ -11,9 +11,8 @@ applies_to:
     - L5
     - L6
     - L7
-    - L8
     - L9
-    - L11
+    - L10
     - L12
   drive_models:
     - Forward
@@ -31,8 +30,8 @@ decision_points:
     choose: "verify Vitest describe/it scenario IDs match the L6 design doc"
     over: "using assertion count as a proxy for test quality"
     because: "a high assertion count can still miss the scenarios the design doc requires"
-  - when: "an Issue has thorough unit tests at L7 but no L8 integration test-design doc"
-    choose: "require the L8 test-design doc as a separate paired artifact"
+  - when: "an Issue has thorough unit tests at L7 but no L9 integration test-design doc"
+    choose: "require the L9 test-design doc as a separate paired artifact"
     over: "skipping it because \"unit tests are sufficient\""
     because: "V-model requires paired artifacts at every boundary, not substitution across boundaries"
   - when: "a design doc exists but its paired test-design doc is missing"
@@ -104,15 +103,16 @@ CI runs its own authoritative step set: `.github/workflows/harness-check.yml` �
 - L6 test-design lists explicit scenario IDs that match Vitest `describe`/`it`
   names. Absence of a matching test = open obligation, not a pass.
 
-**L7 (implementation):**
+**L7 (code and unit test):**
 - Vitest assertions exercise the scenarios in the paired L6 doc.
 - No `.skip`, `todo`, or `@ts-ignore` without an Issue-linked rationale in a
   comment on the same line.
 - The PR or Issue identifies the verified subject commit and evidence.
 
-**L8-L9 (integration and system test design):**
-- L8 integration test design doc exists at `docs/test-design/L8/`.
-- L8 doc cross-references the L5 basic design section it covers.
+**L9-L10 (integration and system test design):**
+- L9 integration test design doc exists at `docs/test-design/L9/`.
+- L9 doc cross-references the L5 detailed design section it covers.
+- L10 system test design doc cross-references the L4 basic design section it covers.
 - Gate exits 1 on a seeded violation fixture (not only on green).
 
 ## Obligation absence rule
@@ -130,7 +130,7 @@ At the completion of a layer-group verification cycle, write:
 .ut-tdd/audit/<issue-number>-verification-<layer-group>.json
 {
   "issue": "<GitHub Issue number>",
-  "layer_group": "L0-L3 | L4-L6 | L7 | L8-L9",
+  "layer_group": "L0-L3 | L4-L6 | L7 | L9-L10",
   "machine_checks": "all-pass | <failing command>",
   "descent_findings": ["<finding>" | "none"],
   "substance_checked": true | false,
@@ -146,5 +146,5 @@ At the completion of a layer-group verification cycle, write:
   checks structure, not design substance.
 - Using Vitest assertion count as a proxy for test quality — verify the
   scenario IDs match the L6 design doc.
-- Skipping the L8 test-design doc because "unit tests are sufficient" —
+- Skipping the L9 test-design doc because "unit tests are sufficient" —
   V-model requires paired artifacts at every boundary.

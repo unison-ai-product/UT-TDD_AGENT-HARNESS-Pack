@@ -14,7 +14,7 @@ import {
   symlink,
 } from "./support/record-schema-update-gate-fixture.ts";
 
-// L7: docs/test-design/harness/L7-record-schema-update-gate-test-design.md (#481)。
+// L7: dev/docs/test-design/harness/L7-unit/L7-record-schema-update-gate-test-design.md (#481)。
 // 純粋・注入の fs の oracle (001〜005、011〜013)。未実装のため it。
 
 const RUNTIME = `${CONSUMER}/.ut-tdd/runtime`;

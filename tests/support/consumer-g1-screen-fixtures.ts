@@ -3,16 +3,16 @@ import { dirname, join } from "node:path";
 
 const TEMPLATE_SLOTS = [
   [
-    "docs/templates/vmodel/L1-requirements.md",
+    "product/parts/templates/design/L1-requirements.md",
     "docs/design/L1-requirements/functional-requirements.md",
   ],
-  ["docs/templates/vmodel/L2-screen-list.md", "docs/design/L2-screen/screen-list.md"],
+  ["product/parts/templates/design/L2-screen-list.md", "docs/design/L2-screen/screen-list.md"],
   [
-    "docs/templates/vmodel/L3-functional-requirements.md",
+    "product/parts/templates/design/L3-functional-requirements.md",
     "docs/design/L3-functional/functional-requirements.md",
   ],
   [
-    "docs/templates/vmodel/L12-acceptance-test-design.md",
+    "product/parts/templates/test-design/L12-acceptance-test-design.md",
     "docs/test-design/L12-acceptance-test-design.md",
   ],
 ] as const;

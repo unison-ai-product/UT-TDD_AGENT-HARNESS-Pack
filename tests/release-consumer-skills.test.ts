@@ -22,7 +22,10 @@ import {
   materializeSkillAssets,
   resolveSkillFiles,
 } from "../src/shared/embedded-skills.ts";
-import { buildSkillInjectionSet, recommendSkillsForText } from "../src/skill-engine/recommend.ts";
+import {
+  buildSkillInjectionSet,
+  recommendSkillsForText,
+} from "../src/skill-engine/recommend.ts";
 import { openHarnessDb } from "../src/state-db/index.ts";
 import { migrate } from "../src/state-db/migration.ts";
 import { rebuildHarnessDb } from "../src/state-db/projection-writer.ts";
@@ -74,13 +77,13 @@ function rmTestDist(path: string): void {
 }
 
 function trackedSkillDigests(repoRoot: string): Array<{ path: string; sha256: string }> {
-  const paths = execFileSync("git", ["-C", repoRoot, "ls-files", "skills"], {
+  const paths = execFileSync("git", ["-C", repoRoot, "ls-files", "product/parts/skills"], {
     encoding: "utf8",
   })
     .split(/\r?\n/)
     .filter((path) => /\.(md|ya?ml)$/i.test(path) && !path.endsWith(".gitkeep"));
   return paths.map((path) => ({
-    path: path.replace(/^skills\//, ""),
+    path: path.replace(/^product\/parts\/skills\//, ""),
     sha256: createHash("sha256")
       .update(readFileSync(join(repoRoot, path)))
       .digest("hex"),
@@ -145,16 +148,20 @@ describe("PR-2a release consumer skills", () => {
       outputRoot: buildRoot,
       candidateRevision,
     });
-    const trackedSkills = execFileSync("git", ["-C", repoRoot, "ls-files", "skills"], {
-      encoding: "utf8",
-    })
+    const trackedSkills = execFileSync(
+      "git",
+      ["-C", repoRoot, "ls-files", "product/parts/skills"],
+      {
+        encoding: "utf8",
+      },
+    )
       .split(/\r?\n/)
       .filter((path) => /\.(md|ya?ml)$/i.test(path) && !path.endsWith(".gitkeep"));
     const receipt = new Map(
       generation.receipt.source_files.map((file) => [file.path, file.sha256]),
     );
     const receiptSkillPaths = [...receipt.keys()]
-      .filter((path) => path.startsWith("skills/") && /\.(md|ya?ml)$/i.test(path))
+      .filter((path) => path.startsWith("product/parts/skills/") && /\.(md|ya?ml)$/i.test(path))
       .sort();
     expect(trackedSkills.length).toBeGreaterThan(0);
     expect(receiptSkillPaths).toEqual([...trackedSkills].sort());
@@ -348,7 +355,7 @@ describe("PR-2a release consumer skills", () => {
     }
   });
 
-  it("CANDIDATE-U-RCDEV-010 regression: source projection paths stay under skills/", () => {
+  it("CANDIDATE-U-RCDEV-010 regression: source projection paths stay under product/parts/skills/", () => {
     const db = openHarnessDb(":memory:");
     try {
       const rebuilt = rebuildHarnessDb({ repoRoot: process.cwd(), db, skipTokenTelemetry: true });
@@ -357,7 +364,7 @@ describe("PR-2a release consumer skills", () => {
         .prepare("SELECT path FROM automation_assets WHERE asset_type = ?")
         .all("skill") as Array<{ path: string }>;
       expect(paths.length).toBeGreaterThan(0);
-      expect(paths.every(({ path }) => path.startsWith("skills/"))).toBe(true);
+      expect(paths.every(({ path }) => path.startsWith("product/parts/skills/"))).toBe(true);
     } finally {
       db.close();
     }

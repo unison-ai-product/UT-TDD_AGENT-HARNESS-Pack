@@ -6,7 +6,7 @@ source_entries:
   - zip_entry: "vmodel-docgen-clean/templates/45_ディレクトリ構成・プロジェクト構造設計.yaml"
     sha256: "sha256:dfff2d6e4a7cd321152ef77ec14f8cb96e3ac5ed7e25c8709ad61022376d9127"
 disposition: "merge → AGENTS.md"
-port_index: docs/templates/vmodel/README.md
+port_index: product/parts/templates/README.md
 issue: <Issue 番号>
 ---
 

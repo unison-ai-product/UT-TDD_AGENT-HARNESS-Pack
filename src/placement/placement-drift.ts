@@ -1,3 +1,4 @@
+import { HOOK_COMPAT_PATHS } from "../git/logical-root-placement.ts";
 import type { LintResult } from "../lint/lint-result.ts";
 import type { PlacementRegistryPort } from "./placement-registry-port.ts";
 
@@ -20,6 +21,8 @@ export function reportPlacementDrift(input: {
   const findings: PlacementDriftFinding[] = [];
   let registryAvailable = true;
   for (const path of [...new Set(input.trackedFiles)].sort()) {
+    // hook の入口の 2 本は、完全一致だけを旧 root に残せる (repository-placement.md §4.1 の例外)。
+    if (HOOK_COMPAT_PATHS.includes(path)) continue;
     try {
       const c = input.registry.classify(path);
       if (c.status === "unplaced")

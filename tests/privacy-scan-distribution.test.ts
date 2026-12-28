@@ -30,12 +30,15 @@ import { removeTestTree } from "./support/temp-tree.ts";
 const at = "@";
 const mail = (local: string, domain: string) => [local, domain].join(at);
 const P = mail("alice", "mail-provider.jp");
-// L7 §2: tests/ ship in the Pack, so the synthetic denylist word is joined at runtime too.
+// L7 §2: dev/tests/ ship in the Pack, so the synthetic denylist word is joined at runtime too.
 const D = ["example", "private", "repo"].join("-");
 const LEAK_LINE = `${["pass", "word"].join("")} = q7w8e9r0t1y2u3`;
-const BASELINE_PATH = "docs/governance/privacy-scan-baseline.json";
+const BASELINE_PATH = "dev/docs/governance/privacy-scan-baseline.json";
 const DENYLIST = [".ut-tdd", "privacy-denylist.txt"];
 const TAG = "v0.0.0-test";
+// The fixture is in the Pack (C1) layout, so skill artifacts stay under the Pack root even when
+// the move rewrites the literals below to the source layout (#2868).
+const packPath = (path: string): string => path.replace(/^product\/parts\//, "");
 
 let authorRoot = "";
 let scratchRoot = "";
@@ -393,8 +396,10 @@ describe("privacy scan candidate oracles (distribution)", () => {
       const result = runDistribution(source, homes[state], json ? [...args, "--json"] : args);
       expect(result.status).toBe(1);
       const outputs = [result.stdout, result.stderr];
-      const written = [...walkFiles(packDir).values(), ...walkFiles(releaseDir).values()];
-      const sourceChanged = changedFiles(sourceBefore, walkFiles(source));
+      const sourceAfter = walkFiles(source);
+      const packAfter = walkFiles(packDir);
+      const written = [...packAfter.values(), ...walkFiles(releaseDir).values()];
+      const sourceChanged = changedFiles(sourceBefore, sourceAfter);
       for (const value of forbidden.slice(1)) {
         for (const text of [...outputs, ...written, ...sourceChanged.values()]) {
           expect(text).not.toContain(value);
@@ -404,7 +409,7 @@ describe("privacy scan candidate oracles (distribution)", () => {
         expect(text).not.toContain(D);
       }
       expect(readFileSync(join(source, "README.md"), "utf8")).toContain(`mentions ${D}`);
-      for (const path of [...walkFiles(source).keys(), ...walkFiles(packDir).keys()]) {
+      for (const path of [...sourceAfter.keys(), ...packAfter.keys()]) {
         expect(path.endsWith("privacy-denylist.txt"), path).toBe(false);
       }
       expect(outputs.join("\n")).toContain(
@@ -416,8 +421,8 @@ describe("privacy scan candidate oracles (distribution)", () => {
   // #1454 r1 FINDING 1 (L6 §8 / §12): a hit artifact path must not leak through the export plan,
   // the next commands, or the sync-pack evidence. #1454 r2: also when a command shell-escapes it.
   it.each([
-    { label: "plain", hitPath: `skills/${D}-note.md` },
-    { label: "shell-escaped", hitPath: `skills/$${D}-note.md` },
+    { label: "plain", hitPath: packPath(`product/parts/skills/${D}-note.md`) },
+    { label: "shell-escaped", hitPath: packPath(`product/parts/skills/$${D}-note.md`) },
   ])("U-PRIVSCAN-018 (regression): masks a hit artifact path in sync-pack output and evidence ($label)", ({
     label,
     hitPath,
@@ -458,7 +463,7 @@ describe("privacy scan candidate oracles (distribution)", () => {
     args,
   }) => {
     const home = makeHome(`b-home-${label}`, `${D}\n`);
-    const hitPath = `skills/${D}-note.md`;
+    const hitPath = packPath(`product/parts/skills/${D}-note.md`);
     const source = cleanSource(`b-source-${label}`, "plain line", {
       [hitPath]: `${LEAK_LINE}\n`,
     });
@@ -488,8 +493,8 @@ describe("privacy scan candidate oracles (distribution)", () => {
   it("U-PRIVSCAN-018 (regression): reports no artifact path when an artifact is unreadable", () => {
     const home = makeHome("u-home", `${D}\n`);
     const source = cleanSource("u-source", "plain line");
-    const hitPath = `skills/${D}-note.md`;
-    const missingPath = "skills/zz-missing-note.md";
+    const hitPath = packPath(`product/parts/skills/${D}-note.md`);
+    const missingPath = packPath("product/parts/skills/zz-missing-note.md");
     write(source, hitPath, "plain\n");
     write(source, missingPath, "plain\n");
     git(source, ["add", "--", hitPath, missingPath]);

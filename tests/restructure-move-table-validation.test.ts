@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { TreeEntry } from "../src/restructure/git-tree.ts";
-import { normalizeMovePath, validateMoveTable } from "../src/restructure/move-table-validation.ts";
+import {
+  normalizeMovePath,
+  validateMoveTable,
+} from "../src/restructure/move-table-validation.ts";
 
 const tree = [
   {
@@ -14,8 +17,8 @@ const tree = [
     mode: "100644",
     type: "blob",
     oid: "b".repeat(40),
-    path: "docs/templates/state/vmodel.json",
-    pathBytes: Buffer.from("docs/templates/state/vmodel.json"),
+    path: "product/parts/templates/state/vmodel.json",
+    pathBytes: Buffer.from("product/parts/templates/state/vmodel.json"),
   },
   {
     mode: "160000",
@@ -33,7 +36,7 @@ describe("RP move table validation", () => {
         baseCommit: "1".repeat(40),
         moves: [
           { from: "docs/templates/a.md", to: "product/templates/a.md", kind: "file" },
-          { from: "docs/templates/state", to: "product/state", kind: "dir" },
+          { from: "product/parts/templates/state", to: "product/state", kind: "dir" },
         ],
         tree,
         moveTablePath:
@@ -47,11 +50,11 @@ describe("RP move table validation", () => {
       baseCommit: "1".repeat(40),
       moves: [
         { from: "docs/templates/a.md", to: "Product/templates/a.md", kind: "file" },
-        { from: "docs/templates/state", to: "product/state", kind: "dir" },
+        { from: "product/parts/templates/state", to: "product/state", kind: "dir" },
         { from: "vendor/submodule", to: ".GITHUB/submodule", kind: "file" },
       ],
       tree,
-      moveTablePath: "docs/templates/state/table.json",
+      moveTablePath: "product/parts/templates/state/table.json",
     });
     expect(violations.map(({ rule }) => rule)).toEqual(expect.arrayContaining([3, 4, 7]));
   });

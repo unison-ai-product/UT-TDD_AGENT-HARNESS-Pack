@@ -1,4 +1,4 @@
-> **正本化済** (PLAN-REVERSE-01 で DISCOVERY-04 dogfood 実績から正本化、2026-06-04)。docs/process は forward/modes/gates の運用正本。規範変更は concept/requirements (上位正本) 先行 → 本 dir へ反映する。
+> **正本化済** (PLAN-REVERSE-01 で DISCOVERY-04 dogfood 実績から正本化、2026-06-04)。dev/docs/process は forward/modes/gates の運用正本。規範変更は concept/requirements (上位正本) 先行 → 本 dir へ反映する。
 
 # Forward ワークフロー概要 (V-model L0-L14)
 
@@ -45,7 +45,7 @@ L6 機能設計
 
 ## 4. V-pair ペア表 (左腕 ⇔ 右腕、正規式モデル PLAN-RECOVERY-02)
 
-各 V-pair は対応する **検証本質** (環境・データ実在性) を持つ。番号・既存ペアは据え置き (非破壊の追加・明確化)。
+各 V-pair は対応する **検証本質** (環境・データ実在性) を持つ。2026-06-04 の整理の時点では番号と既存ペアを据え置いた (非破壊の追加・明確化)。現行の番号は下の表のとおり。
 
 | 左腕 (設計層) | ③ テスト設計 (左で作成・凍結) | V-pair (右腕・実施工程) | 検証本質 (データ実在性) |
 |--------------|------------------------------|-------------------------|-------------------------|
@@ -62,8 +62,8 @@ L6 機能設計
 > **正規式モデルの要点 (PLAN-RECOVERY-02、2026-06-04 PO 確定)**:
 > - **L0 企画 ⇔ 価値検証**: 従来ペア無しだった穴を埋める。G0.5 + L14→L0 feedback で企画目的の価値実現を検証。
 > - **谷 = 3 点合算 (L6→単体テスト→L7、最小単位)**: L7 実装は L6 設計 ① + 単体テスト設計 ③ を見て、単体テストを先に具体化 (TDD red) → コード ② を実装。単体テストの居場所は谷 (L6⇔L7、表記 `layer:L6/executed_at:L7`)。
-> - **右腕 = データ実在性エスカレーション** (右腕工程順 L8→L14): 合成/テストデータ (単体→結合 L8→総合 L9) → 本番実データ (**実データ検証=画面 L10** が先 → **本番受入=要件 L12** が後) → 運用 L14 (実データ×時間) → 価値 (実成果)。
-> - **L2 = L1 のフェーズ分離**: 画面要求→要求/要件 (L1→L3)、画面詳細→L5。L2⇔L10 の右腕は「ワイヤーモック自体」で独立 test-design doc は作らない (mock が ③ を兼ねる、欠落でなく設計意図)。
+> - **右腕 = データ実在性エスカレーション** (右腕工程順 L8→L14): 合成/テストデータ (単体→結合 L9→総合 L10) → 本番実データ (**実データ検証=画面 L11** が先 → **本番受入=要件 L12** が後) → 運用 L14 (実データ×時間) → 価値 (実成果)。
+> - **L2 = L1 のフェーズ分離**: 画面要求→要求/要件 (L1→L3)、画面詳細→L5。L2⇔L11 の右腕は「ワイヤーモック自体」で独立 test-design doc は作らない (mock が ③ を兼ねる、欠落でなく設計意図)。
 > - **L7 (谷) / L13 デプロイ後検証**: L7 は谷 (①③ を受け 3 点合算で ②④ を作る)、L13 は L12 の続き (実環境 smoke、直接の左腕ペアなし)。
 
 ---
@@ -75,7 +75,7 @@ L6 機能設計
 | ① 設計 | 文書 | `docs/design/` |
 | ② 実装コード | コード | `src/` |
 | ③ テスト設計 | 文書 | `docs/test-design/` |
-| ④ テストコード | コード | `tests/` |
+| ④ テストコード | コード | `dev/tests/` |
 
 ① と ③ を同一文書に混在させない (AP-1/AP-2)。
 ③ と ④ も同一ファイルに混在させない (AP-3)。
@@ -108,8 +108,9 @@ L6 機能設計
 | G5 | L5 完了 | D-API/D-DB/D-CONTRACT ⇔ 結合テスト設計 凍結 (API/Schema Freeze) |
 | G6 | L6 完了 | 関数 signature + WBS ⇔ 単体テスト設計 凍結 |
 | G7 | L7 完了 | 4 artifact trace (必須 8 directed edge + coverage ≥ 80%) |
-| G8-G9 | L9/L10 完了 | 結合・システムテスト品質 |
-| G10-G14 | L10-L14 完了 | UX / UAT / デプロイ / 運用品質 |
+| G8 | L8 完了 | 設計差分の突合 (discrepancy register) |
+| G9-G10 | L9/L10 完了 | 結合・システムテスト品質 |
+| G11-G14 | L11-L14 完了 | UX / デプロイ・受入 (UAT を含む) / デプロイ後検証 / 運用品質 |
 
 詳細な fail-close 条件は requirements v1.2 §2.2。
 
@@ -130,8 +131,8 @@ Forward 降下は **二層**で回す (定義正本 = concept §10.2、PLAN-RECO
 
 この forward 定義は **正本化済** (PLAN-REVERSE-01、2026-06-04)。以下は carry として今後の PLAN で扱う。
 
-- 各 mode (Scrum / Reverse / Discovery / Recovery / Add-feature) の詳細 → `docs/process/modes/`
-- gate の機械検証条件 → `docs/process/gates.md`
+- 各 mode (Scrum / Reverse / Discovery / Recovery / Add-feature) の詳細 → `dev/docs/process/modes/`
+- gate の機械検証条件 → `dev/docs/process/gates.md`
 - drive 別 (be/fe/db/fullstack/agent) の挙動差異 → concept v3.1 §3.7 を参照
 
 詳細メカニクスは carry として残す (内容は消さない)。

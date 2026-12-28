@@ -38,9 +38,9 @@ describe("collectRelationGraphProjection (U-RELGRAPH-001..003)", () => {
       ],
       testDesignDocs: [{ id: "L7-unit", path: "docs/test-design/.../L7-unit.md" }],
       sourceFiles: [
-        { path: "src/lint/relation-graph.ts", tests: ["tests/relation-graph.test.ts"] },
+        { path: "src/lint/relation-graph.ts", tests: ["dev/tests/relation-graph.test.ts"] },
       ],
-      tests: [{ path: "tests/relation-graph.test.ts" }],
+      tests: [{ path: "dev/tests/relation-graph.test.ts" }],
     };
 
     const projection: SidecarRelationGraphProjection = collectRelationGraphProjection(input);
@@ -52,7 +52,7 @@ describe("collectRelationGraphProjection (U-RELGRAPH-001..003)", () => {
     expect(ids).toContain("design:module-drift");
     expect(ids).toContain("test-design:L7-unit");
     expect(ids).toContain("source:src/lint/relation-graph.ts");
-    expect(ids).toContain("test:tests/relation-graph.test.ts");
+    expect(ids).toContain("test:dev/tests/relation-graph.test.ts");
 
     // (kind,id,path) 重複行ゼロ
     const rowKeys = projection.nodes.map((n) => `${n.kind}|${n.id}|${n.path ?? ""}`);
@@ -69,7 +69,7 @@ describe("collectRelationGraphProjection (U-RELGRAPH-001..003)", () => {
     expect(edges).toContain(
       edgeKey(
         "source:src/lint/relation-graph.ts",
-        "test:tests/relation-graph.test.ts",
+        "test:dev/tests/relation-graph.test.ts",
         "covered-by",
       ),
     );
@@ -203,9 +203,9 @@ describe("analyzeRelationImpact (U-RELGRAPH-004..006)", () => {
     const projection = collectRelationGraphProjection({
       plans: [{ id: "PLAN-L7-32", generates: ["src/lint/relation-graph.ts"] }],
       sourceFiles: [
-        { path: "src/lint/relation-graph.ts", tests: ["tests/relation-graph.test.ts"] },
+        { path: "src/lint/relation-graph.ts", tests: ["dev/tests/relation-graph.test.ts"] },
       ],
-      tests: [{ path: "tests/relation-graph.test.ts" }],
+      tests: [{ path: "dev/tests/relation-graph.test.ts" }],
     });
 
     const result = analyzeRelationImpact({
@@ -230,7 +230,7 @@ describe("analyzeRelationImpact (U-RELGRAPH-004..006)", () => {
 
     // edge を辿った波及先に sibling test と owning PLAN が含まれる
     const impactedIds = result.impacted.map((n) => n.id);
-    expect(impactedIds).toContain("test:tests/relation-graph.test.ts");
+    expect(impactedIds).toContain("test:dev/tests/relation-graph.test.ts");
     expect(impactedIds).toContain("plan:PLAN-L7-32");
   });
 
@@ -341,9 +341,9 @@ describe("analyzeRelationImpact (U-RELGRAPH-004..006)", () => {
   it("U-RELGRAPH-006: projection coverage 欠落 (graph projection なし / stale edge) は ok=false + finding、analyzeChangeImpact へ無音 fallback しない", () => {
     const projection = collectRelationGraphProjection({
       sourceFiles: [
-        { path: "src/lint/relation-graph.ts", tests: ["tests/relation-graph.test.ts"] },
+        { path: "src/lint/relation-graph.ts", tests: ["dev/tests/relation-graph.test.ts"] },
       ],
-      tests: [{ path: "tests/relation-graph.test.ts" }],
+      tests: [{ path: "dev/tests/relation-graph.test.ts" }],
     });
 
     // (a) 変更 path が projection node に無い → missing-projection finding + ok=false
@@ -362,7 +362,7 @@ describe("analyzeRelationImpact (U-RELGRAPH-004..006)", () => {
         ...projection.edges,
         {
           from: "source:src/lint/relation-graph.ts",
-          to: "test:tests/ghost.test.ts",
+          to: "test:dev/tests/ghost.test.ts",
           kind: "covered-by" as const,
         },
       ],
@@ -379,15 +379,16 @@ describe("analyzeRelationImpact (U-RELGRAPH-004..006)", () => {
 describe("exportRelationDiagram (U-RELGRAPH-007..008)", () => {
   it("U-RELGRAPH-007: 同一 snapshot が決定的 Mermaid (安定 node 順 / 安定 edge label / raw evidence payload なし) を出力", () => {
     const SECRET = ["sk", "live", "raw", "evidence"].join("-");
+    const TEST_NODE = `test_${"dev/tests/relation-graph.test.ts".replace(/[^A-Za-z0-9]/g, "_")}`;
     const snapshot = collectRelationGraphProjection({
       requirements: [{ id: "FR-L1-18" }],
       plans: [
         { id: "PLAN-L7-36", requirements: ["FR-L1-18"], generates: ["src/lint/relation-graph.ts"] },
       ],
       sourceFiles: [
-        { path: "src/lint/relation-graph.ts", tests: ["tests/relation-graph.test.ts"] },
+        { path: "src/lint/relation-graph.ts", tests: ["dev/tests/relation-graph.test.ts"] },
       ],
-      tests: [{ path: "tests/relation-graph.test.ts" }],
+      tests: [{ path: "dev/tests/relation-graph.test.ts" }],
       verificationEvidence: [
         {
           id: "VP-raw",
@@ -411,14 +412,13 @@ describe("exportRelationDiagram (U-RELGRAPH-007..008)", () => {
       '  plan_PLAN_L7_36["plan:PLAN-L7-36"]',
       '  requirement_FR_L1_18["requirement:FR-L1-18"]',
       '  source_src_lint_relation_graph_ts["source:src/lint/relation-graph.ts"]',
-      '  test_tests_relation_graph_test_ts["test:tests/relation-graph.test.ts"]',
+      `  ${TEST_NODE}["test:dev/tests/relation-graph.test.ts"]`,
       '  verification_profile_VP_raw["verification-profile:VP-raw"]',
       "  plan_PLAN_L7_36 -->|derives-from| requirement_FR_L1_18",
       "  plan_PLAN_L7_36 -->|generates| source_src_lint_relation_graph_ts",
-      "  source_src_lint_relation_graph_ts -->|covered-by| test_tests_relation_graph_test_ts",
+      `  source_src_lint_relation_graph_ts -->|covered-by| ${TEST_NODE}`,
     ]);
-    expect(a.content).not.toContain(SECRET);
-    expect(a.content).not.toContain("rawMcpResponse");
+    for (const hidden of [SECRET, "rawMcpResponse"]) expect(a.content).not.toContain(hidden);
   });
 
   it("U-RELGRAPH-008: DOT/D2 を adapter 未インストールで要求すると unavailable-adapter finding、暗黙インストール/実行しない", () => {
@@ -486,7 +486,7 @@ describe("collectVerificationEvidenceProjection (U-RELGRAPH-009..010)", () => {
             finding_type: "tools-list",
             severity: "info",
             subject_id: "playwright-mcp",
-            path: "docs/test-design/harness/L8-integration-test-design.md",
+            path: "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md",
             status: "open",
             digest: "tools available",
           },

@@ -472,12 +472,12 @@ describe("consumer G1 screen namespace (issue #1273)", () => {
     const root = fixtureRoot();
     writeFixtureDoc(
       root,
-      "docs/design/harness/L1-requirements/business-requirements.md",
+      "dev/docs/design/harness/L1-requirements/business-requirements.md",
       "| BR-01 | Business requirement |\n",
     );
     writeFixtureDoc(
       root,
-      "docs/design/harness/L1-requirements/functional-requirements.md",
+      "dev/docs/design/harness/L1-requirements/functional-requirements.md",
       "| **FR-L1-01** | P0 |\n",
     );
     const baseScreen = [
@@ -492,7 +492,11 @@ describe("consumer G1 screen namespace (issue #1273)", () => {
       "| **PM-01** | BR-01 / FR-L1-01 |",
       "### §5.6 Details",
     ].join("\n");
-    writeFixtureDoc(root, "docs/design/harness/L1-requirements/screen-requirements.md", baseScreen);
+    writeFixtureDoc(
+      root,
+      "dev/docs/design/harness/L1-requirements/screen-requirements.md",
+      baseScreen,
+    );
 
     const loadedBase = loadG1TraceDocs(root);
     const baseResult = analyzeG1Trace(loadedBase);

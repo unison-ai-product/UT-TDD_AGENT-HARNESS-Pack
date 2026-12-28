@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { type HarnessDb, openHarnessDb, upsertRow } from "../src/state-db/index.ts";
 import { migrate } from "../src/state-db/migration.ts";
-import { projectModelEvaluations, projectTokenUsage } from "../src/state-db/projection-writer.ts";
+import * as projectionWriter from "../src/state-db/projection-writer.ts";
 import {
   claudeProjectSlug,
   codexSessionBelongsToRepo,
@@ -27,7 +27,6 @@ import {
   resolveClaudeProjectDir,
   summarizeRunUsage,
 } from "../src/state-db/token-tracker.ts";
-import { MODEL_IDS } from "../src/team/model-policy.ts";
 
 describe("computeClaudeCostUsd", () => {
   it("computes cost from CLAUDE_PRICING (input + cache multipliers + output)", () => {
@@ -116,7 +115,8 @@ describe("computeCodexCostUsd (OPENAI_PRICING, 公式単価)", () => {
     ).toBeCloseTo(0.0175, 6);
     expect(
       computeCodexCostUsd({
-        model: MODEL_IDS.codex.frontier,
+        // 費用は記録済みの世代付き ID で引く。系列名は価格表に無い (L6 codex-model-series-resolution §7)。
+        model: "gpt-6.1-sol",
         inputTokens: 1_000,
         cachedInputTokens: 0,
         outputTokens: 1_000,
@@ -732,7 +732,7 @@ describe("projectTokenUsage + projectModelEvaluations (token efficiency)", () =>
         },
       });
       // token row from token-tracker (output 1000, cost 0.05)
-      projectTokenUsage(db, [
+      projectionWriter.projectTokenUsage(db, [
         {
           runtime: "claude",
           model: "claude-opus-4-8",
@@ -746,7 +746,7 @@ describe("projectTokenUsage + projectModelEvaluations (token efficiency)", () =>
         },
       ]);
 
-      projectModelEvaluations(db, root);
+      projectionWriter.projectModelEvaluations(db, root);
 
       const row = db
         .prepare("SELECT * FROM model_evaluations WHERE model = ?")
@@ -784,7 +784,7 @@ describe("projectTokenUsage + projectModelEvaluations (token efficiency)", () =>
           evidence_path: "",
         },
       });
-      projectTokenUsage(db, [
+      projectionWriter.projectTokenUsage(db, [
         {
           runtime: "codex",
           model: "gpt-5.4-codex",
@@ -798,7 +798,7 @@ describe("projectTokenUsage + projectModelEvaluations (token efficiency)", () =>
         },
       ]);
 
-      projectModelEvaluations(db, root);
+      projectionWriter.projectModelEvaluations(db, root);
       const row = db
         .prepare("SELECT * FROM model_evaluations WHERE model = ?")
         .get("gpt-5.4-codex") as Record<string, number | null>;
@@ -824,7 +824,7 @@ describe("projectTokenUsage + projectModelEvaluations (token efficiency)", () =>
     };
     try {
       migrate(db);
-      projectTokenUsage(
+      projectionWriter.projectTokenUsage(
         wrappedDb,
         Array.from({ length: 25 }, (_, i) => ({
           runtime: "codex",
@@ -865,7 +865,7 @@ describe("projectTokenUsage + projectModelEvaluations (token efficiency)", () =>
     try {
       migrate(db);
       expect(() =>
-        projectTokenUsage(wrappedDb, [
+        projectionWriter.projectTokenUsage(wrappedDb, [
           {
             runtime: "claude",
             model: "claude-opus-4-8",
@@ -900,7 +900,7 @@ describe("projectTokenUsage + projectModelEvaluations (token efficiency)", () =>
     const db = openHarnessDb(":memory:");
     try {
       migrate(db);
-      projectTokenUsage(db, [
+      projectionWriter.projectTokenUsage(db, [
         {
           runtime: "claude",
           model: "claude-opus-4-8",
@@ -913,7 +913,7 @@ describe("projectTokenUsage + projectModelEvaluations (token efficiency)", () =>
           costUsd: 0.01,
         },
       ]);
-      projectModelEvaluations(db, root);
+      projectionWriter.projectModelEvaluations(db, root);
       const count = (
         db.prepare("SELECT COUNT(*) AS n FROM model_evaluations").get() as { n: number }
       ).n;

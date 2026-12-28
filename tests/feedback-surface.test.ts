@@ -118,14 +118,52 @@ describe("takeover feedback surface (PLAN-L7-110)", () => {
           computed_at: "2026-06-23T00:00:00.000Z",
         },
       });
+      upsertRow(db, {
+        table: "quality_signals",
+        primaryKey: "signal_id",
+        row: {
+          signal_id: "skill:PLAN-Q:demo:acceptance_rate",
+          source: "test-legacy-row",
+          subject_id: "PLAN-Q",
+          metric: "skill_acceptance_rate",
+          value: 0,
+          threshold: 1,
+          status: "warn",
+          computed_at: "2026-06-23T00:00:00.000Z",
+        },
+      });
+      upsertRow(db, {
+        table: "quality_signals",
+        primaryKey: "signal_id",
+        row: {
+          signal_id: "quality:PLAN-Q:ordinary-warning",
+          source: "test",
+          subject_id: "PLAN-Q",
+          metric: "ordinary_warning_signal",
+          value: 1,
+          threshold: 0,
+          status: "warn",
+          computed_at: "2026-06-23T00:00:00.000Z",
+        },
+      });
 
       const result = selectTakeoverFeedback(db);
-      expect(result.total).toBe(1);
-      expect(result.items).toEqual([]);
-      expect(result.byBucket.telemetry).toBe(1);
-      expect(result.bySeverity.warn).toBe(1);
+      expect(result.total).toBe(3);
+      expect(result.byBucket.actionable).toBe(1);
+      expect(result.items).toContainEqual(
+        expect.objectContaining({
+          signal_type: "ordinary_warning_signal",
+          severity: "warn",
+          bucket: "actionable",
+        }),
+      );
+      expect(result.byBucket.telemetry).toBe(2);
+      expect(result.bySeverity.warn).toBe(3);
       expect(result.telemetryBySignal.skill_firing_rate).toBe(1);
-      expect(renderTakeoverFeedback(result)).toContain("telemetry summarized: skill_firing_rate=1");
+      expect(result.telemetryBySignal.skill_acceptance_rate).toBe(1);
+      expect(renderTakeoverFeedback(result)).toContain(
+        "telemetry summarized: skill_acceptance_rate=1 skill_firing_rate=1",
+      );
 
       // read-only 契約: surface は feedback_events を書かない。
       const inbox = (db.prepare("SELECT COUNT(*) AS n FROM feedback_events").get() as { n: number })

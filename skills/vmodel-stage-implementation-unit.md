@@ -6,7 +6,7 @@ applies_to:
   layers:
     - L6
     - L7
-    - L8
+    - L9
   drive_models:
     - Forward
     - Add-feature
@@ -29,7 +29,7 @@ decision_points:
     choose: "check a concrete trigger first — cyclomatic complexity above ~15 per function, duplicate-code rate above ~5%, unit-test suite runtime crossing its budget, or a module with 2 of its last 3 changes causing a regression — before filing the refactor step"
     over: "refactoring on an unmeasured 'this looks messy' judgement in the middle of feature work"
     because: "refactor triggers in this stage are explicit, measured thresholds tied to a lint/duplication/CI-timing/change-failure signal, not a qualitative impression; refactoring without a measured trigger risks silently mixing structural change into feature work with no accountable threshold to point to later."
-  - when: "A unit test that traces to an L5 decision-table rule or output condition passes on its very first run against L7 implementation, with no prior observed failure."
+  - when: "A unit test that traces to an L5 decision-table rule or output condition passes on its very first run against the code written at L7, with no prior observed failure."
     choose: "treat it under the Red-first rule: the test must have been written and confirmed Red before the implementation existed, and an unexplained first-run pass must be investigated (vacuous assertion, or the behaviour already existed) before being accepted as verification of the L5 rule"
     over: "accepting a first-run green unit test at face value as evidence the L5 decision-table rule is satisfied"
     because: "this stage's apex-of-the-V obligation is the TDD closure between test implementation and implementation; a test that never went Red carries none of the design-signal value the closure exists to produce, no matter how correct the eventual assertion looks."
@@ -37,11 +37,11 @@ decision_points:
     choose: "reject it against the mechanical class/method checklist (flag argument → split method or use an enum/strategy; else-nesting → guard clause plus early return) before accepting the code as a correct implementation of the L5 spec"
     over: "accepting it because the tests pass and the code 'reads fine' on inspection"
     because: "the class/method design norms are written to be judged mechanically, independent of whether the current test suite happens to pass — a flag argument or nested happy path is a structural design defect in its own right, and passing tests do not certify structural conformance."
-  - when: "L7 implementation is about to persist data produced or transformed by an AI/LLM output."
+  - when: "Code written at L7 is about to persist data produced or transformed by an AI/LLM output."
     choose: "route the AI output through JSON output → schema validation → domain factory (create()) → repository, treating the AI output as untrusted for the whole path"
     over: "letting the generating agent or its output call the repository/DB layer directly, reasoning that the schema already validated the JSON once"
     because: "the domain-implementation policy's AI-boundary rule requires validated-JSON → domain → repository as the one enforcement point; a direct DB write from AI output — even after schema validation — bypasses the invariant enforcement that only the domain factory actually performs."
-  - when: "A PLAN reaches trace-freeze after L7 implementation and unit-test execution."
+  - when: "A PLAN reaches trace-freeze after coding and unit-test execution at L7."
     choose: "block trace-freeze until the coding-standard CI gates (lint/format, unit test plus its coverage threshold, doc/ID-link validation, dependency and secret scanning) are all green, AND the executed unit-test results are checked to actually verify the paired L5 detailed-design items they trace to — not merely that tests exist and pass"
     over: "treating a green CI run alone as sufficient evidence the implementation satisfies the L5 spec"
     because: "the test plan pairs unit-test level explicitly against detailed design as its verification target; a green gate is structural governance, not substance, and accepting it as substance reproduces the coverage-is-not-verification-of-content failure this harness's own verification discipline exists to prevent."
@@ -50,8 +50,8 @@ decision_points:
 # vmodel stage implementation unit
 
 What the implementation / test-implementation / unit-test stage (the apex of
-the V, L6 unit-test authoring meeting L7 implementation meeting L8 unit-test
-execution) must respect and produce before a PLAN can cross trace-freeze.
+the V, where L6 unit-test authoring meets coding and unit-test execution at
+L7) must respect and produce before a PLAN can cross trace-freeze.
 This skill governs the stage's required conformance — coding standards, the
 domain-implementation and class/method norms, the TDD closure at the apex,
 what unit-test execution must actually verify, and when a measured refactor
@@ -60,7 +60,7 @@ on (see Boundary section).
 
 ## When to load this skill
 
-- Crossing pair-freeze into L7 implementation for a Forward or Add-feature
+- Crossing pair-freeze to start coding at L7 for a Forward or Add-feature
   PLAN, or performing a Reverse back-fill.
 - Writing or reviewing a value object, entity, or aggregate root during L7.
 - A code review is checking class/method shape (argument count, control
@@ -119,7 +119,7 @@ over double negatives. Fail fast on an invalid state.
 
 **Methods**: single responsibility, one abstraction level; ~20-30 lines
 before extraction (a target, not an upper limit; the limits live in the
-"量・分割・Refactor の目安" section of `docs/governance/coding-rules.md`); cap arguments at ~3 (collapse into a value/parameter
+"量・分割・Refactor の目安" section of `dev/docs/governance/coding-rules.md`); cap arguments at ~3 (collapse into a value/parameter
 object beyond that); no boolean flag arguments (split the method, or use an
 enum/strategy); command-query separation; prefer purity, push I/O to the
 boundary.
@@ -234,7 +234,7 @@ choosing to refactor because code "looks wrong."
   This skill is downstream of that decision: once the decision to write
   code is made, this skill governs its shape, invariant placement, and
   verification obligation. The hardcode-relocation decision point in this
-  skill is the L7-implementation-time application of `code-minimalism`'s
+  skill is the application, while coding at L7, of `code-minimalism`'s
   Section 3 hardcode-smell list.
 - **`design-principles-pillars`** is this skill's direct upstream source —
   the seven pillars, the domain-implementation policy, and the class/method

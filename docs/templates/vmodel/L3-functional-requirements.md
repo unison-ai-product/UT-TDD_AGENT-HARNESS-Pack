@@ -10,8 +10,8 @@ source_entries:
     sha256: "sha256:91d3af66e4038bfd00632a5b2d549367f1075db0860664b006821478cc3441ad"
   - zip_entry: "vmodel-docgen-clean/templates/43_要求・要件一覧(管理台帳).yaml"
     sha256: "sha256:5563c21b414683ff856363b6fccd936947564b71214abfab9acb780a54420040"
-disposition_target: "docs/design/harness/L3-functional/"
-pair_artifact: docs/test-design/harness/L7-release-consumer-dev-start-test-design.md
+disposition_target: "dev/docs/design/harness/L3-functional/"
+pair_artifact: dev/docs/test-design/harness/L7-unit/L7-release-consumer-dev-start-test-design.md
 issue: <Issue 番号>
 ---
 

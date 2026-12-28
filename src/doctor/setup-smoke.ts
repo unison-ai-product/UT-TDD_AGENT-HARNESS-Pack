@@ -6,6 +6,7 @@ import {
   parseHookInvocation,
 } from "../lint/hook-invocation.ts";
 import { guardBootstrapHookArgs } from "../lint/project-hook.ts";
+import { SETUP_SMOKE_REQUIRED_FILES } from "../setup/consumer-removed-files.ts";
 
 export interface SetupSmokeDeps {
   repoRoot: string;
@@ -17,16 +18,6 @@ interface SetupSmokeCheck {
   ok: boolean;
   message: string;
 }
-
-const SETUP_SMOKE_REQUIRED_FILES = [
-  ".ut-tdd/bin/ut-tdd.mjs",
-  "AGENTS.md",
-  "CLAUDE.md",
-  ".claude/CLAUDE.md",
-  ".claude/settings.json",
-  ".codex/config.toml",
-  ".codex/hooks.json",
-] as const;
 
 const nativeInvocation = (...suffix: string[]) => ({
   executable: "node",
@@ -160,14 +151,15 @@ export function checkSetupSmoke(deps: SetupSmokeDeps): { ok: boolean; messages: 
     });
   }
   // CodexにはSubagentStop surfaceがないため、このcommandはClaude側のnative launcher契約にのみ存在する。
-  const combinedCommands = [...(claudeInvocations ?? []), ...(codexInvocations ?? [])].map(
-    (invocation) => invocation.display,
-  );
+  // 利用者が足した hook は対象にしない。harness を呼ぶ hook だけが launcher 経由であることを見る。
+  const harnessCommands = [...(claudeInvocations ?? []), ...(codexInvocations ?? [])]
+    .map((invocation) => invocation.display)
+    .filter((command) => /\but-tdd\b/i.test(command));
   checks.push({
     name: "portable-hook-paths",
     ok:
-      combinedCommands.length > 0 &&
-      combinedCommands.every(
+      harnessCommands.length > 0 &&
+      harnessCommands.every(
         (command) =>
           command.includes(".ut-tdd/bin/ut-tdd.mjs") &&
           !command.includes("$CLAUDE_PROJECT_DIR") &&

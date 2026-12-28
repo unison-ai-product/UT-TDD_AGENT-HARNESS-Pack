@@ -10,21 +10,21 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { gitTextTrimmed as git } from "../support/git.ts";
-import {
-  createCleanPack,
-  createConsumerProject,
-  fixtureRoots,
-  removeFixtureTree,
-  setupConsumerFromPack,
-  writeConsumerRuntimeInput,
-} from "../support/pack-consumer-runtime.ts";
 import {
   createSmallAttestationInput,
   createVersionBInput,
   WORKTREE_RUNTIME_TAG_B,
   writeReleaseFromInput,
 } from "./consumer-worktree-runtime-release-fixture.ts";
+import { gitTextTrimmed as git } from "./git.ts";
+import {
+  createConsumerProject,
+  createReadOnlyCleanPack,
+  fixtureRoots,
+  removeFixtureTree,
+  setupConsumerFromPack,
+  writeConsumerRuntimeInput,
+} from "./pack-consumer-runtime.ts";
 
 export {
   WORKTREE_RUNTIME_TAG,
@@ -97,7 +97,7 @@ export function runtimeIdentity(root: string): Record<string, string> {
 export async function createConsumerWorktreeRuntimeFixture(
   extraLinkedIds: readonly string[] = [],
 ): Promise<ConsumerWorktreeRuntimeFixture> {
-  const pack = createCleanPack();
+  const pack = createReadOnlyCleanPack();
   const main = createConsumerProject("fixture/consumer-worktree-runtime");
   const rawInputPath = await writeConsumerRuntimeInput(pack, main);
   const inputPath = join(main, "consumer-runtime-input-small.json");

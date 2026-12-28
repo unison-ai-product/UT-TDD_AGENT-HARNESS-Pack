@@ -10,6 +10,7 @@ import {
   loadCodexHookAdapterInput,
 } from "../src/lint/codex-hook-adapter.ts";
 import {
+  CODEX_AGENT_MATCHER,
   CODEX_DEFERRED_SURFACE as CODEX_DEFERRED_SURFACE_POLICY,
   CODEX_NOT_APPLICABLE as CODEX_NOT_APPLICABLE_POLICY,
   CODEX_REQUIRED as CODEX_REQUIRED_POLICY,
@@ -29,6 +30,7 @@ import { analyzeReadability } from "../src/lint/readability.ts";
 import { evaluateAgentGuard } from "../src/runtime/agent-guard.ts";
 import { evaluateWorkGuard } from "../src/runtime/work-guard.ts";
 import { BUILTIN_GITHUB_TEMPLATES } from "../src/setup/templates.ts";
+import { seedLunaSpawnRecord } from "./support/codex-spawn-record.ts";
 import { describe, expect, heavyAfterAll, heavyBeforeAll, it } from "./support/hook-bounds.ts";
 import {
   createCleanPack,
@@ -55,7 +57,7 @@ function validCodexHooks(): Record<string, unknown> {
           hooks: [{ type: "command", command: cmd("work-guard") }],
         },
         {
-          matcher: "spawn_agent|spawn_agents_on_csv",
+          matcher: CODEX_AGENT_MATCHER,
           hooks: [{ type: "command", command: cmd("agent-guard") }],
         },
       ],
@@ -297,7 +299,7 @@ describe("codex-hook-adapter — Codex hooks.json parity (PLAN-L7-139, PLAN-L7-6
     expect(CODEX_DEFERRED_SURFACE).toEqual([]);
     expect(CODEX_REQUIRED.find((hook) => hook.id === "agent-guard")).toMatchObject({
       event: "PreToolUse",
-      matcher: "spawn_agent|spawn_agents_on_csv",
+      matcher: CODEX_AGENT_MATCHER,
     });
     expect(analyzeCodexHookAdapter({ codexHooksJson: json(validCodexHooks()) }).ok).toBe(true);
   });
@@ -589,10 +591,10 @@ describe("codex-hook-adapter — Codex hooks.json parity (PLAN-L7-139, PLAN-L7-6
       expect(sessionLogLines(unrootedSessionId).length - unrootedBefore).toBe(0);
     }, 420_000);
 
-    it("U-CXHOOKCMD-004: work-guard/agent-guard は foreign 編集を block し、自 session のファイルと汎用の型の spawn は pass する", () => {
+    it("U-CXHOOKCMD-004: work-guard/agent-guard は foreign 編集を block し、自 session のファイルと最新モデルの spawn は pass する", () => {
       const subdirectory = join(consumer, "subdir");
       const workGuardCommand = commandFor("PreToolUse", "apply_patch|write_file");
-      const agentGuardCommand = commandFor("PreToolUse", "spawn_agent|spawn_agents_on_csv");
+      const agentGuardCommand = commandFor("PreToolUse", CODEX_AGENT_MATCHER);
       const postToolUseCommand = commandFor(
         "PostToolUse",
         "apply_patch|write_file|exec_command|local_shell|Bash",
@@ -660,31 +662,25 @@ describe("codex-hook-adapter — Codex hooks.json parity (PLAN-L7-139, PLAN-L7-6
         ).toBe(0);
       }
 
-      const disallowedSpawn = spawnCodexHookCommand(agentGuardCommand, {
-        cwd: consumer,
-        input: JSON.stringify({
-          session_id: "cxhookcmd-004-agent",
-          tool_name: "spawn_agent",
-          tool_input: { subagent_type: "general-purpose" },
-        }),
-        env: { CLAUDE_PROJECT_DIR: consumer, UT_TDD_PROJECT_DIR: consumer },
-      });
-      expect(disallowedSpawn.status).toBe(2);
-
-      // model を指定しない spawn は、汎用の型でも block する (#1002)。許可された汎用の型 + 明示 model の spawn は pass する。
-      const allowlistedSpawn = spawnCodexHookCommand(agentGuardCommand, {
-        cwd: consumer,
-        input: JSON.stringify({
-          session_id: "cxhookcmd-004-agent-ok",
-          tool_name: "spawn_agent",
-          tool_input: { subagent_type: "general-purpose", model: "haiku" },
-        }),
-        env: { CLAUDE_PROJECT_DIR: consumer, UT_TDD_PROJECT_DIR: consumer },
-      });
-      expect(
-        allowlistedSpawn.status,
-        `${allowlistedSpawn.stdout}\n${allowlistedSpawn.stderr}`,
-      ).toBe(0);
+      const homeEnv = seedLunaSpawnRecord(consumer);
+      const spawnAgent = (toolInput: Record<string, string>) =>
+        spawnCodexHookCommand(agentGuardCommand, {
+          cwd: consumer,
+          input: JSON.stringify({
+            session_id: "cxhookcmd-004-agent",
+            tool_name: "collaborationspawn_agent",
+            tool_input: { fork_turns: "none", ...toolInput },
+          }),
+          env: {
+            CLAUDE_PROJECT_DIR: consumer,
+            UT_TDD_PROJECT_DIR: consumer,
+            ...homeEnv,
+          },
+        });
+      expect(spawnAgent({}).status).toBe(2);
+      expect(spawnAgent({ model: "gpt-5.6-luna" }).status).toBe(2);
+      const latestSpawn = spawnAgent({ model: "gpt-6-luna" });
+      expect(latestSpawn.status, `${latestSpawn.stdout}\n${latestSpawn.stderr}`).toBe(0);
     }, 420_000);
 
     it("U-CXHOOKCMD-005: consumer launcher は active runtime 不在時、session hook は exit 0 で案内する", () => {

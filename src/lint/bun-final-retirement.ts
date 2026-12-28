@@ -1,47 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { gitObjectIdSchema } from "../schema/node-slice-admission.ts";
-import {
-  collectNodeBanFindings,
-  loadNodeBanDocuments,
-  type NodeBanAuditReceipt,
-  type NodeBanF0cAggregateBinding,
-  type NodeBanGenerationBinding,
-  verifyNodeBanAuditReceipt,
-} from "./bun-permanent-ban.ts";
-import {
-  admitNodeGenerationAggregate,
-  type NodeGenerationCiEvidence,
-} from "./node-generation-ci-policy.ts";
+import { logicalName } from "../shared/logical-scan.ts";
+import { collectNodeBanFindings, loadNodeBanDocuments } from "./bun-permanent-ban.ts";
 
-const RAW_REVISION = /^[0-9a-f]{40}$/;
-const PREFIXED_REVISION = /^git-sha1:([0-9a-f]{40})$/;
-const DIGEST = /^sha256:[0-9a-f]{64}$/;
-const FORBIDDEN_EXECUTABLE = /^(?:bun|bunx|tsx|bash|sh|powershell|pwsh|cmd)$/i;
-const FORBIDDEN_ARGUMENT = /^(?:bun|bunx|tsx)(?:\.(?:cmd|exe|bat))?$/i;
-
-class HistoryIncompleteError extends Error {
-  readonly code = "history_incomplete";
-}
-
-export type BunRetirementReason =
-  | "f0b_receipt_missing"
-  | "f0c_receipt_missing"
-  | "q0_receipt_missing"
-  | "retirement_receipt_missing"
-  | "receipt_schema_invalid"
-  | "subject_revision_mismatch"
-  | "generation_id_mismatch"
-  | "artifact_digest_mismatch"
-  | "retirement_subject_mismatch"
-  | "predecessor_equals_retirement"
-  | "predecessor_not_ancestor"
-  | "q0_binding_invalid"
-  | "reachable_bun_surface"
-  | "indeterminate_bun_surface"
-  | "history_incomplete";
+export type BunRetirementReason = "reachable_bun_surface" | "indeterminate_bun_surface";
 
 export class BunRetirementError extends Error {
   readonly reason: BunRetirementReason;
@@ -50,31 +12,6 @@ export class BunRetirementError extends Error {
     this.name = "BunRetirementError";
     this.reason = reason;
   }
-}
-
-export type BunRetirementF0bReceipt = NodeBanGenerationBinding;
-export type BunRetirementF0cReceipt = NodeBanF0cAggregateBinding;
-export type BunRetirementQ0Receipt = NodeBanAuditReceipt;
-
-/**
- * The append-only admission record emitted for the final retirement commit.
- *
- * The predecessor receipts are intentionally referenced by digest instead of
- * being copied into the PLAN.  This makes replay bound to the exact retirement
- * subject and prevents an ancestor-only receipt set from being reused after a
- * later retirement commit.
- */
-export interface BunRetirementAdmissionReceipt {
-  readonly schema_version: "bun-final-retirement.v1";
-  readonly subject_revision: string;
-  readonly generation_id: string;
-  readonly artifact_digest: string;
-  readonly retirement_subject: string;
-  readonly f0b_receipt_digest: string;
-  readonly f0c_receipt_digest: string;
-  readonly q0_receipt_digest: string;
-  readonly surface_inventory_digest: string;
-  readonly receipt_digest: string;
 }
 
 export interface BunRetirementSurface {
@@ -89,33 +26,6 @@ export interface BunRetirementSurface {
     | "indeterminate";
 }
 
-export interface BunRetirementInput {
-  readonly repoRoot: string;
-  readonly f0b: BunRetirementF0bReceipt | null | undefined;
-  readonly f0c: BunRetirementF0cReceipt | null | undefined;
-  readonly q0: BunRetirementQ0Receipt | null | undefined;
-  readonly f0cLanes: readonly NodeGenerationCiEvidence[];
-  /** Algorithm-prefixed Git object id of the exact retirement commit. */
-  readonly retirementSubject: string;
-  /** Append-only record produced for this exact retirement subject. */
-  readonly retirementReceipt: BunRetirementAdmissionReceipt | null | undefined;
-  readonly surfaces: readonly BunRetirementSurface[];
-}
-
-export interface BunRetirementTuple {
-  readonly subject_revision: string;
-  readonly generation_id: string;
-  readonly artifact_digest: string;
-  readonly retirement_subject: string;
-}
-
-export interface BunRetirementResult {
-  readonly ok: true;
-  readonly tuple: BunRetirementTuple;
-  readonly receipt_digest: string;
-}
-
-/** Paths whose Bun vocabulary is exclusively the permanent-ban detector/guard. */
 const FINAL_GUARD_PATHS = new Set([
   "src/lint/runtime-portability.ts",
   "src/lint/bun-permanent-ban.ts",
@@ -144,12 +54,24 @@ const INSTRUCTION_PATHS = new Set([
 // mirrors the distribution boundary rather than a list of individual "clean"
 // Bun entries.
 const PACK_DOCUMENT_PREFIXES = [
-  "docs/process/",
+  "dev/docs/process/",
   "docs/reference/",
   "docs/skills/",
   "docs/templates/adapter/",
-  "docs/templates/github/",
-];
+  "product/parts/templates/github/",
+].map(logicalName);
+
+// 分類は論理名で行う。本体の移動後の path も、定数の書き換え後の値も同じ名前にそろえる。
+const TESTS = logicalName("dev/tests/");
+const SCRIPTS = logicalName("dev/scripts/");
+const SKILLS = logicalName("product/parts/skills/");
+const EXCLUDED_HISTORY_PREFIXES = [
+  "docs/plans/",
+  "docs/design/",
+  "docs/handover/",
+  "docs/archive/",
+  "docs/governance/",
+].map(logicalName);
 
 const COMPATIBILITY_PATHS = new Set([
   "src/runtime/verb-classify.ts",
@@ -240,9 +162,9 @@ function hasRetainedFixtureEvidence(path: string, line: string): boolean {
     return NON_EXECUTABLE_ARTIFACT.test(path);
   if (path.startsWith("vendor/") || path.includes("/fixtures/") || path.includes("/fixture/"))
     return NON_EXECUTABLE_ARTIFACT.test(path) || TEST_ORACLE_EVIDENCE.test(line);
-  if (path.startsWith("tests/") && /\.(?:test|spec)\.[cm]?[jt]sx?$/iu.test(path))
+  if (path.startsWith(TESTS) && /\.(?:test|spec)\.[cm]?[jt]sx?$/iu.test(path))
     return line.trim().length > 0 && (TEST_ORACLE_EVIDENCE.test(line) || /\bBun\b/iu.test(line));
-  if (path.startsWith("tests/support/")) return line.trim().length > 0;
+  if (path.startsWith(`${TESTS}support/`)) return line.trim().length > 0;
   return false;
 }
 
@@ -294,10 +216,11 @@ function hasBunCodeOutsideStringLiteral(line: string): boolean {
 }
 
 export function classifyTrackedSurface(
-  path: string,
+  trackedPath: string,
   line: string,
   pathOnly = false,
 ): BunRetirementSurface["classification"] {
+  const path = logicalName(trackedPath);
   // A binary/path-only candidate has no semantic evidence.  The root lockfile is
   // an explicit production artifact.  Named launchers and executable setup
   // roots are also production surfaces; every other path-only candidate is
@@ -307,13 +230,14 @@ export function classifyTrackedSurface(
       path === "bun.lock" ||
       path === "bun.lockb" ||
       /(?:^|\/)(?:bun|bunx)(?:\.(?:cmd|exe|bat))?$/iu.test(path) ||
-      /^(?:\.github|\.claude\/hooks|bin|scripts|src\/setup)\//iu.test(path)
+      /^(?:\.github|\.claude\/hooks|bin|src\/setup)\//iu.test(path) ||
+      path.startsWith(SCRIPTS)
     )
       return "reachable_production";
     return "indeterminate";
   }
   const fixturePath =
-    path.startsWith("tests/") ||
+    path.startsWith(TESTS) ||
     path.startsWith("vendor/") ||
     path.startsWith(".ut-tdd/") ||
     path.includes("/fixtures/") ||
@@ -338,12 +262,7 @@ export function classifyTrackedSurface(
     // Excluded governance history is retained because the clean Pack does not
     // execute it.  Other documentation is classified from its actual line so
     // a newly added Bun command cannot hide behind a broad docs allowlist.
-    const excludedHistory =
-      path.startsWith("docs/plans/") ||
-      path.startsWith("docs/design/") ||
-      path.startsWith("docs/handover/") ||
-      path.startsWith("docs/archive/") ||
-      path.startsWith("docs/governance/");
+    const excludedHistory = EXCLUDED_HISTORY_PREFIXES.some((prefix) => path.startsWith(prefix));
     const activeCommand =
       /\b(?:bun|bunx)(?:\.(?:cmd|exe|bat))?\s+(?:run|install|build|exec|x)\b/iu.test(line) ||
       /\b(?:use|run|install|build|execute|launch|invoke)\b[^\n]*(?:bun|bunx)\b/iu.test(line);
@@ -364,7 +283,7 @@ export function classifyTrackedSurface(
       ? "reachable_production"
       : "ban_enforcement_guard";
   }
-  if (path.startsWith("skills/")) {
+  if (path.startsWith(SKILLS)) {
     return ACTIVE_INSTRUCTION.test(line) && !RETIRED_POLICY.test(line)
       ? "reachable_production"
       : "retained_fixture";
@@ -388,7 +307,7 @@ export function classifyTrackedSurface(
   if (
     path.startsWith(".github/") ||
     path.startsWith(".claude/hooks/") ||
-    path.startsWith("scripts/") ||
+    path.startsWith(SCRIPTS) ||
     path.startsWith("src/setup/")
   )
     return "reachable_production";
@@ -420,132 +339,6 @@ export function collectFinalRetirementSurfaceInventory(repoRoot: string): BunRet
   );
 }
 
-function rawRevision(value: string): string | null {
-  const prefixed = PREFIXED_REVISION.exec(value);
-  if (prefixed) return prefixed[1];
-  return RAW_REVISION.test(value) ? value : null;
-}
-
-function prefixedRevision(value: string): string {
-  const raw = rawRevision(value);
-  if (!raw) throw new BunRetirementError("receipt_schema_invalid");
-  const candidate = `git-sha1:${raw}`;
-  if (!gitObjectIdSchema.safeParse(candidate).success)
-    throw new BunRetirementError("receipt_schema_invalid");
-  return candidate;
-}
-
-function currentHead(repoRoot: string): string {
-  try {
-    return execFileSync("git", ["-C", repoRoot, "rev-parse", "HEAD"], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    }).trim();
-  } catch {
-    return "";
-  }
-}
-
-/** Shared admission invariant kept local to lint so the detector does not cross into runtime. */
-function assertCompleteGitHistory(repoRoot: string, commits: readonly string[]): void {
-  const git = (args: readonly string[]): string => {
-    try {
-      return execFileSync("git", ["-C", repoRoot, ...args], {
-        encoding: "utf8",
-        stdio: ["ignore", "pipe", "pipe"],
-      }).trim();
-    } catch {
-      throw new HistoryIncompleteError("history_incomplete");
-    }
-  };
-  if (!existsSync(resolve(repoRoot, ".git")))
-    throw new HistoryIncompleteError("history_incomplete");
-  if (git(["rev-parse", "--is-shallow-repository"]) !== "false")
-    throw new HistoryIncompleteError("history_incomplete");
-  try {
-    const shallowPath = git(["rev-parse", "--git-path", "shallow"]);
-    if (existsSync(shallowPath) && readFileSync(shallowPath, "utf8").trim())
-      throw new HistoryIncompleteError("history_incomplete");
-  } catch (error) {
-    if (error instanceof HistoryIncompleteError) throw error;
-  }
-  try {
-    const promisor = execFileSync(
-      "git",
-      [
-        "-C",
-        repoRoot,
-        "config",
-        "--get-regexp",
-        "^(remote\\..*\\.promisor|extensions\\.partialclonefilter)",
-      ],
-      { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
-    ).trim();
-    if (promisor) throw new HistoryIncompleteError("history_incomplete");
-  } catch (error) {
-    if (error instanceof HistoryIncompleteError) throw error;
-    // git config exits 1 when no promisor configuration exists.
-  }
-  for (const commit of commits) {
-    try {
-      execFileSync("git", ["-C", repoRoot, "cat-file", "-e", `${commit}^{commit}`], {
-        stdio: "ignore",
-      });
-    } catch {
-      throw new HistoryIncompleteError("history_incomplete");
-    }
-  }
-}
-
-function classifyObservedProcess(command: string, args: readonly string[], shell: boolean): string {
-  if (shell) return "shell-runtime";
-  const executable = command.replace(/^.*[\\/]/, "").replace(/\.(?:cmd|exe|bat)$/i, "");
-  if (FORBIDDEN_EXECUTABLE.test(executable)) return `${executable.toLowerCase()}-runtime`;
-  if (!/^node$/i.test(executable)) return "non-node-runtime";
-  return args.some((arg) => FORBIDDEN_ARGUMENT.test(arg) || /\.(?:ts|tsx)$/i.test(arg))
-    ? "source-or-bun-fallback"
-    : "node-only";
-}
-
-function isAncestor(repoRoot: string, ancestor: string, subject: string): boolean {
-  try {
-    execFileSync("git", ["-C", repoRoot, "merge-base", "--is-ancestor", ancestor, subject], {
-      stdio: "ignore",
-    });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-function validF0b(receipt: BunRetirementF0bReceipt): boolean {
-  return (
-    receipt.runtime === "node" &&
-    (receipt.lane === "linux" || receipt.lane === "windows") &&
-    typeof receipt.generation_id === "string" &&
-    receipt.generation_id.length > 0 &&
-    rawRevision(receipt.subject_revision) !== null &&
-    DIGEST.test(receipt.artifact_digest) &&
-    /^[0-9a-f]{64}$/.test(receipt.receipt_digest)
-  );
-}
-
-function validF0c(receipt: BunRetirementF0cReceipt): boolean {
-  return (
-    receipt.ok === true &&
-    receipt.schema_version === "node-generation-aggregate.v1" &&
-    typeof receipt.generation_id === "string" &&
-    receipt.generation_id.length > 0 &&
-    DIGEST.test(receipt.artifact_digest) &&
-    rawRevision(receipt.subject_revision) !== null &&
-    rawRevision(receipt.workflow_revision) !== null &&
-    typeof receipt.run_id === "string" &&
-    receipt.run_id.length > 0 &&
-    Number.isSafeInteger(receipt.run_attempt) &&
-    receipt.run_attempt > 0
-  );
-}
-
 function stableValue(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(stableValue);
   if (value && typeof value === "object") {
@@ -562,49 +355,6 @@ function sha256Value(value: unknown): `sha256:${string}` {
   return `sha256:${createHash("sha256")
     .update(JSON.stringify(stableValue(value)))
     .digest("hex")}`;
-}
-
-function verifyAdmissionReceipt(
-  receipt: BunRetirementAdmissionReceipt,
-  input: {
-    f0b: BunRetirementF0bReceipt;
-    f0c: BunRetirementF0cReceipt;
-    q0: BunRetirementQ0Receipt;
-    subjectRevision: string;
-    retirementSubject: string;
-    surfaceInventoryDigest: string;
-  },
-): void {
-  const unsigned = { ...receipt } as Record<string, unknown>;
-  delete unsigned.receipt_digest;
-  if (
-    receipt.schema_version !== "bun-final-retirement.v1" ||
-    !rawRevision(receipt.subject_revision) ||
-    !rawRevision(receipt.retirement_subject) ||
-    !receipt.generation_id ||
-    !DIGEST.test(receipt.artifact_digest) ||
-    !DIGEST.test(receipt.f0b_receipt_digest) ||
-    !DIGEST.test(receipt.f0c_receipt_digest) ||
-    !DIGEST.test(receipt.q0_receipt_digest) ||
-    !DIGEST.test(receipt.surface_inventory_digest) ||
-    !DIGEST.test(receipt.receipt_digest) ||
-    receipt.receipt_digest !== sha256Value(unsigned)
-  )
-    throw new BunRetirementError("receipt_schema_invalid");
-  if (
-    rawRevision(receipt.subject_revision) !== input.subjectRevision ||
-    rawRevision(receipt.retirement_subject) !== input.retirementSubject
-  )
-    throw new BunRetirementError("retirement_subject_mismatch");
-  if (
-    receipt.generation_id !== input.f0b.generation_id ||
-    receipt.artifact_digest !== input.f0c.artifact_digest ||
-    receipt.f0b_receipt_digest !== sha256Value(input.f0b) ||
-    receipt.f0c_receipt_digest !== sha256Value(input.f0c) ||
-    receipt.q0_receipt_digest !== input.q0.receipt_digest ||
-    receipt.surface_inventory_digest !== input.surfaceInventoryDigest
-  )
-    throw new BunRetirementError("q0_binding_invalid");
 }
 
 function verifySurfaces(
@@ -637,103 +387,6 @@ export function verifyFinalRetirementSurfaces(
 ): `sha256:${string}` {
   return verifySurfaces(repoRoot, supplied);
 }
-
-/**
- * Final deletion admission. This is deliberately pure: callers must receive
- * this result before changing package/build/runtime artifacts.
- */
-export function admitFinalBunRetirement(input: BunRetirementInput): BunRetirementResult {
-  if (!input.f0b) throw new BunRetirementError("f0b_receipt_missing");
-  if (!input.f0c) throw new BunRetirementError("f0c_receipt_missing");
-  if (!input.q0) throw new BunRetirementError("q0_receipt_missing");
-  if (!input.retirementReceipt) throw new BunRetirementError("retirement_receipt_missing");
-  if (!validF0b(input.f0b) || !validF0c(input.f0c))
-    throw new BunRetirementError("receipt_schema_invalid");
-
-  const f0bSubject = rawRevision(input.f0b.subject_revision);
-  const f0cSubject = rawRevision(input.f0c.subject_revision);
-  const workflowRevision = rawRevision(input.f0c.workflow_revision);
-  const retirementSubject = rawRevision(input.retirementSubject);
-  if (!f0bSubject || !f0cSubject || !workflowRevision || !retirementSubject)
-    throw new BunRetirementError("receipt_schema_invalid");
-  if (f0bSubject !== f0cSubject) throw new BunRetirementError("subject_revision_mismatch");
-  if (f0cSubject === retirementSubject)
-    throw new BunRetirementError("predecessor_equals_retirement");
-  if (input.f0b.artifact_digest !== input.f0c.artifact_digest)
-    throw new BunRetirementError("artifact_digest_mismatch");
-
-  const lanes = input.f0cLanes;
-  if (
-    lanes.length !== 2 ||
-    new Set(lanes.map((lane) => lane.lane)).size !== 2 ||
-    !lanes.some((lane) => lane.lane === "linux") ||
-    !lanes.some((lane) => lane.lane === "windows")
-  )
-    throw new BunRetirementError("q0_binding_invalid");
-  const nodeLane = lanes.find((lane) => lane.lane === input.f0b?.lane);
-  if (!nodeLane || nodeLane.sealed_generation_id !== input.f0b.generation_id)
-    throw new BunRetirementError("generation_id_mismatch");
-  if (lanes.some((lane) => lane.generation_id !== input.f0c?.generation_id))
-    throw new BunRetirementError("generation_id_mismatch");
-  try {
-    verifyNodeBanAuditReceipt(input.q0, {
-      subjectRevision: f0cSubject,
-      f0c: input.f0c,
-      node: input.f0b,
-      f0cLanes: input.f0cLanes,
-      classifyProcess: classifyObservedProcess,
-    });
-  } catch {
-    throw new BunRetirementError("q0_binding_invalid");
-  }
-  if (input.q0.qualification !== "qualified") throw new BunRetirementError("q0_binding_invalid");
-  const aggregate = admitNodeGenerationAggregate({
-    evidence: lanes,
-    expected: {
-      workflow_revision: input.f0c.workflow_revision,
-      subject_revision: input.f0c.subject_revision,
-      run_id: input.f0c.run_id,
-      run_attempt: input.f0c.run_attempt,
-    },
-  });
-  if (!aggregate.ok) throw new BunRetirementError("q0_binding_invalid");
-
-  const head = currentHead(input.repoRoot);
-  if (!head || head !== retirementSubject)
-    throw new BunRetirementError("retirement_subject_mismatch");
-  try {
-    assertCompleteGitHistory(input.repoRoot, [f0cSubject, retirementSubject]);
-  } catch (error) {
-    if (error instanceof HistoryIncompleteError && error.code === "history_incomplete")
-      throw new BunRetirementError("history_incomplete");
-    throw new BunRetirementError("predecessor_not_ancestor");
-  }
-  if (!isAncestor(input.repoRoot, f0cSubject, retirementSubject))
-    throw new BunRetirementError("predecessor_not_ancestor");
-
-  const surfaceInventoryDigest = verifySurfaces(input.repoRoot, input.surfaces);
-  verifyAdmissionReceipt(input.retirementReceipt, {
-    f0b: input.f0b,
-    f0c: input.f0c,
-    q0: input.q0,
-    subjectRevision: f0cSubject,
-    retirementSubject,
-    surfaceInventoryDigest,
-  });
-  const tuple: BunRetirementTuple = {
-    subject_revision: prefixedRevision(input.f0c.subject_revision),
-    generation_id: input.f0b.generation_id,
-    artifact_digest: input.f0c.artifact_digest,
-    retirement_subject: prefixedRevision(input.retirementSubject),
-  };
-  return {
-    ok: true,
-    tuple,
-    receipt_digest: `sha256:${createHash("sha256").update(JSON.stringify(tuple)).digest("hex")}`,
-  };
-}
-
-/** Re-run the existing Q0 document detectors for the physical tree. */
 export function collectFinalRetirementFindings(repoRoot: string) {
   return collectNodeBanFindings(loadNodeBanDocuments(repoRoot));
 }

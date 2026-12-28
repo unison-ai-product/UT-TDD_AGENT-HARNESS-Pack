@@ -10,8 +10,8 @@ source_entries:
     sha256: "sha256:4f892f5eee54fc0f992b7661eefd41baa3824951126263b68b9eb6ec472914fe"
   - zip_entry: "vmodel-docgen-clean/templates/40_AIエージェント設計書.yaml"
     sha256: "sha256:ed18e9bcdf0e1a980f08ce7f678c51deb36020e8de324e95b0f1a3d84957fa8b"
-disposition_target: "docs/design/harness/L4-basic-design/architecture.md"
-pair_artifact: docs/test-design/harness/L7-release-consumer-dev-start-test-design.md
+disposition_target: "dev/docs/design/harness/L4-basic-design/architecture.md"
+pair_artifact: dev/docs/test-design/harness/L7-unit/L7-release-consumer-dev-start-test-design.md
 issue: <Issue 番号>
 ---
 

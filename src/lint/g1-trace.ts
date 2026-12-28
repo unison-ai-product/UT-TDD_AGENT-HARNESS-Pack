@@ -1,6 +1,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { resolveAuthoringSourceAbsolutePath, resolveDesignRoot } from "../shared/design-root.ts";
+import {
+  isHarnessDesignRoot,
+  resolveAuthoringSourceAbsolutePath,
+  resolveDesignRoot,
+} from "../shared/design-root.ts";
 import { analyzeConsumerG1Trace } from "./consumer-trace.ts";
 import type { LintResult } from "./lint-result.ts";
 
@@ -162,7 +166,7 @@ export function g1TraceMessages(result: G1TraceResult): string[] {
 }
 
 export function lintG1Trace(repoRoot: string): LintResult {
-  if (resolveDesignRoot(repoRoot) !== "docs/design/harness") {
+  if (!isHarnessDesignRoot(resolveDesignRoot(repoRoot))) {
     const { ok, messages } = analyzeConsumerG1Trace((relativePath) => {
       const absolute = join(repoRoot, relativePath);
       return existsSync(absolute) ? readFileSync(absolute, "utf8") : undefined;

@@ -1,6 +1,6 @@
 /**
  * 実 CLI の証跡の型と評価 (FR-085 / AC-101 (a))。
- * 契約: docs/design/harness/L6-function-design/human-free-acceptance.md §5、§9 (I5〜I7)
+ * 契約: dev/docs/design/harness/L6-function-design/human-free-acceptance.md §5、§9 (I5〜I7)
  *
  * 評価は、各 tool use の判定 (tool result) と session ID、切り替えの成立 (active bundle の旧版から
  * 対象版への変化と版上げの exit code)、実行時の settings の同一性、証跡の完全性で決める。

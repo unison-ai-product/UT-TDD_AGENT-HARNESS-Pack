@@ -15,26 +15,31 @@ import {
 } from "../src/github/ci-unit-reports.ts";
 import { admitUnitRun, UNITS } from "../src/github/ci-unit-selection.ts";
 import { ADMIT_LIMITS_NOTICE } from "../src/github/ci-unit-selection-run.ts";
+import { singleLogicalRoot } from "../src/shared/logical-roots.ts";
 import { cloneWorkflow } from "./support/ci-job-split-fixture.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 const SHA = "a".repeat(40);
 const expr = (body: string): string => ["$", "{{ ", body, " }}"].join("");
+// Synthetic absolute report paths retain their original value without embedding an absolute path literal.
+// 判定の対象は本体の tests の実際の置き場 (移動の前後で変わる) なので、fixture も実在する root で組む (#2868)。
+const testRootSegment = singleLogicalRoot(headSnapshotRoot(), "tests");
+const absolutePosix = (...segments: string[]) => `/${segments.join("/")}`;
+const absoluteWindows = (...segments: string[]) => segments.join("\\");
 const TRACKED = [
-  "tests/a.test.ts",
-  "tests/b.test.ts",
-  "tests/doctor.test.ts",
-  "tests/readability.test.ts",
-  "tests/rule-drift.test.ts",
-  "tests/support/helper.ts",
+  `${testRootSegment}/a.test.ts`,
+  `${testRootSegment}/b.test.ts`,
+  `${testRootSegment}/doctor.test.ts`,
+  `${testRootSegment}/readability.test.ts`,
+  `${testRootSegment}/rule-drift.test.ts`,
+  `${testRootSegment}/support/helper.ts`,
   "src/x.ts",
 ];
 const SCRIPTS = {
-  "test:windows": "node scripts/run-vitest-snapshot.ts --exclude tests/doctor.test.ts",
-  "test:doc-lane":
-    "node scripts/run-vitest-snapshot.ts tests/readability.test.ts tests/rule-drift.test.ts --reporter=dot",
+  "test:windows": `node dev/scripts/run-vitest-snapshot.ts --exclude ${testRootSegment}/doctor.test.ts`,
+  "test:doc-lane": `node dev/scripts/run-vitest-snapshot.ts ${testRootSegment}/readability.test.ts ${testRootSegment}/rule-drift.test.ts --reporter=dot`,
 };
-const report = (files: Record<string, number>, root = "/work/repo/") => ({
+const report = (files: Record<string, number>, root = `${absolutePosix("work", "repo")}/`) => ({
   testResults: Object.entries(files).map(([name, n]) => ({
     name: `${root}${name}`,
     assertionResults: Array.from({ length: n }, () => ({ status: "passed" })),
@@ -79,15 +84,25 @@ describe("G2: vitest の JSON 報告から executed を求める", () => {
       casesFromReport({
         testResults: [
           {
-            name: "D:\\a\\repo\\repo\\tests\\a.test.ts",
+            name: absoluteWindows(
+              "D:",
+              "a",
+              "repo",
+              "repo",
+              ...testRootSegment.split("/"),
+              "a.test.ts",
+            ),
             assertionResults: [{ status: "passed" }, { status: "failed" }],
           },
-          { name: "/x/tests/support/b.test.ts", assertionResults: [{ status: "passed" }] },
+          {
+            name: absolutePosix("x", ...testRootSegment.split("/"), "support", "b.test.ts"),
+            assertionResults: [{ status: "passed" }],
+          },
         ],
       }),
     ).toEqual([
-      { path: "tests/a.test.ts", cases: 2 },
-      { path: "tests/support/b.test.ts", cases: 1 },
+      { path: `${testRootSegment}/a.test.ts`, cases: 2 },
+      { path: `${testRootSegment}/support/b.test.ts`, cases: 1 },
     ]);
   });
 
@@ -97,15 +112,18 @@ describe("G2: vitest の JSON 報告から executed を求める", () => {
       casesFromReport({
         testResults: [
           {
-            name: "/x/tests/a.test.ts",
+            name: absolutePosix("x", ...testRootSegment.split("/"), "a.test.ts"),
             assertionResults: statuses.map((status) => ({ status })),
           },
-          { name: "/x/tests/b.test.ts", assertionResults: [{ status: "skipped" }] },
+          {
+            name: absolutePosix("x", ...testRootSegment.split("/"), "b.test.ts"),
+            assertionResults: [{ status: "skipped" }],
+          },
         ],
       }),
     ).toEqual([
-      { path: "tests/a.test.ts", cases: 2 },
-      { path: "tests/b.test.ts", cases: 0 },
+      { path: `${testRootSegment}/a.test.ts`, cases: 2 },
+      { path: `${testRootSegment}/b.test.ts`, cases: 0 },
     ]);
   });
 
@@ -119,9 +137,9 @@ describe("G2: vitest の JSON 報告から executed を求める", () => {
 
   it("Windows の 3 shard の件数を path ごとに足し、単位・環境・lane の組にまとめる", () => {
     const executed = executedEntries("full", [
-      { unit: "harness-check-windows", report: report({ "tests/a.test.ts": 2 }) },
-      { unit: "harness-check-windows", report: report({ "tests/b.test.ts": 3 }) },
-      { unit: "harness-check-linux", report: report({ "tests/a.test.ts": 2 }) },
+      { unit: "harness-check-windows", report: report({ [`${testRootSegment}/a.test.ts`]: 2 }) },
+      { unit: "harness-check-windows", report: report({ [`${testRootSegment}/b.test.ts`]: 3 }) },
+      { unit: "harness-check-linux", report: report({ [`${testRootSegment}/a.test.ts`]: 2 }) },
     ]);
     expect(executed).toEqual([
       {
@@ -129,15 +147,15 @@ describe("G2: vitest の JSON 報告から executed を求める", () => {
         env: "windows",
         lane: "full",
         files: [
-          { path: "tests/a.test.ts", cases: 2 },
-          { path: "tests/b.test.ts", cases: 3 },
+          { path: `${testRootSegment}/a.test.ts`, cases: 2 },
+          { path: `${testRootSegment}/b.test.ts`, cases: 3 },
         ],
       },
       {
         unit: "harness-check-linux",
         env: "linux",
         lane: "full",
-        files: [{ path: "tests/a.test.ts", cases: 2 }],
+        files: [{ path: `${testRootSegment}/a.test.ts`, cases: 2 }],
       },
     ]);
   });
@@ -161,13 +179,13 @@ describe("G2: expected を分割前から決まっている規則で作る (L6 �
     const files = (unit: string) =>
       expected.find((e) => e.unit === unit)?.files.map((f) => f.path) ?? null;
     expect(files("harness-check-linux")).toEqual([
-      "tests/a.test.ts",
-      "tests/b.test.ts",
-      "tests/doctor.test.ts",
-      "tests/readability.test.ts",
-      "tests/rule-drift.test.ts",
+      `${testRootSegment}/a.test.ts`,
+      `${testRootSegment}/b.test.ts`,
+      `${testRootSegment}/doctor.test.ts`,
+      `${testRootSegment}/readability.test.ts`,
+      `${testRootSegment}/rule-drift.test.ts`,
     ]);
-    expect(files("harness-check-windows")).not.toContain("tests/doctor.test.ts");
+    expect(files("harness-check-windows")).not.toContain(`${testRootSegment}/doctor.test.ts`);
     expect(files("harness-check-windows")).toHaveLength(4);
     expect(files("harness-check-static")).toBeNull();
     expect(expected.every((e) => e.lane === "full" && e.files.every((f) => f.cases === 0))).toBe(
@@ -182,8 +200,8 @@ describe("G2: expected を分割前から決まっている規則で作る (L6 �
         env: "linux",
         lane: "doc",
         files: [
-          { path: "tests/readability.test.ts", cases: 0 },
-          { path: "tests/rule-drift.test.ts", cases: 0 },
+          { path: `${testRootSegment}/readability.test.ts`, cases: 0 },
+          { path: `${testRootSegment}/rule-drift.test.ts`, cases: 0 },
         ],
       },
     ]);
@@ -201,7 +219,7 @@ describe("G2: expected を分割前から決まっている規則で作る (L6 �
       expectedEntries({
         lane: "doc",
         tracked: TRACKED,
-        scripts: { "test:doc-lane": "node scripts/run-vitest-snapshot.ts --reporter=dot" },
+        scripts: { "test:doc-lane": "node dev/scripts/run-vitest-snapshot.ts --reporter=dot" },
       }),
     ).toThrow();
   });
@@ -220,11 +238,11 @@ describe("G2: 021 (i) テストの件数 を実 CI の入力で判定する", ()
   const fullExecuted = (
     windowsFiles: Record<string, number>,
     linuxFiles = {
-      "tests/a.test.ts": 1,
-      "tests/b.test.ts": 1,
-      "tests/doctor.test.ts": 1,
-      "tests/readability.test.ts": 1,
-      "tests/rule-drift.test.ts": 1,
+      [`${testRootSegment}/a.test.ts`]: 1,
+      [`${testRootSegment}/b.test.ts`]: 1,
+      [`${testRootSegment}/doctor.test.ts`]: 1,
+      [`${testRootSegment}/readability.test.ts`]: 1,
+      [`${testRootSegment}/rule-drift.test.ts`]: 1,
     },
   ) =>
     executedEntries("full", [
@@ -232,10 +250,10 @@ describe("G2: 021 (i) テストの件数 を実 CI の入力で判定する", ()
       { unit: "harness-check-windows", report: report(windowsFiles) },
     ]);
   const windowsAll = {
-    "tests/a.test.ts": 1,
-    "tests/b.test.ts": 1,
-    "tests/readability.test.ts": 1,
-    "tests/rule-drift.test.ts": 1,
+    [`${testRootSegment}/a.test.ts`]: 1,
+    [`${testRootSegment}/b.test.ts`]: 1,
+    [`${testRootSegment}/readability.test.ts`]: 1,
+    [`${testRootSegment}/rule-drift.test.ts`]: 1,
   };
 
   it("全部が実行された full lane の run は通る", () => {
@@ -243,7 +261,7 @@ describe("G2: 021 (i) テストの件数 を実 CI の入力で判定する", ()
   });
 
   it("Windows の 1 ファイルが欠けた run は denominator_shrunk (合計では隠せない)", () => {
-    const { "tests/b.test.ts": _dropped, ...shrunk } = windowsAll;
+    const { [`${testRootSegment}/b.test.ts`]: _dropped, ...shrunk } = windowsAll;
     expect(admit("full", fullExecuted(shrunk))).toMatchObject({
       ok: false,
       reason: "denominator_shrunk",
@@ -253,16 +271,19 @@ describe("G2: 021 (i) テストの件数 を実 CI の入力で判定する", ()
   it("全件 skip のファイルが skip だけで報告に出ていれば admit される (cases 0 は存在のみ)", () => {
     const skipOnly = {
       testResults: [
-        { name: "/work/repo/tests/b.test.ts", assertionResults: [{ status: "skipped" }] },
+        {
+          name: absolutePosix("work", "repo", ...testRootSegment.split("/"), "b.test.ts"),
+          assertionResults: [{ status: "skipped" }],
+        },
       ],
     };
     const windows = executedEntries("full", [
       {
         unit: "harness-check-windows",
         report: report({
-          "tests/a.test.ts": 1,
-          "tests/readability.test.ts": 1,
-          "tests/rule-drift.test.ts": 1,
+          [`${testRootSegment}/a.test.ts`]: 1,
+          [`${testRootSegment}/readability.test.ts`]: 1,
+          [`${testRootSegment}/rule-drift.test.ts`]: 1,
         }),
       },
       { unit: "harness-check-windows", report: skipOnly },
@@ -271,11 +292,11 @@ describe("G2: 021 (i) テストの件数 を実 CI の入力で判定する", ()
       {
         unit: "harness-check-linux",
         report: report({
-          "tests/a.test.ts": 1,
-          "tests/b.test.ts": 0,
-          "tests/doctor.test.ts": 1,
-          "tests/readability.test.ts": 1,
-          "tests/rule-drift.test.ts": 1,
+          [`${testRootSegment}/a.test.ts`]: 1,
+          [`${testRootSegment}/b.test.ts`]: 0,
+          [`${testRootSegment}/doctor.test.ts`]: 1,
+          [`${testRootSegment}/readability.test.ts`]: 1,
+          [`${testRootSegment}/rule-drift.test.ts`]: 1,
         }),
       },
     ]);
@@ -283,7 +304,7 @@ describe("G2: 021 (i) テストの件数 を実 CI の入力で判定する", ()
   });
 
   it("全件 skip のファイル自体が報告から消えたら denominator_shrunk", () => {
-    const { "tests/b.test.ts": _dropped, ...shrunk } = windowsAll;
+    const { [`${testRootSegment}/b.test.ts`]: _dropped, ...shrunk } = windowsAll;
     expect(admit("full", fullExecuted(shrunk))).toMatchObject({
       ok: false,
       reason: "denominator_shrunk",
@@ -298,7 +319,9 @@ describe("G2: 021 (i) テストの件数 を実 CI の入力で判定する", ()
   });
 
   it("ファイルの件数が 0 の報告でも、ファイルが報告に在れば admit される (暫定: 存在のみ、#2250 で強化)", () => {
-    expect(admit("full", fullExecuted({ ...windowsAll, "tests/a.test.ts": 0 }))).toEqual({
+    expect(
+      admit("full", fullExecuted({ ...windowsAll, [`${testRootSegment}/a.test.ts`]: 0 })),
+    ).toEqual({
       ok: true,
     });
   });
@@ -307,7 +330,10 @@ describe("G2: 021 (i) テストの件数 を実 CI の入力で判定する", ()
     const ok = executedEntries("doc", [
       {
         unit: "harness-check-static",
-        report: report({ "tests/readability.test.ts": 4, "tests/rule-drift.test.ts": 2 }),
+        report: report({
+          [`${testRootSegment}/readability.test.ts`]: 4,
+          [`${testRootSegment}/rule-drift.test.ts`]: 2,
+        }),
       },
     ]);
     expect(admit("doc", ok)).toEqual({ ok: true });
@@ -371,7 +397,7 @@ describe("受け入れ ok の既知の制限の明記 (#2179 G2)", () => {
     );
     expect(ADMIT_LIMITS_NOTICE).toContain("cases 0、#2250 の list mode で強化予定");
     expect(
-      readFileSync(join(headSnapshotRoot(), "scripts/ci-unit-selection.mjs"), "utf8"),
+      readFileSync(join(headSnapshotRoot(), "dev/scripts/ci-unit-selection.mjs"), "utf8"),
     ).toContain(["受け入れ: ok\\n", "$", "{ADMIT_LIMITS_NOTICE}"].join(""));
   });
 });

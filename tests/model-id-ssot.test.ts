@@ -2,7 +2,11 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { TIER_TABLE } from "../src/task/tier-router.ts";
-import { MODEL_IDS, PROPOSAL_SUBAGENT_LANES, selectTeamModel } from "../src/team/model-policy.ts";
+import {
+  MODEL_IDS,
+  PROPOSAL_SUBAGENT_LANES,
+  selectTeamModel,
+} from "../src/team/model-policy.ts";
 
 /**
  * U-MODELID: model-id SSoT (PLAN-L7-58 carry)。
@@ -67,9 +71,9 @@ describe("U-MODELID: model-id SSoT", () => {
     }
   });
 
-  it("U-MODELID-004: model-policy.ts のモデル ID literal は MODEL_IDS 定義の 1 箇所のみ", () => {
+  it("U-MODELID-004: model-ids.ts のモデル ID literal は MODEL_IDS 定義の 1 箇所のみ", () => {
     for (const id of ALL_IDS) {
-      expect(quotedOccurrences("src/team/model-policy.ts", id)).toBe(1);
+      expect(quotedOccurrences("src/team/model-ids.ts", id)).toBe(1);
     }
   });
 

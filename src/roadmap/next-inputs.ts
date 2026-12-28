@@ -13,12 +13,15 @@ import { POST_MERGE_COMMAND_TIMEOUT_MS } from "../feedback/post-merge-backstop.t
 import { formatStallLines } from "../handover/stall-detection.ts";
 import { createStallPorts } from "../handover/stall-inputs.ts";
 import { loadStalls, type StallLoadPorts } from "../handover/stall-load.ts";
+import { createDraftEvidencePorts } from "./draft-evidence.ts";
+import type { DraftEvidencePorts } from "./draft-readiness.ts";
 import {
   buildReport,
   type EntryDeps,
   type IssueSnapshot,
   type PrSnapshot,
   type RoadmapNextResult,
+  referencedIssues,
   type StartStatus,
   selectNext,
   unavailableResult,
@@ -30,6 +33,7 @@ import {
   fetchRoadmapNextInput,
   type GraphqlRunner,
   type SnapshotInput,
+  type StartFacts,
 } from "./next-fetch.ts";
 import type { deriveStageMembers } from "./remote.ts";
 import type { Roadmap } from "./schema.ts";
@@ -39,8 +43,6 @@ export const ROADMAP_SNAPSHOT_SCHEMA_VERSION = "roadmap-snapshot.v1";
 export const ROADMAP_SNAPSHOT_RELATIVE_PATH = join(".ut-tdd", "state", "roadmap-snapshot.json");
 /** GitHub の取得全体の予算 (L6 §8、`POST_MERGE_COMMAND_TIMEOUT_MS` と同じ 10 秒)。 */
 export const ROADMAP_FETCH_TIMEOUT_MS = POST_MERGE_COMMAND_TIMEOUT_MS;
-/** FR-005 の検査が未接続の間、選定の結果に添える標準エラーの 1 行 (L6 §8.2 の 4)。 */
-export const START_STATUS_UNBOUND_LINE = "warning: start-status unbound (FR-005 未接続)";
 
 export interface RoadmapSnapshot {
   schema_version: typeof ROADMAP_SNAPSHOT_SCHEMA_VERSION;
@@ -72,6 +74,14 @@ function isRecord(value: unknown): value is Json {
 const isStringArray = (value: unknown): value is string[] =>
   Array.isArray(value) && value.every((v) => typeof v === "string");
 
+function isReadiness(value: unknown): boolean {
+  if (!isRecord(value)) return false;
+  if (value.state === "ready") return true;
+  return (
+    (value.state === "blocked" || value.state === "unknown") && typeof value.reason === "string"
+  );
+}
+
 function isIssue(value: unknown): value is IssueSnapshot {
   if (!isRecord(value)) return false;
   return (
@@ -86,7 +96,10 @@ function isIssue(value: unknown): value is IssueSnapshot {
       (b) =>
         isRecord(b) && Number.isInteger(b.number) && (b.state === "OPEN" || b.state === "CLOSED"),
     ) &&
-    typeof value.blockedByComplete === "boolean"
+    typeof value.blockedByComplete === "boolean" &&
+    // 本文を持たない snapshot では対象の識別を復元できない。欠落は形の不一致 (cache 無し) にする。
+    typeof value.isAc046Target === "boolean" &&
+    (value.draftReadiness === undefined || isReadiness(value.draftReadiness))
   );
 }
 
@@ -198,6 +211,17 @@ export async function loadRoadmapNext(
   return buildReport(selection, { fetchedAt, stale: false, stalls: fetched.stalls });
 }
 
+/** cache の ready を開始許可に再利用しない (L6 draft-issue-readiness §3)。 */
+function staleReadiness(issue: IssueSnapshot): IssueSnapshot {
+  return issue.isAc046Target === true || issue.labels.includes("forward")
+    ? {
+        ...issue,
+        isAc046Target: true,
+        draftReadiness: { state: "unknown", reason: "stale-snapshot" },
+      }
+    : issue;
+}
+
 function replay(
   ports: RoadmapNextPorts,
   request: { lane: string; nowMs: number },
@@ -213,7 +237,12 @@ function replay(
     return unavailableResult(request.lane);
   }
   try {
-    const selection = selectNext({ ...snapshot.input, lane: request.lane, nowMs: request.nowMs });
+    const selection = selectNext({
+      ...snapshot.input,
+      issues: snapshot.input.issues.map(staleReadiness),
+      lane: request.lane,
+      nowMs: request.nowMs,
+    });
     return buildReport(selection, {
       fetchedAt: snapshot.fetchedAt,
       stale: true,
@@ -252,10 +281,21 @@ export function createEntryCommandRunner(
   };
 }
 
-/** FR-005 の検査の実 port が無い間の既定。全件 unknown (候補にしない。L6 §10 Q2)。 */
-export function unknownStartCheck(issues: IssueSnapshot[]): Record<number, StartStatus> {
+/**
+ * FR-005 の二重着手の検査 (L6 §8.3)。上から判定し、最初に当たったものが結果。
+ * assignee を取得できない Issue は unknown、assignee ありは claimed、open の PR が参照すれば in-progress、
+ * それ以外は free。key は open の全件 (順に依らない)。
+ */
+export function deriveStartStatus(facts: StartFacts): Record<number, StartStatus> {
+  const referenced = new Set<number>();
+  for (const pr of facts.prs) for (const n of referencedIssues(pr)) referenced.add(n);
   const result: Record<number, StartStatus> = {};
-  for (const issue of issues) result[issue.number] = "unknown";
+  for (const { number } of facts.open) {
+    const assigned = facts.assignees[number];
+    if (assigned === undefined) result[number] = "unknown";
+    else if (assigned.length > 0) result[number] = "claimed";
+    else result[number] = referenced.has(number) ? "in-progress" : "free";
+  }
   return result;
 }
 
@@ -283,6 +323,7 @@ export interface RoadmapNextPortOptions {
   runCommand?: EntryDeps["runCommand"];
   stallPorts?: StallLoadPorts;
   derive?: typeof deriveStageMembers;
+  draftEvidence?: DraftEvidencePorts;
 }
 
 /** `loadRoadmapNext` に渡す実 port。snapshot は `<repoRoot>/.ut-tdd/state/roadmap-snapshot.json`。 */
@@ -301,11 +342,12 @@ export function createRoadmapNextPorts(
           graphql: options.graphql ?? createGhGraphqlRunner(repoRoot),
           roadmap,
           clock,
-          startCheck: options.startCheck ?? unknownStartCheck,
+          startCheck: options.startCheck ?? deriveStartStatus,
           runCommand: options.runCommand ?? createEntryCommandRunner(repoRoot),
           stalls: (left) =>
             stallLinesFrom(options.stallPorts ?? createStallPorts(repoRoot), clock(), left),
           derive: options.derive,
+          draftEvidence: options.draftEvidence ?? createDraftEvidencePorts(repoRoot),
         },
         timeoutMs,
       ),

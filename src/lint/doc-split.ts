@@ -2,7 +2,11 @@
  * doc-split gate の純粋関数 (issue #1032)。
  * 契約: docs/design/harness/L6-function-design/doc-split-gate.md (§2 対象と種別、§3 測る量、
  * §4 閾値、§5 baseline、§6 判定規則と finding)。ファイルも git も読まない。I/O は doc-split-inputs.ts。
+ * root は呼び出し側が `resolveVModelRoots` で解決して渡す (consumer-doc-split.md §2、#2876)。
  */
+
+import { isHarnessDesignRoot, isVModelDocPath, type VModelRoots } from "../shared/design-root.ts";
+import { fmValue } from "./shared.ts";
 
 export type DocClass = "l6-topic" | "l7-topic" | "layer-doc";
 
@@ -26,6 +30,13 @@ export interface DocSplitInput {
   previousBaseline: DocSplitBaseline | null;
   mergeBaseMeasures: DocSplitBaseline | null;
   renames: readonly DocRename[];
+  /** 走査した root。`resolveVModelRoots(repoRoot)` の結果を渡す (consumer-doc-split.md §2)。 */
+  roots: VModelRoots;
+  /**
+   * 比較元 (merge-base) の root。rename の `from` と比較元 baseline の path はこちらで分類する
+   * (root を移動する変更で旧 path を null にしない、doc-split-gate.md §2 / §5)。省略時は `roots`。
+   */
+  previousRoots?: VModelRoots;
 }
 
 export interface DocMeasure {
@@ -65,24 +76,29 @@ export const DOC_SPLIT_LIMITS: Readonly<Record<DocClass, Measured>> = {
   "layer-doc": { lines: 1200, responsibilities: null },
 };
 
-const L6_ROOT = "docs/design/harness/L6-function-design/";
-const DESIGN_ROOT = "docs/design/harness/";
-const TEST_DESIGN_ROOT = "docs/test-design/harness/";
+const L6_DIR = "L6-function-design";
 const L7_ID_RE =
   /(?<![A-Za-z0-9-])(?:CANDIDATE-)?[A-Z]+-([A-Z][A-Z0-9]*)(?:-[A-Z0-9]+)*-\d+(?![A-Za-z0-9-])/g;
 const HEADING_RE = /^(#{1,6})[ \t]+(.*)$/;
 
 const normalizePath = (path: string): string => path.replaceAll("\\", "/");
 
-export function classifyDoc(path: string): DocClass | null {
+const under = (path: string, root: string): boolean =>
+  path.startsWith(`${normalizePath(root).replace(/\/+$/, "")}/`);
+
+/**
+ * 種別の規則は doc-split-gate.md §2。root の接頭辞だけを `roots` から作る (consumer-doc-split.md §2)。
+ * 旧 root に残る登録済みの文書も対象に含める (vmodel-root-dual-candidate.md §4.3)。
+ */
+export function classifyDoc(path: string, roots: VModelRoots): DocClass | null {
   const normalized = normalizePath(path);
   if (!normalized.endsWith(".md")) return null;
-  if (normalized.startsWith(L6_ROOT)) return "l6-topic";
-  if (normalized.startsWith(TEST_DESIGN_ROOT)) {
+  if (under(normalized, `${roots.designRoot}/${L6_DIR}`)) return "l6-topic";
+  if (isVModelDocPath(normalized, roots.testDesignRoot)) {
     const name = normalized.slice(normalized.lastIndexOf("/") + 1);
     return name.startsWith("L7-") ? "l7-topic" : "layer-doc";
   }
-  return normalized.startsWith(DESIGN_ROOT) ? "layer-doc" : null;
+  return isVModelDocPath(normalized, roots.designRoot) ? "layer-doc" : null;
 }
 
 /** フェンスの外にある行だけを返す (行頭が 3 個のバッククォートの行で開閉する)。 */
@@ -116,9 +132,9 @@ function responsibilityNames(docClass: DocClass, lines: readonly string[]): stri
   return families;
 }
 
-export function measureDoc(source: DocSplitSource): DocMeasure {
+export function measureDoc(source: DocSplitSource, roots: VModelRoots): DocMeasure {
   const path = normalizePath(source.path);
-  const docClass = classifyDoc(path) ?? "layer-doc";
+  const docClass = classifyDoc(path, roots) ?? "layer-doc";
   const text = source.text.replaceAll("\r\n", "\n");
   const lines = text === "" ? [] : text.split("\n");
   if (lines.at(-1) === "") lines.pop();
@@ -160,22 +176,65 @@ function kebab(name: string): string {
 const ratio = (value: number | null, limit: number | null): string =>
   `${value ?? "-"}/${limit ?? "-"}`;
 
+/** 是正の文面を作る文脈。`splitOf` は各文書の frontmatter の `split_of` (consumer-doc-split.md §3)。 */
+interface MessageContext {
+  roots: VModelRoots;
+  splitOf: ReadonlyMap<string, string>;
+}
+
+/** 本体の分割指示 (doc-split-gate.md §6)。分ける先は解決した root の下に作る。 */
+function harnessTarget(measure: DocMeasure, names: readonly string[], roots: VModelRoots): string {
+  if (measure.docClass === "layer-doc") return "責務ごとの文書に分ける";
+  const topic = kebab(names[0] ?? "topic");
+  const l7 = `${roots.testDesignRoot}/L7-${topic}-test-design.md`;
+  const target =
+    measure.docClass === "l7-topic"
+      ? `${l7} へ分ける`
+      : `${roots.designRoot}/${L6_DIR}/${topic}.md と\n  ${l7} へ分ける`;
+  return `責務 ${names.join(", ")} を ${target}`;
+}
+
+/** consumer の分割指示 (consumer-doc-split.md §3)。設計側は分割ファミリー形式、test-design 側は dir の集合参照。 */
+function consumerTarget(
+  measure: DocMeasure,
+  names: readonly string[],
+  context: MessageContext,
+): string {
+  const subject = measure.docClass === "layer-doc" ? "責務ごとに" : `責務 ${names.join(", ")} を`;
+  if (under(measure.path, context.roots.testDesignRoot)) {
+    const lead =
+      measure.docClass === "layer-doc" ? "責務ごとの" : `責務 ${names.join(", ")} を責務ごとの`;
+    return `${lead}ファイルに分け、pair_artifact を dir の集合参照にする`;
+  }
+  const splitOf = context.splitOf.get(measure.path);
+  const entry = splitOf ?? measure.path;
+  const childDir =
+    splitOf === undefined
+      ? measure.path.replace(/\.md$/, "")
+      : measure.path.slice(0, measure.path.lastIndexOf("/"));
+  const child = measure.docClass === "layer-doc" ? "<名前>" : kebab(names[0] ?? "topic");
+  return [
+    `${subject}、入口 ${entry} を残したまま ${childDir}/${child}.md へ分ける。`,
+    `子の frontmatter に split_of: ${entry} を 1 行書く (入口が pair と status を持つ。design-split-family.md, #1530)`,
+  ].join("\n  ");
+}
+
 /** §6 の分割指示。分ける責務は出現順の後ろから max(1, 責務の超過個数) 個。 */
-function requiredMessage(measure: DocMeasure, reason: string, limit: Measured): string {
+function requiredMessage(
+  measure: DocMeasure,
+  { reason, limit }: { reason: string; limit: Measured },
+  context: MessageContext,
+): string {
   const head = `${measure.path}:doc-split-required:${reason} lines=${ratio(measure.lines, limit.lines)} responsibilities=${ratio(measure.responsibilities, limit.responsibilities)}`;
-  if (measure.docClass === "layer-doc") return `${head}\n  責務ごとの文書に分ける`;
   const overBy =
     measure.responsibilities !== null && limit.responsibilities !== null
       ? measure.responsibilities - limit.responsibilities
       : 0;
   const names = measure.names.slice(-Math.max(1, overBy));
-  const topic = kebab(names[0] ?? "topic");
-  const l7 = `${TEST_DESIGN_ROOT}L7-${topic}-test-design.md`;
-  const target =
-    measure.docClass === "l7-topic"
-      ? `${l7} へ分ける`
-      : `${L6_ROOT}${topic}.md と\n  ${l7} へ分ける`;
-  return `${head}\n  責務 ${names.join(", ")} を ${target}`;
+  const target = isHarnessDesignRoot(context.roots.designRoot)
+    ? harnessTarget(measure, names, context.roots)
+    : consumerTarget(measure, names, context);
+  return `${head}\n  ${target}`;
 }
 
 /** finding を作る。メッセージは `<path>:<kind>:<reason>` (doc-split-required だけは呼び出し側で分割指示に差し替える)。 */
@@ -197,6 +256,7 @@ export function compareDocSplitFindings(left: DocSplitFinding, right: DocSplitFi
 function documentFindings(
   measures: readonly DocMeasure[],
   baseline: DocSplitBaseline,
+  context: MessageContext,
 ): DocSplitFinding[] {
   const findings: DocSplitFinding[] = [];
   for (const measure of measures) {
@@ -204,7 +264,7 @@ function documentFindings(
     const limit = DOC_SPLIT_LIMITS[measure.docClass];
     const required = (reason: string, bound: Measured): DocSplitFinding => ({
       ...docSplitFinding(measure.path, "doc-split-required", reason),
-      message: requiredMessage(measure, reason, bound),
+      message: requiredMessage(measure, { reason, limit: bound }, context),
     });
     if (recorded === undefined) {
       if (exceeds(measure, limit)) findings.push(required("new-doc-over-limit", limit));
@@ -226,10 +286,13 @@ function documentFindings(
 }
 
 /** §6 の 3: 種別を変える rename。対象外からの取り込み (from が null) は除く。 */
-function classChangeFindings(renames: readonly DocRename[]): DocSplitFinding[] {
+function classChangeFindings(
+  renames: readonly DocRename[],
+  roots: { previous: VModelRoots; current: VModelRoots },
+): DocSplitFinding[] {
   return renames.flatMap((rename) => {
-    const from = classifyDoc(rename.from);
-    const to = classifyDoc(rename.to);
+    const from = classifyDoc(rename.from, roots.previous);
+    const to = classifyDoc(rename.to, roots.current);
     if (from === to || (from === null && to !== null)) return [];
     return [docSplitFinding(normalizePath(rename.to), "doc-split-class-changed", `${from}->${to}`)];
   });
@@ -253,7 +316,7 @@ function baselineGrowthFindings(
       return (
         normalizePath(rename.to) === path &&
         Object.hasOwn(previous, from) &&
-        classifyDoc(from) === classifyDoc(path) &&
+        classifyDoc(from, input.previousRoots ?? input.roots) === classifyDoc(path, input.roots) &&
         !loosens(recorded, previous[from])
       );
     });
@@ -266,10 +329,11 @@ function baselineGrowthFindings(
 function initialBaselineFindings(
   baseline: DocSplitBaseline,
   mergeBase: DocSplitBaseline,
+  roots: VModelRoots,
 ): DocSplitFinding[] {
   const findings: DocSplitFinding[] = [];
   for (const [path, recorded] of Object.entries(baseline)) {
-    const docClass = classifyDoc(path);
+    const docClass = classifyDoc(path, roots);
     const base = Object.hasOwn(mergeBase, path) ? mergeBase[path] : undefined;
     if (docClass === null || base === undefined || !exceeds(base, DOC_SPLIT_LIMITS[docClass])) {
       findings.push(
@@ -285,23 +349,31 @@ function initialBaselineFindings(
 function baselineHistoryFindings(input: DocSplitInput): DocSplitFinding[] {
   if (input.previousBaseline !== null) return baselineGrowthFindings(input, input.previousBaseline);
   if (input.mergeBaseMeasures !== null) {
-    return initialBaselineFindings(input.baseline, input.mergeBaseMeasures);
+    return initialBaselineFindings(input.baseline, input.mergeBaseMeasures, input.roots);
   }
   return [];
 }
 
 export function analyzeDocSplit(input: DocSplitInput): DocSplitResult {
-  const measures = input.sources
-    .filter((source) => classifyDoc(source.path) !== null)
-    .map(measureDoc);
+  const { roots } = input;
+  const targets = input.sources.filter((source) => classifyDoc(source.path, roots) !== null);
+  const measures = targets.map((source) => measureDoc(source, roots));
+  const splitOf = new Map<string, string>();
+  for (const source of targets) {
+    const value = fmValue(source.text, "split_of");
+    if (value) splitOf.set(normalizePath(source.path), normalizePath(value));
+  }
   const unreadable =
     measures.length === 0
-      ? [docSplitFinding(DESIGN_ROOT, "doc-split-input-unreadable", "no-sources")]
+      ? [docSplitFinding(`${roots.designRoot}/`, "doc-split-input-unreadable", "no-sources")]
       : [];
   const findings = [
     ...unreadable,
-    ...documentFindings(measures, input.baseline),
-    ...classChangeFindings(input.renames),
+    ...documentFindings(measures, input.baseline, { roots, splitOf }),
+    ...classChangeFindings(input.renames, {
+      previous: input.previousRoots ?? roots,
+      current: roots,
+    }),
     ...baselineHistoryFindings(input),
   ].sort(compareDocSplitFindings);
   const count = (kind: string) => findings.filter((item) => item.kind === kind).length;
@@ -320,7 +392,10 @@ export function analyzeDocSplit(input: DocSplitInput): DocSplitResult {
 const isCount = (value: unknown): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= 0;
 
-export function parseDocSplitBaseline(sourceText: string): DocSplitBaseline | null {
+export function parseDocSplitBaseline(
+  sourceText: string,
+  roots: VModelRoots,
+): DocSplitBaseline | null {
   let parsed: unknown;
   try {
     parsed = JSON.parse(sourceText);
@@ -333,7 +408,7 @@ export function parseDocSplitBaseline(sourceText: string): DocSplitBaseline | nu
     if (typeof entry !== "object" || entry === null) return null;
     const { lines, responsibilities } = entry as Record<string, unknown>;
     // 責務の数を null にできるのは layer-doc だけ (§5)。topic 文書は非負整数に限る。
-    const docClass = classifyDoc(path);
+    const docClass = classifyDoc(path, roots);
     const topic = docClass === "l6-topic" || docClass === "l7-topic";
     const validResponsibilities =
       isCount(responsibilities) || (responsibilities === null && !topic);

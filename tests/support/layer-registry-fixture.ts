@@ -1,4 +1,5 @@
-// L7: docs/test-design/harness/L7-vmodel-layer-registry-test-design.md (#2338) の fixture `lrg-ok`。
+import { importRepoModule } from "./repo-layout.ts";
+// L7: dev/docs/test-design/harness/L7-unit/L7-vmodel-layer-registry-test-design.md (#2338) の fixture `lrg-ok`。
 export interface RegistryLayer {
   layer: string;
   name: string;
@@ -55,7 +56,7 @@ export function lrgOk(): LrgInput {
       retired_layers: [
         {
           v31_layer: "L11",
-          name: "総合レビュー",
+          name: "総合レビュー", // v3.1 の層名 (retired_layers)
           split_into: SPLIT.map((layer) => ({ layer, review_gate: `G${layer.slice(1)}` })),
         },
       ],
@@ -76,22 +77,19 @@ export async function requireLayerRegistryModule(): Promise<{
     findings: string[];
   };
 }> {
-  const path = "../../src/vmodel-contract/application/layer-registry.ts";
-  return (await import(/* @vite-ignore */ path)) as never;
+  return (await importRepoModule("src/vmodel-contract/application/layer-registry.ts")) as never;
 }
 
 export async function requireLayerRegistryLoader(): Promise<{
   loadLayerRegistryInputs: (repoRoot: string) => { registry: unknown; contract: unknown };
 }> {
-  const path = "../../src/vmodel-contract/adapters/layer-registry-loader.ts";
-  return (await import(/* @vite-ignore */ path)) as never;
+  return (await importRepoModule("src/vmodel-contract/adapters/layer-registry-loader.ts")) as never;
 }
 
 export async function requireLayerRegistryDoctor(): Promise<{
   checkLayerRegistryDoctor: (repoRoot: string) => { messages: string[]; ok: boolean };
 }> {
-  const path = "../../src/doctor/process-quality.ts";
-  const mod = (await import(/* @vite-ignore */ path)) as Record<string, unknown>;
+  const mod = (await importRepoModule("src/doctor/process-quality.ts")) as Record<string, unknown>;
   if (typeof mod.checkLayerRegistryDoctor !== "function") {
     throw new Error("checkLayerRegistryDoctor is not exported yet");
   }

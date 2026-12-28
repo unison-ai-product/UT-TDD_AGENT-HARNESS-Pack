@@ -8,6 +8,24 @@ import { loadMoveTableInput, MoveTableInputError } from "../src/restructure/move
 import { normalizeMovePath } from "../src/restructure/move-table-validation.ts";
 import { scanReferences } from "../src/restructure/reference-scan.ts";
 import { buildRestructureCommit } from "../src/restructure/reference-codemod.ts";
+import { isMachineReadSourcePath } from "../src/restructure/machine-read-markdown.ts";
+
+// 契約分類の分類器は marked / typescript を読む。分類器 (またはその依存) を読めない環境では、
+// 分類なしで黙って続けず、分類器の読み込みの error で止める (報告も commit も作らない、fail-close)。
+const classifierLoad = await import("../src/restructure/reference-contract-classification.ts").then(
+  (module) => ({ classify: module.classifyContractOccurrence }),
+  (error) => ({ error }),
+);
+
+export class ClassifierLoadError extends Error {}
+
+function requireClassifier(load) {
+  if (typeof load.classify === "function") return load.classify;
+  const cause = load.error;
+  const code = cause?.code ? `${cause.code}: ` : "";
+  const message = cause instanceof Error ? cause.message : String(cause ?? "classifier export missing");
+  throw new ClassifierLoadError(`contract classifier could not be loaded: ${code}${message}`, { cause });
+}
 
 class ContractStop extends Error {
   constructor(reason, detail, options) {
@@ -69,6 +87,7 @@ function stopReport(options, reason, detail, details = {}) {
 
 function runCodemodWithInput(args, internalInput = {}) {
   let options = {};
+  const classifyOccurrence = requireClassifier(internalInput.classifierLoad ?? classifierLoad);
   try {
     options = parseArgs(args);
     const repo = repoRoot();
@@ -91,6 +110,10 @@ function runCodemodWithInput(args, internalInput = {}) {
     const requiredBlobOids = new Set([
       ...scan.hits.map((hit) => hit.blob),
       ...selectedEntries.map((entry) => entry.blob),
+      // 機械読みの md の集合 M の M2 は、src/・dev/tests/・dev/scripts/・.claude/hooks/ の内容から導く。
+      ...effectiveEntries
+        .filter((entry) => isMachineReadSourcePath(entry.path))
+        .map((entry) => entry.oid),
     ]);
     const baseBlobs = readBlobs(
       repo,
@@ -111,6 +134,7 @@ function runCodemodWithInput(args, internalInput = {}) {
       selection: loaded.selection,
       normalizePath: normalizeMovePath,
       commitMessage: `restructure codemod ${baseCommit}`,
+      classifyOccurrence,
       ...(effectiveTree ? { effectiveTree } : {}),
     });
     return {
@@ -171,6 +195,11 @@ function validateEffectiveTree(repo, baseEntries, effectiveTree) {
 
 export function runCodemod(args = process.argv.slice(2)) {
   return runCodemodWithInput(args);
+}
+
+/** Test seam: run with a given classifier load result (`{ classify }` or `{ error }`). */
+export function runCodemodWithClassifierLoad(args, load) {
+  return runCodemodWithInput(args, { classifierLoad: load });
 }
 
 /** Private gate integration. The CLI never parses or forwards this input. */

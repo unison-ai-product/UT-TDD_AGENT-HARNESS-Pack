@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect } from "vitest";
 import { parse as parseYaml } from "yaml";
+import { listDualRootFiles, unionDualRootDocs } from "../../src/shared/dual-root-docs.ts";
 import { loadIfPresent } from "./human-free-acceptance-fixtures.ts";
 import { headSnapshotRoot } from "./workspace-roots.ts";
 
@@ -72,11 +73,10 @@ export type Mod = {
 };
 
 export const MODULE_PATH = "src/roadmap/canonical.ts";
-export const MODULE_SPEC = ["..", "..", "src", "roadmap", "canonical.ts"].join("/");
-export const loadModule = () => import(/* @vite-ignore */ MODULE_SPEC);
+export const loadModule = () => import("../../src/roadmap/canonical.ts");
 export const snapshotRoot = headSnapshotRoot();
-export const ROADMAP_PATH = "docs/governance/roadmap.json";
-export const ACCEPTANCE_LEDGER = "docs/governance/candidates/ut-tdd-concept-v4-acceptance.md";
+export const ROADMAP_PATH = "dev/docs/governance/roadmap.json";
+export const ACCEPTANCE_LEDGER = "dev/docs/governance/candidates/ut-tdd-concept-v4-acceptance.md";
 export const tempRoots: string[] = [];
 
 export function cleanupTempRoots(): void {
@@ -112,7 +112,7 @@ export const BASE: Json = {
       entry: [{ kind: "command", argv: ["npm", "run", "typecheck"] }],
       exit: [
         { kind: "oracle", id: "AT-FIXTURE-001" },
-        { kind: "command", argv: ["node", "scripts/fixture-check.mjs"] },
+        { kind: "command", argv: ["node", "dev/scripts/fixture-check.mjs"] },
       ],
     },
     {
@@ -139,7 +139,8 @@ export function with_(edit: (r: Json) => void): Json {
 export const catalog = (): Catalog => ({
   oracleIds: new Set(["UTV4-AC-097", "UTV4-AC-084", "AT-FIXTURE-001"]),
   cliCommands: new Set(["roadmap", "status"]),
-  fileExists: (p) => p === "scripts/fixture-check.mjs" || p === "scripts/fixture-marker.mjs",
+  fileExists: (p) =>
+    p === "dev/scripts/fixture-check.mjs" || p === "dev/scripts/fixture-marker.mjs",
   npmScripts: new Set(["typecheck"]),
 });
 
@@ -227,19 +228,13 @@ export function snapshotFile(rel: string): string {
   return readFileSync(join(snapshotRoot, rel), "utf8");
 }
 
-export function walkMd(rel: string): string[] {
-  return readdirSync(join(snapshotRoot, rel), { withFileTypes: true }).flatMap((entry) => {
-    const sub = `${rel}/${entry.name}`;
-    if (entry.isDirectory()) return walkMd(sub);
-    return entry.name.endsWith(".md") ? [sub] : [];
-  });
-}
-
+/** test-design は旧配置と移動後 (`dev/docs/test-design`) の両 root を再帰で読み、文書 ID で重複を除く (#2876)。 */
 export function declarationDocs(): { path: string; text: string }[] {
-  return [...walkMd("docs/test-design"), ACCEPTANCE_LEDGER].map((path) => ({
-    path,
-    text: snapshotFile(path),
-  }));
+  const testDesign = listDualRootFiles(snapshotRoot, "docs/test-design", /\.md$/);
+  return unionDualRootDocs(
+    snapshotRoot,
+    [...testDesign, ACCEPTANCE_LEDGER].map((path) => ({ path, text: snapshotFile(path) })),
+  );
 }
 
 export type Workflow = {
@@ -279,7 +274,7 @@ export const cycle = (r: Json) => {
   stages(r)[1].depends_on = ["S03"];
   stages(r)[2].depends_on = ["S01"];
 };
-export const FIX = "scripts/fixture-check.mjs";
+export const FIX = "dev/scripts/fixture-check.mjs";
 export const setTitle = (title: string) => (r: Json) => {
   stages(r)[1].title = title;
 };
@@ -375,7 +370,7 @@ export const CACHE_REL = ".ut-tdd/cache/roadmap-status.json";
 export const TRACKED_RELS = [
   ROADMAP_PATH,
   "README.md",
-  "docs/governance/candidates/v4-roadmap/README.md",
+  "dev/docs/governance/candidates/v4-roadmap/README.md",
   "package.json",
 ];
 

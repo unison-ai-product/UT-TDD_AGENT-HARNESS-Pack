@@ -1,18 +1,25 @@
 /**
  * issue #2067 Red: 受入文書の検査 `acceptance-human-step` (FR-085 / AC-101 (c))。
- * 契約: docs/design/harness/L6-function-design/human-free-acceptance.md §7
- * test-design: docs/test-design/harness/L7-human-free-acceptance-test-design.md の
+ * 契約: dev/docs/design/harness/L6-function-design/human-free-acceptance.md §7
+ * test-design: dev/docs/test-design/harness/L7-unit/L7-human-free-acceptance-test-design.md の
  * CANDIDATE-U-HFACC-001〜007。
  *
  * 実装 (Green) の PR で `it.fails` を `it` に戻す。実装が無い間は、各 oracle の最初の assertion
  * (関数が存在すること) で赤になる。fixture の健全性は、実装に依存しない通常テストで先に確かめる。
  */
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { SOURCE_DOC_LANE_OUTPUT_IDS, TOOLCHAIN_DOCTOR_OUTPUT_IDS } from "../src/doctor/profiles.ts";
+import {
+  SOURCE_DOC_LANE_OUTPUT_IDS,
+  TOOLCHAIN_DOCTOR_OUTPUT_IDS,
+} from "../src/doctor/profiles.ts";
 import { analyzeArtifacts } from "../src/lint/readability.ts";
+import { resolveVModelRoots } from "../src/shared/design-root.ts";
+import { listRootFiles } from "../src/shared/dual-root-docs.ts";
+import { logicalName } from "../src/shared/logical-scan.ts";
 import { loadIfPresent, moduleLoadState } from "./support/human-free-acceptance-fixtures.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
@@ -25,10 +32,12 @@ type Lint = {
 };
 
 const MODULE_PATH = "src/lint/acceptance-human-step.ts";
-const MODULE_SPEC = ["..", "src", "lint", "acceptance-human-step.ts"].join("/");
-const loadModule = () => import(/* @vite-ignore */ MODULE_SPEC);
+const loadModule = () => import("../src/lint/acceptance-human-step.ts");
 const CHECK_ID = "acceptance-human-step";
 const snapshotRoot = headSnapshotRoot();
+/** snapshot の test-design root の下 (再帰) の L12 文書。移動後は層 dir の下に入る (#2876)。 */
+const snapshotL12Docs = (): string[] =>
+  listRootFiles(snapshotRoot, resolveVModelRoots(snapshotRoot).testDesignRoot, /^L12-.*\.md$/);
 const tempRoots: string[] = [];
 
 afterAll(() => {
@@ -99,14 +108,18 @@ const H3 = ["# 受入 fixture", "", "人の操作を要しない。人の操作�
 const CITED_004 = ["AT-R2", "AT-R3", "AT-R4", "AT-R9", "AT-R10", "AT-R12", "AT-R13"];
 
 /** 004 の fixture の repo。作成と健全性は precondition の通常テストでも確かめる。 */
+// 一時 repo は導入先の形なので、test file は論理名で置く。
+const OK_TEST = logicalName("dev/tests/ok.test.ts");
+const MISSING_TEST = logicalName("dev/tests/missing.test.ts");
+
 function buildRepo004(): { root: string; doc: string } {
   const root = mkdtempSync(join(tmpdir(), "hfacc-004-"));
   tempRoots.push(root);
-  mkdirSync(join(root, "tests"), { recursive: true });
+  mkdirSync(dirname(join(root, OK_TEST)), { recursive: true });
   mkdirSync(join(root, ".github/workflows"), { recursive: true });
   mkdirSync(join(root, "docs/test-design/harness"), { recursive: true });
   writeFileSync(
-    join(root, "tests/ok.test.ts"),
+    join(root, OK_TEST),
     `// ${CITED_004.join(" ")}\nimport { it, expect } from "vitest";\nit("ok", () => expect(1).toBe(1));\n`,
   );
   writeFileSync(
@@ -123,15 +136,15 @@ function buildRepo004(): { root: string; doc: string } {
     "| AT-ID | 手順 | 機械検証 |",
     "|---|---|---|",
     "| AT-R1 | 状態を取得する | |",
-    "| AT-R2 | `ut-tdd status` を実行する | `tests/ok.test.ts` |",
+    `| AT-R2 | \`ut-tdd status\` を実行する | \`${OK_TEST}\` |`,
     "| AT-R6 | 担当者が画面のボタンをクリックする | 目視 |",
     "| AT-R7 | 状態を取得する | 確認する |",
-    "| AT-R8 | 状態を取得する | `tests/missing.test.ts` |",
+    `| AT-R8 | 状態を取得する | \`${MISSING_TEST}\` |`,
     "| AT-R9 | `ut-tdd status` を実行する | `CANDIDATE-U-X-001` `harness-check` |",
     "| AT-R10 | 画面で承認ボタンを押す | `ut-tdd status` |",
-    "| AT-R11 | 状態を取得する | `tests/ok.test.ts` |",
-    "| AT-R12 | 担当者による画面ボタンの打鍵後、結果を照合する | `tests/ok.test.ts` |",
-    "| AT-R13 | (1) `ut-tdd status` を実行する (2) 画面のボタンを打鍵する | `tests/ok.test.ts` |",
+    `| AT-R11 | 状態を取得する | \`${OK_TEST}\` |`,
+    `| AT-R12 | 担当者による画面ボタンの打鍵後、結果を照合する | \`${OK_TEST}\` |`,
+    `| AT-R13 | (1) \`ut-tdd status\` を実行する (2) 画面のボタンを打鍵する | \`${OK_TEST}\` |`,
     "",
     "| AT ID | 手順 | 実行コマンド |",
     "|---|---|---|",
@@ -156,16 +169,14 @@ describe("Issue #2067 Red: 受入文書の検査 (AC-101 (c))", () => {
     expect(H2.split("\n").filter((line) => line.includes("未検証 (#2023)"))).toHaveLength(3);
     expect(H3).toContain("人の操作を要しない");
     // 検査の対象外の実在ファイルが、検査の前提 (L12 の glob) を満たす。
-    const l12 = readdirSync(join(snapshotRoot, "docs/test-design/harness")).filter((name) =>
-      /^L12-.*\.md$/.test(name),
-    );
+    const l12 = snapshotL12Docs().map((path) => basename(path));
     expect(l12.length).toBeGreaterThan(0);
     expect(l12).toContain("L12-consumer-runtime-upgrade-acceptance-test-design.md");
   });
 
   it("precondition: 004 の fixture の repo は作成でき、参照先と AT ID の引用が在る", () => {
     const { root, doc } = buildRepo004();
-    const tests = readFileSync(join(root, "tests/ok.test.ts"), "utf8");
+    const tests = readFileSync(join(root, OK_TEST), "utf8");
     for (const id of CITED_004) expect(tests).toContain(id);
     expect(tests).not.toContain("AT-R11");
     expect(readFileSync(join(root, ".github/workflows/ci.yml"), "utf8")).toContain(
@@ -261,8 +272,7 @@ describe("Issue #2067 Red: 受入文書の検査 (AC-101 (c))", () => {
   // 006 は L7 の改訂 (#2105) どおり、HEAD の snapshot を root として checkAcceptanceHumanStep を呼ぶ。
   // L12 の全件を、同じ root の resolver (test・oracle・CI job の実在と引用) で解決する。
   it("CANDIDATE-U-HFACC-006: 実 repo の L12 の受入文書は全件通る (登録の門)", async () => {
-    const dir = join(snapshotRoot, "docs/test-design/harness");
-    expect(readdirSync(dir).filter((name) => /^L12-.*\.md$/.test(name)).length).toBeGreaterThan(0);
+    expect(snapshotL12Docs().length).toBeGreaterThan(0);
     const result = await check(snapshotRoot);
     expect(result.violations).toEqual([]);
   });

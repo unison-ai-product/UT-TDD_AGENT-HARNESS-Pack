@@ -1,8 +1,8 @@
-// 脅威 (docs/design/harness/L4-basic-design/security.md §5.2・§6 の行) と攻撃シナリオの登録簿。
+// 脅威 (dev/docs/design/harness/L4-basic-design/security.md §5.2・§6 の行) と攻撃シナリオの登録簿。
 // シナリオは「どの面を、どの機構が塞ぐか」の名前と参照だけを持つ。攻撃手順の本文は持たない。
 import type { Scenario, Threat } from "./contract.ts";
 
-const T = "tests/redteam-scenarios.test.ts";
+const T = "dev/tests/redteam-scenarios.test.ts";
 
 export const THREATS: readonly Threat[] = [
   { id: "RT-T-001" }, // Spoofing: 認証情報の代理保持

@@ -28,7 +28,7 @@ function failure(reason: string): { ok: false; reasons: string[] } {
 // 2026-07-31 の CI で実測: U-RVCON-016 が linux/windows 両方で
 // `SyntaxError: Unexpected end of JSON input` (= 空 stdout) で fail。
 // 対策として exit 0 のスタブを `UT_TDD_CODEX_BIN` へ差し、mode を機械非依存に固定する
-// (既存作法: tests/cli-surface.test.ts の `writeFakeProvider` / `UT_TDD_CODEX_BIN`)。
+// (既存作法: dev/tests/cli-surface.test.ts の `writeFakeProvider` / `UT_TDD_CODEX_BIN`)。
 let stubBinDir: string | undefined;
 const originalCodexBin = process.env.UT_TDD_CODEX_BIN;
 
@@ -358,68 +358,68 @@ describe("review verdict contract (U-RVCON)", () => {
   });
 });
 
-describe("refactor judgement extraction candidates", () => {
-  it.fails("CANDIDATE-U-REFACTORGATE-048: PASS の次行から commit-ok を抽出する", () => {
+describe("refactor judgement extraction oracles", () => {
+  it("U-REFACTORGATE-048: PASS の次行から commit-ok を抽出する", () => {
     expect(extractVerdict("VERDICT: PASS\nREFACTOR: commit-ok")).toEqual({
       ok: true,
       value: { verdict: "PASS", blockingFindings: [], refactorJudgement: "commit-ok" },
     });
   });
 
-  it.fails.each([
+  it.each([
     ["none-ok", "VERDICT: PASS\nREFACTOR: none-ok"],
     ["not-applicable", "VERDICT: PASS\nREFACTOR: not-applicable"],
     ["commit-tests-changed", "VERDICT: PASS\nREFACTOR: commit-tests-changed"],
     ["none-rejected", "VERDICT: FLAG\nFINDING[correctness]: unresolved\nREFACTOR: none-rejected"],
-  ])("CANDIDATE-U-REFACTORGATE-049: %s を抽出する", (judgement, log) => {
+  ])("U-REFACTORGATE-049: %s を抽出する", (judgement, log) => {
     expect(extractVerdict(log)).toMatchObject({
       ok: true,
       value: { refactorJudgement: judgement },
     });
   });
 
-  it("CANDIDATE-U-REFACTORGATE-050: REFACTOR 行なしは既存 verdict を保ち key を持たない", () => {
+  it("U-REFACTORGATE-050: REFACTOR 行なしは既存 verdict を保ち key を持たない", () => {
     const result = extractVerdict("VERDICT: PASS");
     expect(result).toEqual({ ok: true, value: { verdict: "PASS", blockingFindings: [] } });
     expect(result.ok && Object.hasOwn(result.value, "refactorJudgement")).toBe(false);
   });
 
-  it.fails.each([
+  it.each([
     "ok",
     "Commit-OK",
     "",
-  ])("CANDIDATE-U-REFACTORGATE-051: 不正な値 %j は unknown として拒否する", (judgement) => {
+  ])("U-REFACTORGATE-051: 不正な値 %j は unknown として拒否する", (judgement) => {
     expect(extractVerdict(`VERDICT: PASS\nREFACTOR: ${judgement}`)).toEqual(
       failure("refactor_judgement_unknown"),
     );
   });
 
-  it.fails("CANDIDATE-U-REFACTORGATE-052: 異なる判定値の重複は ambiguous", () => {
+  it("U-REFACTORGATE-052: 異なる判定値の重複は ambiguous", () => {
     expect(extractVerdict("VERDICT: PASS\nREFACTOR: commit-ok\nREFACTOR: none-ok")).toEqual(
       failure("refactor_judgement_ambiguous"),
     );
   });
 
-  it.fails("CANDIDATE-U-REFACTORGATE-052: 同じ判定値の再掲は冪等", () => {
+  it("U-REFACTORGATE-052: 同じ判定値の再掲は冪等", () => {
     expect(extractVerdict("VERDICT: PASS\nREFACTOR: none-ok\nREFACTOR: none-ok")).toEqual({
       ok: true,
       value: { verdict: "PASS", blockingFindings: [], refactorJudgement: "none-ok" },
     });
   });
 
-  it("CANDIDATE-U-REFACTORGATE-053: 最後の VERDICT より前の echo は無視する", () => {
+  it("U-REFACTORGATE-053: 最後の VERDICT より前の echo は無視する", () => {
     const result = extractVerdict("REFACTOR: none-rejected\nVERDICT: PASS");
     expect(result).toEqual({ ok: true, value: { verdict: "PASS", blockingFindings: [] } });
     expect(result.ok && Object.hasOwn(result.value, "refactorJudgement")).toBe(false);
   });
 
-  it("CANDIDATE-U-REFACTORGATE-054: 字下げされた REFACTOR 行は候補にしない", () => {
+  it("U-REFACTORGATE-054: 字下げされた REFACTOR 行は候補にしない", () => {
     const result = extractVerdict("VERDICT: PASS\n    REFACTOR: none-ok");
     expect(result).toEqual({ ok: true, value: { verdict: "PASS", blockingFindings: [] } });
     expect(result.ok && Object.hasOwn(result.value, "refactorJudgement")).toBe(false);
   });
 
-  it.fails("CANDIDATE-U-REFACTORGATE-055: 出力契約は判定欄を指示し、既存 example round-trip を保つ", () => {
+  it("U-REFACTORGATE-055: 出力契約は判定欄を指示し、既存 example round-trip を保つ", () => {
     expect(REVIEW_OUTPUT_CONTRACT).toContain("REFACTOR:");
     for (const judgement of [
       "commit-ok",
@@ -430,10 +430,13 @@ describe("refactor judgement extraction candidates", () => {
     ]) {
       expect(REVIEW_OUTPUT_CONTRACT).toContain(judgement);
     }
-    expect(REVIEW_OUTPUT_CONTRACT).toContain("docs/governance/coding-rules.md");
+    expect(REVIEW_OUTPUT_CONTRACT).toContain("dev/docs/governance/coding-rules.md");
     expect(extractVerdict(reviewOutputContractExample())).toMatchObject({
       ok: true,
       value: { verdict: "FLAG", blockingFindings: ["blocking finding summary"] },
     });
+    expect(
+      extractVerdict(`${REVIEW_OUTPUT_CONTRACT}\nVERDICT: PASS\nREFACTOR: commit-ok`),
+    ).toMatchObject({ ok: true, value: { verdict: "PASS", refactorJudgement: "commit-ok" } });
   });
 });

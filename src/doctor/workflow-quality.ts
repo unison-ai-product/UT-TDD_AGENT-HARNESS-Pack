@@ -38,7 +38,46 @@ import {
   loadRightLungDocGovernanceInput,
   rightLungDocGovernanceMessages,
 } from "../lint/right-lung-doc-governance.ts";
+import {
+  createHMoveEvidencePathResolver,
+  type HMoveContractCheckInput,
+  type HMoveDoctorInput,
+} from "../restructure/hmove-contract-input.ts";
 import { classifyProposalDocumentCoverage } from "../task/classify.ts";
+
+/** 検査 4 の中間入力を受け取る check。1 つでも受け取らなければ doctor を失敗にする (layer-gate-transition)。 */
+const HMOVE_CHECK_IDS = [
+  "right-lung-doc-governance",
+  "g8-integration-workflow",
+  "g9-system-workflow",
+  "g10-ux-workflow",
+] as const;
+type HMoveCheckId = (typeof HMOVE_CHECK_IDS)[number];
+
+function receiveHMoveCheck(
+  id: HMoveCheckId,
+  hMove?: HMoveDoctorInput,
+): HMoveContractCheckInput | undefined {
+  hMove?.delivered.add(id);
+  return hMove?.hMoveCheck;
+}
+
+/** 検査 4 では、証跡の実在確認に凍結表の resolver だけを使う。通常の実行では入力をそのまま返す。 */
+function withHMoveEvidence<T extends { evidencePathExists?: (path: string) => boolean }>(
+  id: HMoveCheckId,
+  input: T,
+  hMove?: HMoveDoctorInput,
+): T {
+  const hMoveCheck = receiveHMoveCheck(id, hMove);
+  if (hMove && hMoveCheck)
+    input.evidencePathExists = createHMoveEvidencePathResolver(hMoveCheck, hMove.hMoveContext);
+  return input;
+}
+
+export function assertHMoveDelivered(hMove: HMoveDoctorInput): void {
+  const missing = HMOVE_CHECK_IDS.filter((id) => !hMove.delivered.has(id));
+  if (missing.length > 0) throw new Error(`h_move_input_not_delivered: ${missing.join(", ")}`);
+}
 
 /**
  * improvement-backlog lint を hard gate 検査 (PLAN-L7-95、要件 §1.10.G.12 の「構造健全性検証」配線)。
@@ -78,11 +117,15 @@ export function checkImprovementBacklog(repoRoot: string): { messages: string[];
   }
 }
 
-export function checkRightLungDocGovernance(repoRoot: string): {
+export function checkRightLungDocGovernance(
+  repoRoot: string,
+  hMove?: HMoveDoctorInput,
+): {
   messages: string[];
   ok: boolean;
 } {
-  if (!canLoadRightLungDocGovernanceInput(repoRoot)) {
+  const hMoveCheck = receiveHMoveCheck("right-lung-doc-governance", hMove);
+  if (!canLoadRightLungDocGovernanceInput(repoRoot, hMoveCheck)) {
     return {
       messages: [
         "right-lung-doc-governance - violation: right-lung test-design docs could not be read",
@@ -91,7 +134,7 @@ export function checkRightLungDocGovernance(repoRoot: string): {
     };
   }
   try {
-    const r = analyzeRightLungDocGovernance(loadRightLungDocGovernanceInput(repoRoot));
+    const r = analyzeRightLungDocGovernance(loadRightLungDocGovernanceInput(repoRoot, hMoveCheck));
     return { messages: rightLungDocGovernanceMessages(r), ok: r.ok };
   } catch {
     return {
@@ -161,7 +204,10 @@ export function checkProposalDocumentCoverage(repoRoot: string): {
   }
 }
 
-export function checkG8IntegrationWorkflow(repoRoot: string): {
+export function checkG8IntegrationWorkflow(
+  repoRoot: string,
+  hMove?: HMoveDoctorInput,
+): {
   messages: string[];
   ok: boolean;
 } {
@@ -174,7 +220,9 @@ export function checkG8IntegrationWorkflow(repoRoot: string): {
     };
   }
   try {
-    const r = analyzeG8IntegrationWorkflow(loadG8IntegrationWorkflowInput(repoRoot));
+    const r = analyzeG8IntegrationWorkflow(
+      withHMoveEvidence("g8-integration-workflow", loadG8IntegrationWorkflowInput(repoRoot), hMove),
+    );
     return { messages: g8IntegrationWorkflowMessages(r), ok: r.ok };
   } catch {
     return {
@@ -184,7 +232,10 @@ export function checkG8IntegrationWorkflow(repoRoot: string): {
   }
 }
 
-export function checkG9SystemWorkflow(repoRoot: string): {
+export function checkG9SystemWorkflow(
+  repoRoot: string,
+  hMove?: HMoveDoctorInput,
+): {
   messages: string[];
   ok: boolean;
 } {
@@ -195,7 +246,9 @@ export function checkG9SystemWorkflow(repoRoot: string): {
     };
   }
   try {
-    const r = analyzeG9SystemWorkflow(loadG9SystemWorkflowInput(repoRoot));
+    const r = analyzeG9SystemWorkflow(
+      withHMoveEvidence("g9-system-workflow", loadG9SystemWorkflowInput(repoRoot), hMove),
+    );
     return { messages: g9SystemWorkflowMessages(r), ok: r.ok };
   } catch {
     return {
@@ -205,7 +258,10 @@ export function checkG9SystemWorkflow(repoRoot: string): {
   }
 }
 
-export function checkG10UxWorkflow(repoRoot: string): {
+export function checkG10UxWorkflow(
+  repoRoot: string,
+  hMove?: HMoveDoctorInput,
+): {
   messages: string[];
   ok: boolean;
 } {
@@ -216,7 +272,9 @@ export function checkG10UxWorkflow(repoRoot: string): {
     };
   }
   try {
-    const r = analyzeG10UxWorkflow(loadG10UxWorkflowInput(repoRoot));
+    const r = analyzeG10UxWorkflow(
+      withHMoveEvidence("g10-ux-workflow", loadG10UxWorkflowInput(repoRoot), hMove),
+    );
     return { messages: g10UxWorkflowMessages(r), ok: r.ok };
   } catch {
     return {

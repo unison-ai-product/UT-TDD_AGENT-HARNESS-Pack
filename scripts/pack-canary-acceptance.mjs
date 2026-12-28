@@ -169,7 +169,7 @@ const hasText = (value) => typeof value === "string" && value.trim().length > 0;
 
 /** Validate recorded Codex authorship and the distinct pre-subject baseline revision. */
 export function verifyAgentAuthoringEvidence(value) {
-  if (!agentEvidenceObject(value) || value.provider !== "codex" || value.model !== "gpt-6-luna" ||
+  if (!agentEvidenceObject(value) || value.provider !== "codex" || !/^gpt-\d+(?:\.\d+)*-luna$/.test(value.model) ||
       value.template_source !== "pack-template" || value.provenance !== "live-provider" ||
       value.template_slot !== "DOC-L1-REQUIREMENTS" ||
       !Array.isArray(value.invocation) ||
@@ -358,7 +358,7 @@ export function runAgentAuthoringAndGates(input) {
     "Write one user requirement for the signup screen; include business ID BR-01 traced to baseline PM-01 (the signup screen, not a different feature).",
     "Set frontmatter layer: L1, sub_doc: business, status: confirmed, and pair_artifact: docs/test-design/L12-acceptance-test-design.md.",
   ].join("\n");
-  const authorInvocation = ["ut-tdd", "codex", "--role", "se", "--model", "gpt-6-luna",
+  const authorInvocation = ["ut-tdd", "codex", "--role", "se", "--model", "luna",
     "--effort", "high", "--task", task, "--execute", "--json"];
   const authorResult = runAgentCli(root, cliPath, authorInvocation.slice(1), run, 1_800_000);
   const authorTranscript = requireCommandSuccess(authorResult, "agent-authoring-codex");
@@ -846,6 +846,19 @@ function productHead(run, consumerRoot) {
   return head;
 }
 
+/** L7 CANDIDATE-U-AMREC-010 の前提。author (codex) の委譲の記録を consumer に 1 件置く (L6 §3.1 の schema)。 */
+function seedCanaryDelegationRecord(consumerRoot, head, model) {
+  const directory = join(consumerRoot, ".ut-tdd", "delegation", "records");
+  mkdirSync(directory, { recursive: true });
+  const recordId = "codex-20261214T000000Z-canary000";
+  const now = new Date().toISOString();
+  writeFileSync(join(directory, `${recordId}.json`), `${JSON.stringify({
+    schemaVersion: "ut-tdd.delegation-record/v1", recordId, provider: "codex", role: "implementer",
+    model, reviewLane: false, headAtStart: head, headAtEnd: head, startedAt: now, completedAt: now,
+    exitCode: 0,
+  })}\n`);
+}
+
 function verifySmoke(parsed, { now, run }) {
   if (parsed.removedPaths.length < 2) throw new Error("verify-requires-removed-source-and-release-paths");
   const args = parsed.values;
@@ -877,6 +890,9 @@ function verifySmoke(parsed, { now, run }) {
   const isolatedHome = join(auditRoot, "home");
   const binDir = join(auditRoot, "bin");
   mkdirSync(isolatedHome, { recursive: true });
+  // strict review は private memory の保存先 (claude / codex) が実在することを要求する (#2480 AC-063 c)。
+  mkdirSync(join(isolatedHome, ".claude", "projects", consumerRoot.replace(/[\\/:]/g, "-"), "memory"), { recursive: true });
+  mkdirSync(join(isolatedHome, ".codex", "memories"), { recursive: true });
   mkdirSync(binDir, { recursive: true });
   const forbidden = parsed.removedPaths.map((path) => resolve(path));
   const accessLog = join(auditRoot, "forbidden-access.jsonl");
@@ -931,6 +947,8 @@ function verifySmoke(parsed, { now, run }) {
     // Seed only this closed smoke with the exact installed consumer commit.
     runProductGit(run, auditRoot, ["init", "--bare", "--quiet", offlineOrigin], 30_000);
     runProductGit(run, offlineOrigin, ["fetch", "--no-tags", consumerRoot, `${evidence.consumer_head}:refs/heads/main`], 30_000);
+    // PoC admission (#2470) reads the ledger at origin/main before any fetch: give the clone-like tracking ref.
+    runProductGit(run, consumerRoot, ["update-ref", "refs/remotes/origin/main", evidence.consumer_head], 30_000);
     runCli("doctor-setup-smoke", ["doctor", "--setup-smoke"]);
     runCli("doctor-consumer-profile", ["doctor", "--profile", "consumer-setup-smoke"]);
     const authoringDocument = readFileSync(join(consumerRoot, "docs", "design", "canary-function-spec.md"));
@@ -951,14 +969,23 @@ function verifySmoke(parsed, { now, run }) {
     if (memoryReceipt.exit_code !== 0 || !memoryReceipt.memory_id?.startsWith("memory:feedback:") ||
         !memoryReceipt.source_path?.startsWith(".ut-tdd/memory/"))
       throw new Error("canary-memory-registration-invalid");
-    const dispatch = runCli("review-request", ["review", "live-dispatch",
+    const dispatchArgs = ["review", "live-dispatch",
       "--memory-id", memoryReceipt.memory_id, "--memory-path", memoryReceipt.source_path,
       "--pr", "418", "--head", evidence.consumer_head,
       "--revision", "canary-418-review", "--author-family", "codex",
-      "--author-model", "gpt-6.1-sol"], { status: 1 });
-    if (dispatch.child.stdout.trim() !== "review live-dispatch: no_live_claude_workspace")
-      throw new Error(`canary-review-dispatch-not-canonical-pending:${dispatch.output.slice(-2000)}`);
+      "--author-model", "gpt-6.1-sol"];
     const requestDir = join(consumerRoot, ".ut-tdd", "review", "requests");
+    // L7 CANDIDATE-U-AMREC-004: 委譲の記録が無ければ拒否し、request を書かない。
+    const noRecord = runCli("review-request-no-record", dispatchArgs, { status: 1 });
+    if (noRecord.child.stderr.trim() !== "review live-dispatch: review_author_model_record_missing" ||
+        noRecord.child.stdout.trim() !== "" ||
+        (existsSync(requestDir) && readdirSync(requestDir).length !== 0))
+      throw new Error(`canary-review-dispatch-record-missing-not-refused:${noRecord.output.slice(-2000)}`);
+    seedCanaryDelegationRecord(consumerRoot, evidence.consumer_head, "gpt-6.1-sol");
+    // #454: Claude 不在でも lane 宛てに発行し、次の session が受け取る。発行は送達でも verdict でもない (下の pending で確認)。
+    const dispatch = runCli("review-request", dispatchArgs);
+    if (dispatch.child.stdout.trim() !== "review live-dispatch: published")
+      throw new Error(`canary-review-dispatch-not-canonical-pending:${dispatch.output.slice(-2000)}`);
     const requestFiles = readdirSync(requestDir).filter((name) => /^[a-f0-9]{64}\.json$/.test(name));
     if (requestFiles.length !== 1) throw new Error("canary-review-request-not-unique");
     const requestDigest = requestFiles[0].slice(0, -5);
@@ -1151,8 +1178,15 @@ if(executable==="gh" || executable==="gh.exe"){
   if(exact("pr","view","418","--json","headRefOid","--jq",".headRefOid"))record(head+"\\n");
   if(exact("pr","view","418","--json","author"))record(JSON.stringify({author:{login:"canary-operator"}})+"\\n");
   if(exact("api","user","--jq",".login"))record("canary-operator\\n");
-  if(exact("pr","view","418","--json","headRefOid,state,statusCheckRollup"))record(JSON.stringify({headRefOid:head,state:"OPEN",statusCheckRollup:[{conclusion:"SUCCESS"}]})+"\\n");
+  if(exact("pr","view","418","--json","headRefOid,state,statusCheckRollup"))record(JSON.stringify({headRefOid:head,state:"OPEN",statusCheckRollup:[{__typename:"CheckRun",conclusion:"SUCCESS"}]})+"\\n");
+  if(exact("pr","view","418","--json","headRefOid,state,statusCheckRollup,isDraft,mergeable"))record(JSON.stringify({headRefOid:head,state:"OPEN",isDraft:false,mergeable:"MERGEABLE",statusCheckRollup:[{__typename:"CheckRun",conclusion:"SUCCESS"}]})+"\\n");
   if(exact("pr","view","418","--json","labels,body,closingIssuesReferences"))record(JSON.stringify({labels:[],body:"",closingIssuesReferences:[]})+"\\n");
+  if(exact("pr","view","418","--json","headRefName,baseRefName,body"))record(JSON.stringify({headRefName:"feat/canary-418",baseRefName:"main",body:""})+"\\n");
+  // Harness Policy Guard 段 B の事実: 変更 path 無し (対象外) と status 無し。
+  if(exact("api","--paginate","repos/{owner}/{repo}/pulls/418/files","--jq",".[] | .filename, (.previous_filename // empty)"))record();
+  // #1337 refactor gate: readPullRequestChanges sees an empty file list, so this Pack PR is non-target.
+  if(exact("api","repos/{owner}/{repo}/pulls/418/files","--paginate","--jq","[.[] | {filename, previous_filename, status}] | @json"))record("[]\\n");
+  if(exact("api","repos/{owner}/{repo}/commits/"+head+"/status","--jq","[.statuses[] | {context, state}]"))record("[]\\n");
   if(argv.length===5 && argv[0]==="pr" && argv[1]==="comment" && argv[2]==="418" && argv[3]==="--body" && new RegExp("^PR #418 exact HEAD "+head+" のcanonical review receipt。\\\\nverdict=PASS blocking=0\\\\nreviewRevision=rv1-[a-f0-9]{64}\\\\nreviewerFamily=claude\\\\nreceiptDigest=[a-f0-9]{64}$").test(argv[4]))record();
   if(exact("pr","merge","418","--merge","--match-head-commit",head))record();
   record(JSON.stringify({denied:true,argv})+"\\n",2);
@@ -1172,7 +1206,7 @@ process.stdin.on("end",()=>{
   }).join("\\n");
   const verdictFile=process.env.UT_TDD_REVIEW_VERDICT_FILE;
   if(!verdictFile)process.exit(2);
-  fs.writeFileSync(verdictFile,fields+"\\nVERDICT: PASS\\n","utf8");
+  fs.writeFileSync(verdictFile,fields+"\\nATTACK: fixture counter-example attempt\\nVERDICT: PASS\\n","utf8");
   process.stdout.write("VERDICT: PASS\\n");
 });
 `, "utf8");

@@ -10,11 +10,13 @@ import {
   loadPreviousDocSplitBaseline,
   loadRenamedDocs,
 } from "../src/lint/doc-split-inputs.ts";
+import { c1GovJson, c1HarnessDesign } from "./support/placed-repo-path.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
-const L6 = "docs/design/harness/L6-function-design/";
+// 印の無い fixture repo は、本体の配置が動いても移動前の名前で読まれる (#2868)。
+const L6 = c1HarnessDesign("L6-function-design/");
 const L7 = "docs/test-design/harness/";
-const BASELINE = "docs/governance/doc-split-baseline.json";
+const BASELINE = c1GovJson("doc-split-baseline");
 
 function git(root: string, ...args: string[]): string {
   return execFileSync("git", ["-C", root, ...args], {

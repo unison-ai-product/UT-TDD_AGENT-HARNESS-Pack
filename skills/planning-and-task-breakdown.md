@@ -41,7 +41,7 @@ Break a feature or requirement into work that can be reviewed and verified again
 ## Decompose the work
 
 - Search existing Issues for the same outcome. Extend the existing Issue if the scope matches.
-- Use a formal GitHub sub-issue for work that has a distinct deliverable and acceptance conditions. In-repo hierarchy rules live in `docs/governance/github-issue-hierarchy.md`.
+- Use a formal GitHub sub-issue for work that has a distinct deliverable and acceptance conditions. In-repo hierarchy rules live in `dev/docs/governance/github-issue-hierarchy.md`.
 - Keep the contract in `docs/design/` or `docs/test-design/`. The Issue links prerequisites, deliverables, the verification pair, and completion conditions.
 - Split work until each implementation step can be verified against a known design section and its test design. For Add-feature work, record the applicable Reverse pairing in the Issue. For a PoC, identify S2 and S3 explicitly.
 

@@ -292,7 +292,7 @@
             "ls-files",
             "-s",
             "--",
-            "docs/governance/vmodel-document-catalog.md"
+            "dev/docs/governance/vmodel-document-catalog.md"
           ],
           "count": 1
         },
@@ -304,7 +304,7 @@
             "ls-files",
             "-s",
             "--",
-            "docs/governance/vmodel-document-disposition-catalog.md"
+            "dev/docs/governance/vmodel-document-disposition-catalog.md"
           ],
           "count": 1
         },
@@ -316,7 +316,7 @@
             "ls-files",
             "-s",
             "--",
-            "docs/governance/vmodel-document-scale-profiles.md"
+            "dev/docs/governance/vmodel-document-scale-profiles.md"
           ],
           "count": 1
         },
@@ -328,7 +328,7 @@
             "ls-files",
             "-s",
             "--",
-            "docs/governance/vmodel-item-target-ledger.md"
+            "dev/docs/governance/vmodel-item-target-ledger.md"
           ],
           "count": 1
         },
@@ -340,7 +340,7 @@
             "ls-files",
             "-s",
             "--",
-            "docs/governance/vmodel-semantic-item-catalog.md"
+            "dev/docs/governance/vmodel-semantic-item-catalog.md"
           ],
           "count": 1
         },
@@ -352,7 +352,7 @@
             "ls-files",
             "-s",
             "--",
-            "docs/governance/vmodel-source-manifest.md"
+            "dev/docs/governance/vmodel-source-manifest.md"
           ],
           "count": 1
         },
@@ -364,7 +364,7 @@
             "ls-files",
             "-s",
             "--",
-            "docs/governance/vmodel-source-target-edges.md"
+            "dev/docs/governance/vmodel-source-target-edges.md"
           ],
           "count": 1
         },

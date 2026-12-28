@@ -93,7 +93,7 @@ function sessionRun(pendingCount: number, suffix: string, ghMode = "available"):
     process.execPath,
     [
       "--import",
-      pathToFileURL(resolve("tests/support/session-start-identity-preload.mjs")).href,
+      pathToFileURL(resolve("dev/tests/support/session-start-identity-preload.mjs")).href,
       resolve("src/cli.ts"),
       "session",
       "start",
@@ -156,7 +156,7 @@ describe("SessionStart project identity reads", () => {
       process.execPath,
       [
         "--import",
-        pathToFileURL(resolve("tests/support/session-start-identity-preload.mjs")).href,
+        pathToFileURL(resolve("dev/tests/support/session-start-identity-preload.mjs")).href,
         resolve("src/cli.ts"),
         "session",
         "start",

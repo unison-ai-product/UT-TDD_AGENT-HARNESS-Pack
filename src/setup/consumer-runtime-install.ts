@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import {
   ensureReplayRecordSchemaSnapshot,
@@ -25,6 +25,7 @@ import type {
   SetupResult,
 } from "./consumer-runtime-contracts.ts";
 import { consumerRuntimeInstallFailure } from "./consumer-runtime-failure.ts";
+import type { ConsumerRuntimeRebuild } from "./consumer-runtime-recovery.ts";
 import type { verifyConsumerRuntimeReleaseAssets } from "./consumer-runtime-release.ts";
 import type { ConsumerRuntimePin } from "./consumer-worktree-runtime.ts";
 import { cacheConsumerRuntimeRelease, mainWorktreeCommonDir } from "./consumer-worktree-runtime.ts";
@@ -101,7 +102,7 @@ export function cacheAlreadyInstalledRuntime(input: {
   readonly expectedConsumerDigest: string;
   readonly executingModulePath: string;
   readonly expectedPin: ConsumerRuntimePin;
-}): ConsumerRuntimeReleaseInstallResult {
+}): Extract<ConsumerRuntimeReleaseInstallResult, { status: "already-installed" }> {
   const commonDir = mainWorktreeCommonDir(input.consumerRoot);
   if (!commonDir) return { status: "already-installed" };
   return { status: "already-installed", ...cacheConsumerRuntimeRelease({ ...input, commonDir }) };
@@ -133,6 +134,7 @@ export function createSetupConsumerRuntimeInput(input: {
   readonly compiledEsm: Uint8Array;
   readonly nodeBootstrapReceipt: Uint8Array;
   readonly prior?: CommittedConsumerRuntimePrior;
+  readonly rebuild?: ConsumerRuntimeRebuild;
   readonly recordSchema?: import("../records/record-inventory.ts").RecordSchemaConfig;
   readonly platform?: NodeJS.Platform;
 }): SetupConsumerRuntimeInput {
@@ -143,6 +145,7 @@ export function createSetupConsumerRuntimeInput(input: {
     node_bootstrap_receipt: input.nodeBootstrapReceipt,
     ...(input.recordSchema ? { recordSchema: input.recordSchema } : {}),
     ...(input.platform ? { platform: input.platform } : {}),
+    ...(input.rebuild ? { rebuild: input.rebuild } : {}),
     ...(input.prior
       ? {
           prior_bundle: input.prior.bundle,
@@ -342,7 +345,8 @@ export function readCommittedConsumerRuntimePrior(input: {
       historyTipDigest: history.tipDigest,
       priorPointer: {
         bytes: pointer.bytes,
-        mode: statSync(pointer.path).mode & 0o777,
+        // 内容は bundle の digest で確かめた。mode は lock を取った後に 0444 へ戻す。
+        mode: 0o444,
         digest: digestConsumerRuntimeBytes(pointer.bytes),
       },
     };
@@ -354,7 +358,7 @@ export function readCommittedConsumerRuntimePrior(input: {
       )
     )
       throw error;
-    throw new Error("consumer_runtime_identity_mismatch");
+    throw new Error("consumer_runtime_identity_mismatch", { cause: error });
   }
 }
 
@@ -385,6 +389,7 @@ export function admitConsumerRuntimeIdentity(input: {
   readonly consumerRoot: string;
   readonly runtimeRoot: string;
   readonly operationId: string;
+  readonly attempt?: number;
   readonly releaseId: string;
   readonly sourceRevision: string;
   readonly materializerVersion: string;
@@ -434,7 +439,7 @@ export function admitConsumerRuntimeIdentity(input: {
       consumer_root: input.consumerRoot,
       runtime_root: input.runtimeRoot,
       operation_id: input.operationId,
-      attempt: 1,
+      attempt: input.attempt ?? 1,
       generation_id: input.generationId,
       subject_revision: input.subjectRevision,
       artifact_digest: `sha256:${input.compiledCliDigest}`,

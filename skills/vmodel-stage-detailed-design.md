@@ -35,15 +35,15 @@ decision_points:
   - when: "Authoring the L6 unit-test design's test case list during this (shift-left) stage."
     choose: "give every test-case row an explicit trace-from entry naming the exact L5 item (function ID, API ID, common-part ID) it verifies"
     over: "writing descriptive test-case titles without a trace field and deferring the link to whenever the test is executed"
-    because: "unit-test design case IDs are machine-checked data that must declare their origin; a test case written without a trace at design time is precisely the orphaned-test gap that traceability tooling exists to catch, and catching it here is far cheaper than catching it after L7 implementation has already been built against it."
+    because: "unit-test design case IDs are machine-checked data that must declare their origin; a test case written without a trace at design time is precisely the orphaned-test gap that traceability tooling exists to catch, and catching it here is far cheaper than catching it after code has already been built against it at L7."
   - when: "Authoring the verification design's verification matrix for a given requirement (functional or non-functional)."
     choose: "assign the requirement a method chosen by its nature — test-execution for behavioural requirements, analysis (or analysis+test) for requirements whose target is a computed estimate such as a performance SLO, inspection for structural/static properties, demonstration for requirements only confirmable in a live environment"
     over: "assuming every requirement is verified purely by running a test"
     because: "the verification design's own method catalog treats test-execution as one of four methods, not the only one; forcing a performance-class requirement into 'test only' leaves it formally test-planned but not actually verifiable until an environment exists that can produce the load — an analysis pass is what makes it verifiable before implementation exists."
   - when: "An Issue whose scope touches L5 is at the pair-freeze gate."
-    choose: "block pair-freeze until L5 (its adopted chapters), the paired L6 unit-test design, and — where the Issue's requirement needs it — the corresponding L8 GWT scenario or L9 verification-matrix row all exist and resolve"
-    over: "treating L5 completion alone as sufficient on the reasoning that 'the tests will be written during L7 implementation'"
-    because: "this stage's own shift-left declaration pairs test design with descending design (L4-L5), not with L7 implementation; deferring test-design authorship to implementation time abandons the shift-left this stage exists to enforce and reproduces the exact anti-pattern spec-driven-development already forbids (spec/test written after the fact to justify what was built)."
+    choose: "block pair-freeze until L5 (its adopted chapters), the paired L6 unit-test design, and — where the Issue's requirement needs it — the corresponding L9 GWT scenario or L10 verification-matrix row all exist and resolve"
+    over: "treating L5 completion alone as sufficient on the reasoning that 'the tests will be written while coding at L7'"
+    because: "this stage's own shift-left declaration pairs test design with descending design (L4-L5), not with coding at L7; deferring test-design authorship to implementation time abandons the shift-left this stage exists to enforce and reproduces the exact anti-pattern spec-driven-development already forbids (spec/test written after the fact to justify what was built)."
 ---
 
 # vmodel stage detailed design
@@ -53,7 +53,7 @@ produce and verify before an Issue can cross pair-freeze into implementation.
 This stage is where the V-model's descending design side meets its own
 shift-left test-design obligation: the unit-test design, the overall test
 plan, and the verification design are all **authored here**, even though
-they are not **executed** until later stages (L8 unit-test execution and
+they are not **executed** until later stages (L7 unit-test execution and
 onward). This skill governs the stage's required output and exit criteria —
 not the thinking techniques used to produce good test cases or good code,
 which belong to other skills (see Boundary section).
@@ -115,7 +115,7 @@ Three artifacts are **written** during this stage even though their
 1. **L6 unit-test design** — one test case per L5 output/error condition,
    each row carrying a trace-from reference to the exact L5 item it
    verifies. Test-case IDs are declared as data (machine-checkable), not
-   only as document prose. Executed later as L8 unit-test execution.
+   only as document prose. Executed later as L7 unit-test execution.
 2. **Overall test plan** — the full V-model test strategy (which test level
    pairs with which design level, environment/data plan, schedule, entry/
    exit criteria per level, defect-severity definitions). Authored once per
@@ -132,10 +132,10 @@ Three artifacts are **written** during this stage even though their
    an environment exists (e.g. a performance SLO needs an analytical
    estimate at this stage).
 
-The V-model correspondence this stage sits inside: unit test (L8) verifies
-detailed design (L5); integration test (L9) verifies basic design (L4);
-system test (L10) verifies requirements (L3); acceptance test (L11) verifies
-requirements/proposal (L2/L1). The descending design side and the ascending
+The V-model correspondence this stage sits inside: unit test (L7) verifies
+function design (L6); integration test (L9) verifies detailed design (L5);
+system test (L10) verifies basic design (L4); acceptance test (L12) verifies
+functional requirements (L3). The descending design side and the ascending
 test side are meant to be authored as pairs at the same time this stage
 runs, not written independently.
 
@@ -181,7 +181,7 @@ runs, not written independently.
 ## Boundary with existing skills
 
 - **`spec-driven-development`** owns the general spec-first contract (five
-  required sections, GWT at L8, the pair-freeze gate mechanics themselves).
+  required sections, GWT at L9, the pair-freeze gate mechanics themselves).
   This skill is the stage-specific elaboration of *what an L5 doc's
   chapters must contain* (module list, decision tables, batch design) and
   *what gets authored alongside it as shift-left test design*. Load
@@ -197,13 +197,13 @@ runs, not written independently.
   that is `test-breakage-thinking`'s job. Load both together when authoring
   L6 test-case content.
 - **`design-principles-pillars`** owns the seven design pillars and the
-  domain-implementation / class-method norms that later govern L7
-  implementation. This skill's decision tables and functional-detail
+  domain-implementation / class-method norms that later govern
+  coding at L7. This skill's decision tables and functional-detail
   chapters are upstream inputs to that later implementation work, but this
   skill does not itself judge value-object shape or method structure — see
   `vmodel-stage-implementation-unit` and `design-principles-pillars` for
   that.
-- **`test-driven-development`** and **`refactoring`** govern the L6→L7→L8
+- **`test-driven-development`** and **`refactoring`** govern the L6→L7
   Red-Green-Refactor cycle and behaviour-invariant restructuring. Those
   begin only after this stage's L5/L6 pairing exists and pair-freeze has
   passed; this skill is entirely upstream of them.
@@ -216,7 +216,7 @@ runs, not written independently.
 - Writing a batch design chapter with placeholder rows for a module that has
   no async processing, purely so the document set "looks complete."
 - Treating the test plan and verification design as post-hoc documentation
-  written after L7 implementation exists — both are shift-left artifacts;
+  written after the L7 code exists — both are shift-left artifacts;
   authoring them late defeats the purpose this stage exists to serve.
 - Leaving a verification-matrix row defaulted to "test" for a requirement
   (e.g. a performance SLO) that cannot actually be confirmed by test

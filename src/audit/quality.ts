@@ -1,5 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
+import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
+import { toLogicalPath } from "../shared/logical-roots.ts";
 import { SECRET_PATTERN } from "../state-db/index.ts";
 
 export type QualityAuditBucket = "gate" | "actionable" | "telemetry";
@@ -63,11 +65,15 @@ function extOf(path: string): string {
   return match?.[0] ?? "";
 }
 
-function shouldScan(path: string, includeDocs: boolean, includeTests: boolean): boolean {
+function shouldScan(
+  path: string,
+  options: { includeDocs: boolean; includeTests: boolean; harness: boolean },
+): boolean {
+  const { includeDocs, includeTests, harness } = options;
   const normalized = norm(path);
   if (EXCLUDED_PREFIXES.some((prefix) => normalized.startsWith(prefix))) return false;
   if (!includeDocs && normalized.startsWith("docs/")) return false;
-  if (!includeTests && normalized.startsWith("tests/")) return false;
+  if (!includeTests && toLogicalPath(normalized, harness).startsWith("tests/")) return false;
   if (!CODE_EXTENSIONS.has(extOf(normalized))) return false;
   return true;
 }
@@ -214,9 +220,10 @@ export function runQualityAudit(
 ): QualityAuditResult {
   const includeDocs = opts.includeDocs ?? false;
   const includeTests = opts.includeTests ?? false;
+  const harness = isHarnessSourceCheckout(repoRoot);
   const files = walk(repoRoot)
     .map((path) => norm(relative(repoRoot, path)))
-    .filter((path) => shouldScan(path, includeDocs, includeTests))
+    .filter((path) => shouldScan(path, { includeDocs, includeTests, harness }))
     .map((path) => ({ path, text: readFileSync(join(repoRoot, path), "utf8") }));
   const result = analyzeQualityText(files);
   const limit = opts.limit ?? 50;

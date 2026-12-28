@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { citedPathExists } from "../shared/design-root.ts";
 
 export type FrRoadmapCoverageStatus = "closed" | "scheduled" | "parked" | "PO decision";
 
@@ -132,7 +133,7 @@ function pathFromTarget(raw: string): string | null {
 function targetExists(repoRoot: string, raw: string): boolean {
   const p = pathFromTarget(raw);
   if (!p) return false;
-  return existsSync(join(repoRoot, p));
+  return citedPathExists(repoRoot, p);
 }
 
 function parseClosureRows(

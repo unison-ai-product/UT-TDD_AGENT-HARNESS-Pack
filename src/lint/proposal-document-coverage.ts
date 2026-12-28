@@ -1,5 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
+import { placedAuthoringSourcePath } from "../shared/design-root.ts";
 import {
   DEFAULT_PROPOSAL_COVERAGE_SCENARIOS,
   PROPOSAL_ROUTING_DOC_PATH,
@@ -67,7 +69,7 @@ export function loadProposalDocumentCoverageLintInput(
   repoRoot: string,
   classifyCoverage: ProposalDocumentCoverageClassifier,
 ): ProposalDocumentCoverageLintInput {
-  const routingDoc = join(repoRoot, PROPOSAL_ROUTING_DOC_PATH);
+  const routingDoc = join(repoRoot, repoPathCandidate(repoRoot, PROPOSAL_ROUTING_DOC_PATH));
   return {
     repoRoot,
     classifyCoverage,
@@ -79,8 +81,18 @@ function uniqueSorted(values: string[]): string[] {
   return [...new Set(values)].sort((a, b) => a.localeCompare(b));
 }
 
+/**
+ * 文書 path は論理名で出力される。本体では移動先も確かめる (logical-path-roots.md §5.4)。
+ * 移動先が決まらない path は論理名だけで確かめる。
+ */
+function repoPathCandidate(repoRoot: string, repoRelativePath: string): string {
+  if (existsSync(join(repoRoot, repoRelativePath)) || !isHarnessSourceCheckout(repoRoot))
+    return repoRelativePath;
+  return placedAuthoringSourcePath(repoRelativePath) ?? repoRelativePath;
+}
+
 function existsRepoPath(repoRoot: string, repoRelativePath: string): boolean {
-  return existsSync(join(repoRoot, repoRelativePath));
+  return existsSync(join(repoRoot, repoPathCandidate(repoRoot, repoRelativePath)));
 }
 
 function expectedEvidenceByPattern(pattern: string): string[] {

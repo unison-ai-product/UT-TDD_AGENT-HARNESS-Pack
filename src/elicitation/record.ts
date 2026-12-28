@@ -2,7 +2,7 @@
  * 設計判断の採択記録 (append-only JSONL、PLAN-L7-428)。
  *
  * 正本は設計文書 / ADR (governance 正本 =
- * docs/governance/design-decision-elicitation.md §共通ルール 7)。この log は
+ * dev/docs/governance/design-decision-elicitation.md §共通ルール 7)。この log は
  * feedback lifecycle と同じ「append-only log を episodic 正本、DB は projection」
  * 方針の記録面で、Issue に紐づく採択内容と現在の設計位置を残す。
  */

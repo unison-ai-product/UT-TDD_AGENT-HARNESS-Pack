@@ -1,4 +1,4 @@
-> **正本化済** (PLAN-REVERSE-01 で DISCOVERY-04 dogfood 実績から正本化、2026-06-04)。docs/process は forward/modes/gates の運用正本。規範変更は concept/requirements (上位正本) 先行 → 本 dir へ反映する。
+> **正本化済** (PLAN-REVERSE-01 で DISCOVERY-04 dogfood 実績から正本化、2026-06-04)。dev/docs/process は forward/modes/gates の運用正本。規範変更は concept/requirements (上位正本) 先行 → 本 dir へ反映する。
 
 # Retrofit 駆動モデル
 
@@ -34,7 +34,7 @@
 | 2. 影響評価 | `retrofit-matrix`: 旧→新 対応と影響範囲を整理。`upgrade` 高リスク時は前段検証として `ut-tdd doctor` full pass 必須 (§7.8.3 requires_preflight。専用 `--preflight` フラグは存在しない — PLAN-L7-238 訂正) | retrofit-matrix.md |
 | 3. 移行計画 | 段階・順序・ロールバック手順を確定する | 計画 note (PLAN 本文) |
 | 4. 段階移行 | config 更新・並行稼働で段階的に移す | config 差分 (②) |
-| 5. 検証 | 回帰テスト (L8)・性能テスト・データ整合性を確認 | CI pass 記録 |
+| 5. 検証 | 回帰テスト (L9)・性能テスト・データ整合性を確認 | CI pass 記録 |
 
 ---
 
@@ -57,7 +57,7 @@
 | アーキ・ADR 変更あり | **L4** 基本設計を追補 |
 | 詳細設計・DB スキーマ変更あり | **L4/L5/L7** 追補 |
 | 要件自体が変化した | **L1/L3** へ戻す (Add-feature 併用) |
-| 検証 | **L8/L9** (回帰・総合) |
+| 検証 | **L9/L10** (回帰・システム) |
 
 > 注: `kind=retrofit` の PLAN 自体は `layer=L7` 固定 (§1.3)。アーキ/詳細設計/要件への**書き戻しが発生する場合は別途 `kind=add-design` (layer=L4/L5) の PLAN を起票**する (retrofit PLAN を layer=L4 で起票すると schema fail)。
 

@@ -4,10 +4,18 @@ import type {
   ClaudeReviewInboxEntry,
 } from "../runtime/claude-memory-wake.ts";
 import { readRegularFileSync } from "../shared/fs.ts";
+import {
+  authorFamiliesOf,
+  isIndependentReviewer,
+  isReviewAuthorship,
+  type ReviewFamily,
+  reviewerCandidates,
+} from "../shared/review-family.ts";
 
 type ClaudeReviewEnvelopeEntry = ClaudeReviewInboxEntry | ClaudeProviderReviewInboxEntry;
 
 import { authorModelDenial } from "../team/author-model.ts";
+import { REVIEW_LANE_MODELS } from "../team/model-policy.ts";
 import { selectReviewerModel } from "../team/reviewer-tier.ts";
 import type {
   ReviewAttestation,
@@ -18,14 +26,16 @@ import type {
 import { isValidReviewRequest, reviewRequestDigest } from "./review-attestation.ts";
 import { findSplitReviewRequest } from "./review-request-split.ts";
 
-export type ReviewProvider = "codex" | "claude";
+/** 審査者の family。gemini の担当は Antigravity の GUI lane である。 */
+export type ReviewProvider = ReviewFamily;
 
 export type LiveReviewWakeRoutingFailure =
   | "no_live_claude_workspace"
   | "ambiguous_live_claude_workspace"
   | "stale_claude_workspace"
   | "incompatible_claude_workspace_schema"
-  | "codex_review_wake_unavailable";
+  | "codex_review_wake_unavailable"
+  | "gemini_review_wake_unavailable";
 
 export class LiveReviewWakeError extends Error {
   readonly reason: LiveReviewWakeRoutingFailure;
@@ -115,16 +125,22 @@ export interface LiveReviewConsumerPorts {
   readonly providerAvailable: (provider: ReviewProvider) => boolean;
   readonly resolveTaskFile: (input: { memoryId: string; memoryPath: string }) => string | null;
   readonly runReview: (input: {
-    provider: ReviewProvider;
+    provider: LaunchedReviewer;
     args: readonly string[];
   }) => ReviewVerdictProjectionResult;
   readonly publishReceipt: (receipt: Extract<ReviewVerdictProjectionResult, { ok: true }>) => void;
 }
 
-export function oppositeReviewProvider(authorFamily: unknown): ReviewProvider | null {
-  if (authorFamily === "codex") return "claude";
-  if (authorFamily === "claude") return "codex";
-  return null;
+/** live-consume が起動できる審査者。Antigravity は GUI lane だけで審査する (CLI で起動しない)。 */
+type LaunchedReviewer = Exclude<ReviewProvider, "gemini">;
+const isLaunched = (family: ReviewProvider): family is LaunchedReviewer => family !== "gemini";
+
+function availableReviewer<T extends ReviewProvider>(
+  candidates: readonly T[],
+  available: (provider: T) => boolean,
+): { readonly ok: true; readonly reviewer: T } | { readonly ok: false; readonly reason: string } {
+  const reviewer = candidates.find(available);
+  return reviewer ? { ok: true, reviewer } : { ok: false, reason: "opposite_provider_unavailable" };
 }
 
 function exactKeys(value: object, keys: readonly string[]): boolean {
@@ -164,7 +180,7 @@ export function loadCanonicalLiveReviewRequest(input: {
         "authorFamily",
         "requestedAt",
         "invocationNonce",
-        ...("authorModel" in parsed ? ["authorModel"] : []),
+        ...["authorModel", "coAuthorFamilies"].filter((key) => key in parsed),
       ])
     )
       return null;
@@ -192,17 +208,19 @@ export function consumeLiveReview(input: {
 }): LiveReviewVerdictResult {
   const request = loadCanonicalLiveReviewRequest(input);
   if (!request) return { ok: false, reason: "invalid_review_envelope" };
-  const reviewer = oppositeReviewProvider(request.authorFamily);
-  if (!reviewer) return { ok: false, reason: "unknown_author_family" };
+  const candidates = reviewerCandidates(request).filter(isLaunched);
   // 旧 request (authorModel なし) と family 不一致は provider を起動せず止める (再投入させる)。
   const modelDenial = authorModelDenial(request.authorFamily, request.authorModel);
   if (modelDenial) return { ok: false, reason: modelDenial };
+  const selected = availableReviewer(candidates, input.ports.providerAvailable);
+  if (!selected.ok) return selected;
+  const { reviewer } = selected;
   // author 以上で最小の reviewer model を選び、--model で渡す。利用上限で止まっても降格しない。
-  const reviewerModel = selectReviewerModel(request.authorFamily, request.authorModel ?? "");
+  const reviewerModel =
+    request.authorFamily === "gemini"
+      ? REVIEW_LANE_MODELS["blind-review"][reviewer]
+      : selectReviewerModel(request.authorFamily, request.authorModel ?? "");
   if (!reviewerModel) return { ok: false, reason: "reviewer_model_unselectable" };
-  if (!input.ports.providerAvailable(reviewer)) {
-    return { ok: false, reason: "opposite_provider_unavailable" };
-  }
   const memoryPath = input.ports.resolveTaskFile({
     memoryId: request.memoryId,
     memoryPath: input.envelope.memoryPath,
@@ -220,7 +238,7 @@ export function consumeLiveReview(input: {
       request.exactHead,
       `--review-revision=${request.reviewRevision}`,
       "--review-author-family",
-      request.authorFamily,
+      authorFamiliesOf(request).join(","),
       `--review-author-model=${request.authorModel}`,
       `--model=${reviewerModel}`,
       "--review-memory-id",
@@ -252,13 +270,18 @@ export function dispatchLiveReview(input: {
   readonly request: LiveReviewRequestInput;
   readonly ports: LiveReviewProjectionPorts;
 }): LiveReviewDispatchResult {
-  const reviewer = oppositeReviewProvider(input.request.authorFamily);
-  if (!reviewer) return { ok: false, reason: "unknown_author_family" };
-  const modelDenial = authorModelDenial(input.request.authorFamily, input.request.authorModel);
+  if (!isReviewAuthorship(input.request)) return { ok: false, reason: "unknown_author_family" };
+  const { authorFamily, authorModel } = input.request;
+  // author model の無い依頼は、GUI の会話が `review submit` で判定を出す (#2274)。
+  const modelDenial =
+    authorModel === undefined ? undefined : authorModelDenial(authorFamily, authorModel);
   if (modelDenial) return { ok: false, reason: modelDenial };
-  if (!input.ports.providerAvailable(reviewer)) {
-    return { ok: false, reason: "opposite_provider_unavailable" };
-  }
+  const selected = availableReviewer(
+    reviewerCandidates(input.request),
+    input.ports.providerAvailable,
+  );
+  if (!selected.ok) return selected;
+  const { reviewer } = selected;
 
   const subject = input.ports.validateSubject({
     repoRoot: input.repoRoot,
@@ -310,9 +333,8 @@ export function publishLiveReviewVerdict(input: {
   readonly verdictFile: string;
   readonly ports: LiveReviewVerdictPorts;
 }): LiveReviewVerdictResult {
-  const expectedReviewer = oppositeReviewProvider(input.request.authorFamily);
-  if (!expectedReviewer) return { ok: false, reason: "unknown_author_family" };
-  if (input.attestation.provider !== expectedReviewer) {
+  if (!isReviewAuthorship(input.request)) return { ok: false, reason: "unknown_author_family" };
+  if (!isIndependentReviewer(input.request, input.attestation.provider)) {
     return { ok: false, reason: "same_family_reviewer_denied" };
   }
 

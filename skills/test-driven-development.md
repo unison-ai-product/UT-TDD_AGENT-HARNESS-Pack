@@ -6,14 +6,14 @@ applies_to:
   layers:
     - L6
     - L7
-    - L8
+    - L9
   drive_models:
     - Forward
     - Add-feature
     - Reverse
     - Refactor
 decision_points:
-  - when: "crossing pair-freeze into L7 implementation"
+  - when: "crossing pair-freeze to start coding at L7"
     choose: "write the failing test first and commit it as standalone Red evidence"
     over: "implementing the source first and back-filling the test"
     because: "a test written after its implementation provides zero design signal and forfeits Red evidence required by FR-L1-02"
@@ -48,7 +48,7 @@ implementation it exercises provides zero design signal and weaker oracle value
 
 ## When to load this skill
 
-- Crossing pair-freeze into L7 implementation for any Forward or Add-feature Issue.
+- Crossing pair-freeze to start coding at L7 for any Forward or Add-feature Issue.
 - A Refactor Issue (with its design document) must re-confirm regression coverage before touching source.
 - A Reverse back-fill requires test-first evidence for an existing code path.
 - `ut-tdd doctor` or `ut-tdd review --uncommitted` flags a missing test or a
@@ -57,7 +57,7 @@ implementation it exercises provides zero design signal and weaker oracle value
 ## Red-Green-Refactor cycle (UT-TDD order)
 
 How the three steps map to PRs in this repository (issue #968; the design-protection gate,
-`docs/design/harness/L6-function-design/design-protection-diff-gate.md` §10.2, compares only
+`dev/docs/design/harness/L6-function-design/design-protection-diff-gate.md` §10.2, compares only
 the base and head path sets and does not see commits, so the order is a review rule):
 
 | Step | Where | Commit type | What may change |
@@ -68,7 +68,7 @@ the base and head path sets and does not see commits, so the order is a review r
 
 If there is nothing to refactor, say "Refactor なし" with the reason in the PR body; do not skip
 silently. The conditions that justify "Refactor なし" and who judges them are defined in
-`docs/governance/coding-rules.md` §量・分割・Refactor の目安 (the canonical source). Large structural
+`dev/docs/governance/coding-rules.md` §量・分割・Refactor の目安 (the canonical source). Large structural
 changes go to a Refactor Issue (label `refactor`) and a design document, and the code-simplify skill.
 The non-author reviewer checks the commit order and that the Refactor commits leave `tests/`
 content unchanged.

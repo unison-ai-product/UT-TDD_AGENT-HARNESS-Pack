@@ -161,7 +161,13 @@ describe("CLI delegation command registration", () => {
     let spawnOptions: { windowsHide?: boolean } | undefined;
     try {
       const plan = buildAdapterPlan(
-        { provider: "codex", role: "se", task: "probe delegation", execute: true },
+        {
+          provider: "codex",
+          role: "se",
+          task: "probe delegation",
+          resolvedModel: "gpt-6.1-sol",
+          execute: true,
+        },
         "codex-only",
       );
       const result = executeAdapterPlanForCli(
@@ -234,7 +240,13 @@ describe("CLI delegation review-guard untracked-added exemption (issue #721 find
       });
     try {
       const plan = buildAdapterPlan(
-        { provider: "codex", role: "blind-reviewer", task: "probe review-guard", execute: true },
+        {
+          provider: "codex",
+          role: "blind-reviewer",
+          task: "probe review-guard",
+          resolvedModel: "gpt-6.1-sol",
+          execute: true,
+        },
         "codex-only",
       );
       const result = executeAdapterPlanForCli(

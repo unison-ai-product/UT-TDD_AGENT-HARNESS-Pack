@@ -5,8 +5,8 @@ source_id: [ZIP-DOC-047]
 source_entries:
   - zip_entry: "vmodel-docgen-clean/templates/47_サポート・問い合わせ・エスカレーション設計.yaml"
     sha256: "sha256:4fa78b9e59abb895cc36573d682ca6061f2ea284e54897fd431d7ffb84e7f22e"
-disposition: "merge → docs/process/gates.md"
-port_index: docs/templates/vmodel/README.md
+disposition: "merge → dev/docs/process/gates.md"
+port_index: product/parts/templates/README.md
 issue: <Issue 番号>
 ---
 

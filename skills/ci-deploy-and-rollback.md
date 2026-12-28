@@ -5,8 +5,7 @@ skill_type: process
 applies_to:
   layers:
     - L7
-    - L9
-    - L11
+    - L10
     - L12
     - L13
     - L14
@@ -51,7 +50,7 @@ not after a problem appears.
 
 ## When to load this skill
 
-- A change reaches L12 (deploy + acceptance) in the Forward cycle.
+- A change reaches L12 (acceptance, including the deploy) in the Forward cycle.
 - An Add-feature increment is ready to ship behind a flag.
 - A Recovery rollback or an Incident hotfix path is needed.
 

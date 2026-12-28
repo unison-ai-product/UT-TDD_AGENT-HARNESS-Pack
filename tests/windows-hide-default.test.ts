@@ -1,7 +1,7 @@
 /**
  * issue #693 windowsHide contract regression.
- * Contract: docs/design/harness/L6-function-design/windows-hide-default.md
- * Test design: docs/test-design/harness/L7-windows-hide-default-test-design.md
+ * Contract: dev/docs/design/harness/L6-function-design/windows-hide-default.md
+ * Test design: dev/docs/test-design/harness/L7-unit/L7-windows-hide-default-test-design.md
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -9,17 +9,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
-import { resolveNodeBinary } from "../scripts/run-vitest-snapshot.ts";
 import { buildFullDoctorCheckDefinitions } from "../src/doctor/check-definitions.ts";
 import { nodeDoctorDeps } from "../src/doctor/runtime-state.ts";
 import { guardBootstrapHookArgs } from "../src/lint/project-hook.ts";
 import { buildCleanDistributionPlan, buildPackSyncPlan } from "../src/setup/distribution.ts";
+import { buildSnapshotVitestArgs, resolveNodeBinary } from "../scripts/run-vitest-snapshot.ts";
+import { importRepoModule, specifierFrom } from "./support/repo-layout.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 type ChildProcessFunction = (...args: unknown[]) => unknown;
 type FakeChildProcess = Record<string, ChildProcessFunction>;
 type WindowsHideSource = { path: string; content: string };
-type WindowsHideInput = { sources: WindowsHideSource[]; entries: string[] };
+type WindowsHideInput = { sources: WindowsHideSource[]; entries: string[]; harness?: boolean };
 type WindowsHideResult = { ok: boolean; messages: string[] };
 type WindowsHideModule = {
   applyWindowsHideDefault(module: FakeChildProcess): void;
@@ -27,8 +28,7 @@ type WindowsHideModule = {
 };
 
 const root = process.cwd();
-const WINDOWS_HIDE_MODULE: string = "../src/runtime/windows-hide.ts";
-const WINDOWS_HIDE_DOCTOR_MODULE: string = "../src/doctor/windows-hide.ts";
+const WINDOWS_HIDE_MODULE: string = "src/runtime/windows-hide.ts";
 const WRAPPED = Symbol.for("ut-tdd.windowsHide.wrapped");
 const CHILD_PROCESS_FUNCTIONS = [
   "spawn",
@@ -39,13 +39,13 @@ const CHILD_PROCESS_FUNCTIONS = [
   "execSync",
   "fork",
 ] as const;
-const TEST_SETUP_ENTRY = "tests/windows-hide-setup.ts";
+const TEST_SETUP_ENTRY = "dev/tests/windows-hide-setup.ts";
 const SCRIPT_ENTRIES = [
-  "scripts/build-node.mjs",
-  "scripts/node-generation-ci.mjs",
-  "scripts/pack-canary-acceptance.mjs",
-  "scripts/run-vitest-snapshot.ts",
-  "scripts/git-hooks/secret-scan-diff.ts",
+  "dev/scripts/build-node.mjs",
+  "dev/scripts/node-generation-ci.mjs",
+  "dev/scripts/pack-canary-acceptance.mjs",
+  "dev/scripts/run-vitest-snapshot.ts",
+  "dev/scripts/git-hooks/secret-scan-diff.ts",
 ];
 const HOOK_ENTRIES = [
   ".claude/hooks/agent-guard.ts",
@@ -61,8 +61,8 @@ afterEach(() => {
 
 async function loadWindowsHide(): Promise<WindowsHideModule> {
   const [runtime, doctor] = await Promise.all([
-    import(WINDOWS_HIDE_MODULE),
-    import(WINDOWS_HIDE_DOCTOR_MODULE),
+    importRepoModule<WindowsHideModule>(WINDOWS_HIDE_MODULE),
+    importRepoModule<WindowsHideModule>("src/doctor/windows-hide.ts"),
   ]);
   return {
     applyWindowsHideDefault: runtime.applyWindowsHideDefault,
@@ -95,18 +95,13 @@ function analyze(
   mod: WindowsHideModule,
   sources: WindowsHideSource[],
   entries: string[],
+  harness = false,
 ): WindowsHideResult {
-  return mod.analyzeWindowsHide({ sources, entries });
+  return mod.analyzeWindowsHide({ sources, entries, harness });
 }
 
 function entrySource(path: string, content?: string) {
-  const importPath = path.startsWith("src/")
-    ? "./runtime/windows-hide.ts"
-    : path.startsWith(".claude/hooks/")
-      ? "../../src/runtime/windows-hide.ts"
-      : path.startsWith("scripts/git-hooks/")
-        ? "../../src/runtime/windows-hide.ts"
-        : "../src/runtime/windows-hide.ts";
+  const importPath = specifierFrom(path, WINDOWS_HIDE_MODULE);
   content ??= `import "${importPath}";\nexport {};`;
   return { path, content };
 }
@@ -131,12 +126,14 @@ function windowsHideCheck(repoRoot: string) {
 }
 
 function writeValidWindowsHideFixture(fixtureRoot: string, omitCliImport = false): void {
+  // 本体の印を付け、移動 (#2868) の前後どちらの配置の入口も doctor が走査するようにする。
+  writeFixtureFile(fixtureRoot, "package.json", '{"utTdd":{"artifactProfile":"source"}}');
   const wrapper = wrapperSource();
   writeFixtureFile(fixtureRoot, wrapper.path, wrapper.content);
   for (const path of STATIC_ENTRIES) {
     const content =
       omitCliImport && path === "src/cli.ts" ? "export {};\n" : entrySource(path).content;
-    const scriptContent = path.startsWith("scripts/")
+    const scriptContent = path.startsWith("dev/scripts/")
       ? content.replace("\nexport {};", '\nimport "node:child_process";\nexport {};')
       : content;
     writeFixtureFile(fixtureRoot, path, scriptContent);
@@ -355,8 +352,8 @@ describe("issue #693 子プロセス windowsHide 既定 (Red)", () => {
 
   describe("U-WHIDE-005", () =>
     it("U-WHIDE-005: 適用と module 再評価の両方で wrapper は一段だけ", async () => {
-      const first = (await import(`${WINDOWS_HIDE_MODULE}?first`)) as WindowsHideModule;
-      const second = (await import(`${WINDOWS_HIDE_MODULE}?second`)) as WindowsHideModule;
+      const first = (await importRepoModule(`${WINDOWS_HIDE_MODULE}?first`)) as WindowsHideModule;
+      const second = (await importRepoModule(`${WINDOWS_HIDE_MODULE}?second`)) as WindowsHideModule;
       const { module } = fakeChildProcess();
       first.applyWindowsHideDefault(module);
       const once = module.spawnSync;
@@ -432,16 +429,16 @@ describe("issue #693 子プロセス windowsHide 既定 (Red)", () => {
       const entries = [
         "src/cli.ts",
         ".claude/hooks/agent-guard.ts",
-        "tests/windows-hide-setup.ts",
-        "scripts/build-node.mjs",
+        "dev/tests/windows-hide-setup.ts",
+        "dev/scripts/build-node.mjs",
       ];
       const good = [wrapperSource(), ...entries.map((path) => entrySource(path))];
-      expect(analyze(mod, good, entries).ok).toBe(true);
+      expect(analyze(mod, good, entries, true).ok).toBe(true);
 
       const missingHook = good.map((file) =>
         file.path === ".claude/hooks/agent-guard.ts" ? { ...file, content: "export {};" } : file,
       );
-      const missing = analyze(mod, missingHook, entries);
+      const missing = analyze(mod, missingHook, entries, true);
       expect(missing.ok).toBe(false);
       expect(missing.messages.join("\n")).toContain("windows-hide-entry-missing");
 
@@ -450,7 +447,7 @@ describe("issue #693 子プロセス windowsHide 既定 (Red)", () => {
           ? { ...file, content: 'import "node:fs";\nimport "../src/runtime/windows-hide.ts";' }
           : file,
       );
-      expect(analyze(mod, lateImport, entries).messages.join("\n")).toContain(
+      expect(analyze(mod, lateImport, entries, true).messages.join("\n")).toContain(
         "windows-hide-entry-missing",
       );
     }));
@@ -458,7 +455,7 @@ describe("issue #693 子プロセス windowsHide 既定 (Red)", () => {
   describe("U-WHIDE-009", () =>
     it("U-WHIDE-009: vitest setupFiles は有効、globalSetup 単独は不足", async () => {
       const mod = await loadWindowsHide();
-      const entries = ["src/cli.ts", "tests/windows-hide-setup.ts"];
+      const entries = ["src/cli.ts", "dev/tests/windows-hide-setup.ts"];
       const setupFiles = analyze(
         mod,
         [
@@ -466,11 +463,12 @@ describe("issue #693 子プロセス windowsHide 既定 (Red)", () => {
           entrySource("src/cli.ts"),
           {
             path: "vitest.config.ts",
-            content: 'export default { test: { setupFiles: ["tests/windows-hide-setup.ts"] } };',
+            content: `export default { test: { setupFiles: ["${TEST_SETUP_ENTRY}"] } };`,
           },
-          entrySource("tests/windows-hide-setup.ts"),
+          entrySource("dev/tests/windows-hide-setup.ts"),
         ],
         entries,
+        true,
       );
       expect(setupFiles.ok).toBe(true);
 
@@ -481,11 +479,12 @@ describe("issue #693 子プロセス windowsHide 既定 (Red)", () => {
           entrySource("src/cli.ts"),
           {
             path: "vitest.config.ts",
-            content: 'export default { test: { globalSetup: ["tests/windows-hide-setup.ts"] } };',
+            content: `export default { test: { globalSetup: ["${TEST_SETUP_ENTRY}"] } };`,
           },
-          entrySource("tests/windows-hide-setup.ts"),
+          entrySource("dev/tests/windows-hide-setup.ts"),
         ],
         ["src/cli.ts"],
+        true,
       );
       expect(globalSetupOnly.ok).toBe(false);
       expect(globalSetupOnly.messages.join("\n")).toContain("windows-hide-entry-missing");
@@ -691,18 +690,19 @@ describe("issue #693 子プロセス windowsHide 既定 (Red)", () => {
     it("U-WHIDE-014: setupFiles 下で既存 spawn 検証と child_process mock が通る", async () => {
       await loadWindowsHide();
       const files = [
-        "tests/release-artifact-resolver.test.ts",
-        "tests/release-consumer-setup-artifacts.test.ts",
-        "tests/review-live-cli.test.ts",
-        "tests/claude-memory-wake.test.ts",
+        "dev/tests/release-artifact-resolver.test.ts",
+        "dev/tests/release-consumer-setup-artifacts.test.ts",
+        "dev/tests/review-live-cli.test.ts",
+        "dev/tests/claude-memory-wake.test.ts",
       ];
       // This test already runs inside the canonical detached-HEAD snapshot. Re-entering
       // run-vitest-snapshot here would clone twice and repeat npm ci/DB setup; run the
       // selected regression files with that snapshot's installed Vitest and inherited
-      // fence environment instead.
+      // fence environment instead. The config is named explicitly: Vitest does not discover
+      // it once it moves under dev/ (#2868), and its timeouts and setupFiles would be lost.
       const result = spawnSync(
         resolveNodeBinary(),
-        [join(root, "node_modules/vitest/vitest.mjs"), "run", ...files, "--reporter=dot"],
+        buildSnapshotVitestArgs(root, [...files, "--reporter=dot"]),
         { cwd: root, encoding: "utf8", windowsHide: true },
       );
       expect(

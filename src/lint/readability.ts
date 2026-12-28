@@ -1,5 +1,7 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
+import { isHarnessDesignRoot, resolveDesignRoot } from "../shared/design-root.ts";
+import { dualRootDirs } from "../shared/dual-root-docs.ts";
 
 export interface ReadabilityDoc {
   path: string;
@@ -33,15 +35,16 @@ const MOJIBAKE_MARKERS: { marker: string; pattern: RegExp }[] = [
   { marker: "em-space-before-ascii", pattern: /\u2001(?=[A-Za-z])/ },
   // Halfwidth katakana / halfwidth punctuation (U+FF61–U+FF9F) is the CP932 single-byte
   // (0xA1–0xDF) artifact range. UT-TDD prose uses fullwidth Japanese only, so any halfwidth
-  // form is a high-recall CP932-mojibake signal. This catches the 工程表→蟾･遞玖｡ｨ /
-  // 直列→逶ｴ蛻余 class that the curated kanji list below missed (PLAN-M-00/01, 2026-06-17).
-  { marker: "halfwidth-katakana", pattern: /[｡-ﾟ]/ },
+  // form is a high-recall CP932-mojibake signal. This catches the 工程表→\u87FE\uFF65遞玖\uFF61\uFF68 /
+  // 直列→\u9036\uFF74蛻余 class that the curated kanji list below missed (PLAN-M-00/01, 2026-06-17).
+  { marker: "halfwidth-katakana", pattern: /[\uFF61-\uFF9F]/ },
   // Curated high-signal UTF-8/CP932 mojibake tokens observed in A-106/A-110/A-111 and the
-  // PLAN-M cutover docs (蟾=工, 逶=直). This is intentionally heuristic; confirmed docs must be
+  // PLAN-M cutover docs (\u87FE=工, \u9036=直). This is intentionally heuristic; confirmed docs must be
   // restored from a clean source or reconstructed from context, not guessed.
   {
     marker: "cp932-mojibake",
-    pattern: /窶|繝|縺|荳|螳|譁|竊|笞|莉|蜀|邨|逅|逕|隱|髢|雋|譛|蠑|蟄|莠|蛹|螟|蜿|谿|豁|竍|蟾|逶/,
+    pattern:
+      /\u7AB6|\u7E5D|\u7E3A|\u8373|\u87B3|\u8B41|\u7ACA|\u7B1E|\u8389|\u8700|\u90A8|\u9005|\u9015|\u96B1|\u9AE2|\u96CB|\u8B5B|\u8811|\u87C4|\u83A0|\u86F9|\u879F|\u873F|\u8C3F|\u8C41|\u7ACD|\u87FE|\u9036/,
   },
 ];
 
@@ -109,10 +112,10 @@ function jsonValueHasMojibake(value: unknown): boolean {
 /**
  * Byte-level positive validation layer (PLAN-L7-395). Complements `analyzeReadability`'s
  * string-level marker denylist rather than replacing it: the denylist still catches the
- * double-encode class (`蟾･遞玖｡ｨ`) which is valid UTF-8 and passes strict decode, while this
+ * double-encode class (`\u87FE\uFF65遞玖\uFF61\uFF68`) which is valid UTF-8 and passes strict decode, while this
  * layer deterministically catches signals the decoded string cannot express — a BOM
  * (invisible after utf8 decode), non-UTF-8 bytes, NUL/C0/C1 controls, and mojibake hidden
- * behind JSON escapes (`�` in raw text is only a literal U+FFFD after JSON.parse).
+ * behind JSON escapes (`\uFFFD` in raw text is only a literal U+FFFD after JSON.parse).
  */
 export function analyzeByteIntegrity(files: ReadabilityArtifact[]): ReadabilityResult {
   const violations: ReadabilityViolation[] = [];
@@ -192,13 +195,17 @@ function readArtifact(fullPath: string, relPath: string): ReadabilityArtifact {
 }
 
 export function loadL6ReadabilityDocs(repoRoot: string = process.cwd()): ReadabilityArtifact[] {
-  const dir = join(repoRoot, "docs", "design", "harness", "L6-function-design");
-  if (!existsSync(dir)) return [];
+  // harness の設計 root は移動後の配置を先に選ぶ (#2876)。旧 root は移動後も残るので、固定 path では
+  // 黙って空になる。consumer の docs/design は従来どおり読まない (harness root のときだけ読む)。
+  const designRoot = resolveDesignRoot(repoRoot);
+  const l6Dir = join(designRoot, "L6-function-design");
+  const dir = join(repoRoot, l6Dir);
+  if (!isHarnessDesignRoot(designRoot) || !existsSync(dir)) return [];
   return readdirSync(dir)
     .filter((name) => name.endsWith(".md"))
     .sort()
     .map((name) => {
-      const path = join("docs", "design", "harness", "L6-function-design", name);
+      const path = join(l6Dir, name);
       return readArtifact(join(repoRoot, path), path);
     });
 }
@@ -248,14 +255,20 @@ function walkMarkdown(dir: string, repoRoot: string, acc: ReadabilityArtifact[])
 // Canonical instruction prose outside docs/ that must also stay mojibake-free.
 const ROOT_READABILITY_DOCS = ["README.md", "CLAUDE.md", "AGENTS.md", join(".claude", "CLAUDE.md")];
 
+// docs/ は移動 (#2237) で dev/docs/ と product/parts/ へ分かれる。旧 root も残すので、移動の前後で
+// 走査範囲が縮まない (#2876)。
+const SYSTEM_READABILITY_DIRS = [...dualRootDirs("docs"), join("product", "parts")];
+
 // System-wide readability band: every active UT-TDD prose surface (full docs/ tree + canonical
 // root instruction docs). vendor source snapshot and legacy local state are intentionally
 // excluded — they are read-only migration material that may legitimately quote source-era
 // encodings, so scanning them would create false positives, not protect active prose.
 export function loadSystemReadabilityDocs(repoRoot: string = process.cwd()): ReadabilityArtifact[] {
   const acc: ReadabilityArtifact[] = [];
-  const docsDir = join(repoRoot, "docs");
-  if (existsSync(docsDir)) walkMarkdown(docsDir, repoRoot, acc);
+  for (const rel of SYSTEM_READABILITY_DIRS) {
+    const dir = join(repoRoot, rel);
+    if (existsSync(dir)) walkMarkdown(dir, repoRoot, acc);
+  }
   for (const rel of ROOT_READABILITY_DOCS) {
     const full = join(repoRoot, rel);
     if (existsSync(full)) acc.push(readArtifact(full, rel));

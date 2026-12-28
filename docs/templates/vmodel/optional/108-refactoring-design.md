@@ -5,8 +5,8 @@ source_id: [ZIP-DOC-108]
 source_entries:
   - zip_entry: "vmodel-docgen-clean/templates/108_リファクタリング設計書.yaml"
     sha256: "sha256:a3fabe03164f4cf994f03d78aacc3375da0bc29b70242e5b64814116aaf3f59c"
-disposition: "merge → docs/process/modes/refactor.md"
-port_index: docs/templates/vmodel/README.md
+disposition: "merge → dev/docs/process/modes/refactor.md"
+port_index: product/parts/templates/README.md
 issue: <Issue 番号>
 ---
 

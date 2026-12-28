@@ -1,7 +1,7 @@
 /**
  * 残ったプロセスの回収 (reap、issue #1459) の oracle (片付け・記録・port・CLI)。
- * 契約: docs/design/harness/L6-function-design/process-reap.md、
- * 対の oracle は docs/test-design/harness/L7-process-reap-test-design.md (§3)。
+ * 契約: dev/docs/design/harness/L6-function-design/process-reap.md、
+ * 対の oracle は dev/docs/test-design/harness/L7-unit/L7-process-reap-test-design.md (§3)。
  *
  * 実装: src/runtime/process-reap.ts ほか (L6 §11 の 2)。
  */
@@ -338,6 +338,8 @@ describe.runIf(process.platform === "win32")("process reap — Windows の実プ
       "setInterval(() => {}, 1000)",
     ].map((script) =>
       spawn(process.execPath, ["-e", script], {
+        // 取り残しても snapshot を cwd で掴まないようにする (孫も引き継ぐ、#2868)。
+        cwd: tmpdir(),
         detached: true,
         stdio: "ignore",
         windowsHide: true,

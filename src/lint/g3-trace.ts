@@ -6,7 +6,11 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { resolveAuthoringSourceAbsolutePath, resolveDesignRoot } from "../shared/design-root.ts";
+import {
+  isHarnessDesignRoot,
+  resolveAuthoringSourceAbsolutePath,
+  resolveDesignRoot,
+} from "../shared/design-root.ts";
 import { analyzeConsumerG3Trace } from "./consumer-trace.ts";
 import type { LintResult } from "./lint-result.ts";
 
@@ -252,7 +256,7 @@ export function analyzeG3Trace(docs?: DocSource): G3TraceResult {
 }
 
 export function lintG3Trace(repoRoot: string): LintResult {
-  if (resolveDesignRoot(repoRoot) !== "docs/design/harness") {
+  if (!isHarnessDesignRoot(resolveDesignRoot(repoRoot))) {
     const { ok, messages } = analyzeConsumerG3Trace((relativePath) => {
       const absolute = join(repoRoot, relativePath);
       return existsSync(absolute) ? readFileSync(absolute, "utf-8") : undefined;

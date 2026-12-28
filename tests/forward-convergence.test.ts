@@ -54,10 +54,10 @@ describe("forward-convergence: spine 接続判定", () => {
     expect(isSpineConnected(p, new Set())).toBe(false);
   });
 
-  it("parent_design が docs/process / docs/adr は spine-外 (Codex Important: 境界回帰防止)", () => {
+  it("parent_design が dev/docs/process / docs/adr は spine-外 (Codex Important: 境界回帰防止)", () => {
     // 規範/プロセス/ADR 由来は L6 設計 / L1-L6 Forward PLAN への降下ではない = spine-外。
     expect(
-      isSpineConnected(plan({ parentDesign: "docs/process/modes/refactor.md" }), new Set()),
+      isSpineConnected(plan({ parentDesign: "dev/docs/process/modes/refactor.md" }), new Set()),
     ).toBe(false);
     expect(
       isSpineConnected(

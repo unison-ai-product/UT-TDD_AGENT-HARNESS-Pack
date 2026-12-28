@@ -1,9 +1,13 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { writeGitBlob, writeGitTreeCommit } from "../src/restructure/reference-commit.ts";
+import {
+  writeGitBlob,
+  writeGitBlobs,
+  writeGitTreeCommit,
+} from "../src/restructure/reference-commit.ts";
 
 function git(root: string, args: readonly string[], input?: Buffer): Buffer {
   return execFileSync("git", ["-C", root, ...args], {
@@ -24,6 +28,52 @@ describe("exact tree commit writer", () => {
       expect(git(root, ["cat-file", "blob", result.oid])).toEqual(bytes);
     } finally {
       rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("batches raw blobs in path order and verifies each Git object id", () => {
+    const parent = mkdtempSync(join(tmpdir(), "ut-tdd-restructure-batch-"));
+    const root = join(parent, "repo");
+    const tempRoot = join(parent, "safe temporary files");
+    mkdirSync(tempRoot);
+    try {
+      mkdirSync(root);
+      git(root, ["init", "--quiet"]);
+      const blobs = [
+        Buffer.from([0xef, 0xbb, 0xbf, ...Buffer.from("first\r\n", "utf8")]),
+        Buffer.from("second\n", "utf8"),
+        Buffer.alloc(0),
+      ];
+      const result = writeGitBlobs({ repo: root, blobs, tempRoot });
+      expect(result.ok).toBe(true);
+      if (!result.ok) throw new Error("expected batched raw Git blobs");
+      expect(result.oids).toHaveLength(blobs.length);
+      expect(readdirSync(tempRoot)).toEqual([]);
+      for (const [index, bytes] of blobs.entries()) {
+        const expectedOid = git(root, ["hash-object", "--no-filters", "--stdin"], bytes)
+          .toString("ascii")
+          .trim();
+        expect(result.oids[index]).toBe(expectedOid);
+        expect(git(root, ["cat-file", "blob", result.oids[index] as string])).toEqual(bytes);
+      }
+    } finally {
+      rmSync(parent, { recursive: true, force: true });
+    }
+  });
+
+  it("removes only its temporary raw files when the batch Git command fails", () => {
+    const parent = mkdtempSync(join(tmpdir(), "ut-tdd-restructure-batch-fail-"));
+    const root = join(parent, "not-a-repository");
+    const tempRoot = join(parent, "safe temporary files");
+    mkdirSync(root);
+    mkdirSync(tempRoot);
+    try {
+      const result = writeGitBlobs({ repo: root, blobs: [Buffer.from("payload")], tempRoot });
+      expect(result).toEqual({ ok: false, reason: "git_object_write_failed" });
+      expect(readdirSync(tempRoot)).toEqual([]);
+      expect(readdirSync(root)).toEqual([]);
+    } finally {
+      rmSync(parent, { recursive: true, force: true });
     }
   });
 

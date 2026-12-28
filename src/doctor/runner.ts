@@ -1,5 +1,6 @@
 import { performance } from "node:perf_hooks";
 import type { LintResult } from "../lint/lint-result.ts";
+import type { HMoveDoctorInput } from "../restructure/hmove-contract-input.ts";
 import { buildFullDoctorCheckDefinitions } from "./check-definitions.ts";
 import {
   type DoctorRunProfileId,
@@ -16,6 +17,8 @@ export interface DoctorOptions {
   timing?: boolean;
   scope?: DoctorScope;
   profile?: DoctorRunProfileId;
+  /** 独立検査 4 の H_move だけが渡す照合済みの入力。公開 CLI からは渡せない。 */
+  hMove?: HMoveDoctorInput;
 }
 
 export interface DoctorCheckRun {

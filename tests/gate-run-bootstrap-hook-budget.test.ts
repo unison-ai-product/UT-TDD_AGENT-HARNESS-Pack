@@ -11,7 +11,7 @@ function directCalls(statements: readonly ts.Statement[]) {
     .filter(ts.isCallExpression);
 }
 
-const path = join(headSnapshotRoot(), "tests", "gate-run-bootstrap-retry.test.ts");
+const path = join(headSnapshotRoot(), "dev/tests", "gate-run-bootstrap-retry.test.ts");
 const program = ts.createProgram([path], { noLib: true, noResolve: true, types: [] });
 const file = program.getSourceFile(path);
 if (!file || program.getSyntacticDiagnostics(file).length > 0) {

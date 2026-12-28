@@ -16,10 +16,14 @@
  * 純関数 (analyzeScreenImplPairFreeze) + I/O loader (loadScreenImplPairFreezeInput) を分離
  * (lint 共通様式、architecture §3.2)。
  */
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
-import { resolveVModelRoots } from "../shared/design-root.ts";
+import {
+  canonicalizeVModelPath,
+  listVModelDocPaths,
+  resolveVModelRoots,
+} from "../shared/design-root.ts";
 
 export interface ScreenImplPairFreezeInput {
   /** screen-list.md が存在したか (不在 = scope 0、OK)。 */
@@ -82,35 +86,19 @@ function frontmatter(content: string): Record<string, unknown> {
   }
 }
 
-/** frontmatter or 本文に confirmed/frozen status を持つ .md が dir 配下に実在するか。 */
-function hasConfirmedDoc(dirAbs: string): boolean {
-  for (const entry of readdirSync(dirAbs, { withFileTypes: true })) {
-    const abs = join(dirAbs, entry.name);
-    if (entry.isDirectory()) {
-      if (hasConfirmedDoc(abs)) return true;
-    } else if (entry.isFile() && entry.name.endsWith(".md")) {
-      const status = String(frontmatter(readFileSync(abs, "utf8")).status ?? "").toLowerCase();
-      if (status.startsWith("confirmed") || status.startsWith("frozen")) return true;
-    }
-  }
-  return false;
-}
-
 /** next_pair_freeze=L<n> の段階が到達済みか (該当 layer 設計 dir に confirmed sub-doc が実在)。 */
 function isPairFreezeReached(repoRoot: string, nextPairFreeze: string | null): boolean {
   if (nextPairFreeze === null) return false;
   const layerMatch = nextPairFreeze.match(/^L(\d+)$/);
   if (!layerMatch) return false;
-  const n = layerMatch[1];
-  const designRoot = join(repoRoot, resolveVModelRoots(repoRoot).designRoot);
-  if (!existsSync(designRoot)) return false;
-  const dirRe = new RegExp(`^L${n}(?:-|$)`);
-  for (const entry of readdirSync(designRoot, { withFileTypes: true })) {
-    if (entry.isDirectory() && dirRe.test(entry.name)) {
-      if (hasConfirmedDoc(join(designRoot, entry.name))) return true;
-    }
-  }
-  return false;
+  // 属する root (新・旧の harness root、consumer root) からの相対 path の、先頭の dir で照合する。
+  const layerDir = new RegExp(`^docs/design/L${layerMatch[1]}(?:-[^/]*)?/`);
+  return listVModelDocPaths(repoRoot, resolveVModelRoots(repoRoot).designRoot)
+    .filter((path) => layerDir.test(canonicalizeVModelPath(path)))
+    .some((path) => {
+      const fm = frontmatter(readFileSync(join(repoRoot, path), "utf8"));
+      return /^(?:confirmed|frozen)/.test(String(fm.status ?? "").toLowerCase());
+    });
 }
 
 export function loadScreenImplPairFreezeInput(repoRoot: string): ScreenImplPairFreezeInput {

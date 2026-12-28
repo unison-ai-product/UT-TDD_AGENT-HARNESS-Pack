@@ -29,12 +29,12 @@ const input: DependencyDriftInput = {
   ],
   testDocs: [
     {
-      path: "tests/audit.test.ts",
-      text: 'import { audit } from "../src/lint/audit"; audit;',
+      path: "dev/tests/audit.test.ts",
+      text: 'import { audit } from "../../src/lint/audit"; audit;',
     },
     {
-      path: "tests/doctor.test.ts",
-      text: 'import { doctor } from "../src/doctor/index.ts"; doctor;',
+      path: "dev/tests/doctor.test.ts",
+      text: 'import { doctor } from "../../src/doctor/index.ts"; doctor;',
     },
   ],
 };
@@ -91,7 +91,7 @@ describe("dependency-drift and regression expansion (PLAN-REVERSE-42)", () => {
     expect(scope.ok).toBe(true);
     expect(scope.changedModules).toEqual(["lint"]);
     expect(scope.affectedModules).toEqual(["doctor", "lint"]);
-    expect(scope.testPaths).toEqual(["tests/audit.test.ts", "tests/doctor.test.ts"]);
+    expect(scope.testPaths).toEqual(["dev/tests/audit.test.ts", "dev/tests/doctor.test.ts"]);
   });
 
   it("U-REGEXP-002: missing regression coverage is a finding, not a silent fallback", () => {
@@ -115,7 +115,7 @@ describe("dependency-drift and regression expansion (PLAN-REVERSE-42)", () => {
       sourceDocs: [{ path: "src/cli.ts", text: "export const programName = 'ut-tdd';" }],
       testDocs: [
         {
-          path: "tests/runtime-hook-entrypoints.test.ts",
+          path: "dev/tests/runtime-hook-entrypoints.test.ts",
           text: 'const cliPath = join(repoRoot, "src", "cli.ts"); spawnSync("bun", [cliPath, "doctor"]);',
         },
       ],
@@ -123,7 +123,7 @@ describe("dependency-drift and regression expansion (PLAN-REVERSE-42)", () => {
     const scope = expandRegressionScope(drift, ["src/cli.ts"]);
 
     expect(scope.ok).toBe(true);
-    expect(scope.testPaths).toEqual(["tests/runtime-hook-entrypoints.test.ts"]);
+    expect(scope.testPaths).toEqual(["dev/tests/runtime-hook-entrypoints.test.ts"]);
   });
 
   it("U-REGEXP-004: deleted source modules are not treated as live regression targets", () => {
@@ -133,8 +133,8 @@ describe("dependency-drift and regression expansion (PLAN-REVERSE-42)", () => {
       ],
       testDocs: [
         {
-          path: "tests/skill-recommend.test.ts",
-          text: 'import "../src/skill-engine/recommend";',
+          path: "dev/tests/skill-recommend.test.ts",
+          text: 'import "../../src/skill-engine/recommend.ts";',
         },
       ],
     });

@@ -1,7 +1,7 @@
 /**
  * #2524 の fixture: 失敗したジョブだけの再実行の artifact 一覧 (名前と中身) と、`resolveUnitAttempts` の変異。
- * 契約: docs/design/harness/L6-function-design/ci-unit-selection.md §13「失敗したジョブだけの再実行と attempt の解決」。
- * test-design: docs/test-design/harness/L7-ci-unit-selection-test-design.md の `CANDIDATE-U-CISPLIT-032`。
+ * 契約: dev/docs/design/harness/L6-function-design/ci-unit-selection.md §13「失敗したジョブだけの再実行と attempt の解決」。
+ * test-design: dev/docs/test-design/harness/L7-unit/L7-ci-unit-selection-test-design.md の `CANDIDATE-U-CISPLIT-032`。
  * 変異は実装の入出力を 1 か所だけ書き換える wrapper で、L7 が赤になるべきと挙げた実装の振る舞いを再現する。
  */
 import { createHash } from "node:crypto";
@@ -10,10 +10,14 @@ import type {
   AttemptResolution,
   UnitArtifact,
 } from "../../src/github/ci-unit-attempts.ts";
+import { singleLogicalRoot } from "../../src/shared/logical-roots.ts";
 
 export const SHA = "a".repeat(40);
 export const OTHER_SHA = "b".repeat(40);
 export const RUN_ID = 100;
+// Synthetic absolute Vitest report names preserve their value without a path-shaped source literal.
+// 報告の path は本体の tests の実際の置き場で組む (移動の前後で変わる、#2868)。
+const testRootSegment = singleLogicalRoot(process.cwd(), "tests");
 export const current = (run_attempt = 3, lane = "full"): AttemptCurrent => ({
   head_sha: SHA,
   run_id: RUN_ID,
@@ -59,7 +63,10 @@ export function reportBytes(key: string, attempt: number): Buffer {
   return bytes({
     marker: `${key}@${attempt}`,
     testResults: [
-      { name: `/w/repo/tests/${key}.test.ts`, assertionResults: [{ status: "passed" }] },
+      {
+        name: ["", "w", "repo", testRootSegment, `${key}.test.ts`].join("/"),
+        assertionResults: [{ status: "passed" }],
+      },
     ],
   });
 }

@@ -1,6 +1,6 @@
 /**
  * backflow Issue の重複検査 (#2477、UTV4-AC-060 (a))。
- * 契約は docs/design/harness/L6-function-design/label-control-hold-backflow.md §4。
+ * 契約は dev/docs/design/harness/L6-function-design/label-control-hold-backflow.md §4。
  */
 
 export interface BackflowIssueSnapshot {

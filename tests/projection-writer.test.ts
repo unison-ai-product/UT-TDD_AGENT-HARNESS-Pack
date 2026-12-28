@@ -4,6 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { findReference } from "../src/search/index.ts";
+import { resolveDesignRoot } from "../src/shared/design-root.ts";
+import { dualRootDirs } from "../src/shared/dual-root-docs.ts";
+import { toLogicalPath } from "../src/shared/logical-roots.ts";
 import { stableId } from "../src/stable-id.ts";
 import { deriveArtifactProgressDecision } from "../src/state-db/artifact-progress-decision.ts";
 import {
@@ -38,14 +41,12 @@ import {
   refactorCandidateKey,
 } from "../src/state-db/refactor-candidates.ts";
 import { projectRuntimeTestRunFromSessionEvent as projectRuntimeTestRunFromSessionEventCore } from "../src/state-db/runtime-projections.ts";
-import { projectSkillMetrics as projectSkillMetricsCore } from "../src/state-db/skill-projections.ts";
 import { claudeProjectSlug } from "../src/state-db/token-tracker.ts";
 
+const sourceDesignRoot = () => join(process.cwd(), resolveDesignRoot(process.cwd()));
 const hasSourceScreenDocs = () =>
-  existsSync(join(process.cwd(), "docs", "design", "harness", "L2-screen", "screen-list.md")) &&
-  existsSync(
-    join(process.cwd(), "docs", "design", "harness", "L1-requirements", "screen-requirements.md"),
-  );
+  existsSync(join(sourceDesignRoot(), "L2-screen", "screen-list.md")) &&
+  existsSync(join(sourceDesignRoot(), "L1-requirements", "screen-requirements.md"));
 
 describe("SECRET_PATTERN word-boundary anchoring", () => {
   it("does not match 'sk' inside a word but matches a boundary-delimited token", () => {
@@ -66,6 +67,58 @@ describe("SECRET_PATTERN word-boundary anchoring", () => {
 });
 
 describe("IT-DB-01/02: harness.db projection writer", () => {
+  it("rebuilds runtime skill observations without materializing retired rate signals", () => {
+    const root = mkdtempSync(join(tmpdir(), "ut-tdd-skill-rate-retirement-"));
+    try {
+      const sessionDir = join(root, ".ut-tdd", "logs", "session");
+      mkdirSync(sessionDir, { recursive: true });
+      writeFileSync(
+        join(sessionDir, "runtime.jsonl"),
+        `${JSON.stringify({
+          ts: "2026-12-16T00:00:00.000Z",
+          session_id: "session-skill-rate-retirement",
+          event_type: "tool_use",
+          tool: "Bash",
+          target: "Bash (skill)",
+          outcome: "ok",
+        })}\n`,
+        "utf8",
+      );
+
+      const db = openHarnessDb(":memory:", { repoRoot: root });
+      try {
+        const result = rebuildHarnessDb({
+          repoRoot: root,
+          db,
+          skipTokenTelemetry: true,
+          relationGraph: { nodes: [], edges: [], verificationProfiles: [], findings: [] },
+          documentExports: {
+            document_export_runs: [],
+            document_export_datasets: [],
+            document_export_artifacts: [],
+            findings: [],
+            actionsTaken: [],
+            ok: true,
+          },
+        });
+
+        expect(result.ok).toBe(true);
+        expect(rowCounts(db).skill_invocations).toBe(1);
+        expect(
+          db
+            .prepare(
+              "SELECT metric FROM quality_signals WHERE metric IN ('skill_firing_rate', 'skill_acceptance_rate')",
+            )
+            .all(),
+        ).toEqual([]);
+      } finally {
+        db.close();
+      }
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("rebuilds a clean pack repo with root skills and no docs/plans", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-pack-projection-"));
     try {
@@ -107,7 +160,7 @@ describe("IT-DB-01/02: harness.db projection writer", () => {
           .get("skill:refactoring") as { path?: string } | undefined;
 
         expect(result.ok).toBe(true);
-        expect(row?.path).toBe("skills/refactoring.md");
+        expect(row?.path).toBe(toLogicalPath("product/parts/skills/refactoring.md", true));
       } finally {
         db.close();
       }
@@ -167,7 +220,7 @@ describe("IT-DB-01/02: harness.db projection writer", () => {
         expect(finding).toMatchObject({
           kind: "design-pair-orphan:pair-missing",
           severity: "error",
-          subject_id: "docs/design/harness/L1-requirements/functional.md",
+          subject_id: dualRootDirs("dev/docs/design/harness/L1-requirements/functional.md")[0],
           source: "vmodel-pair-freeze",
           status: "open",
         });
@@ -187,6 +240,9 @@ describe("IT-DB-01/02: harness.db projection writer", () => {
     const longFunction = Array.from({ length: 121 }, (_, i) => `  total += ${i};`).join("\n");
     const duplicateBody = Array.from({ length: 10 }, (_, i) => `  value += ${i};`).join("\n");
     const repeatedLiteral = "copy this generated command before continuing";
+    const docPathLiterals = dualRootDirs("docs/test-design/harness").map((dir) =>
+      `  "${dir}/L7-unit-test-design.md",\n`.repeat(6),
+    );
     const candidates = analyzeRefactorCandidates([
       {
         path: "src/large.ts",
@@ -238,12 +294,7 @@ export function literals() {
           path: "src/noise.ts",
           content: `
 export const noise = [
-  "docs/test-design/harness/L7-unit-test-design.md",
-  "docs/test-design/harness/L7-unit-test-design.md",
-  "docs/test-design/harness/L7-unit-test-design.md",
-  "docs/test-design/harness/L7-unit-test-design.md",
-  "docs/test-design/harness/L7-unit-test-design.md",
-  "docs/test-design/harness/L7-unit-test-design.md",
+${docPathLiterals.join("")}
   "evidence_path",
   "evidence_path",
   "evidence_path",
@@ -592,6 +643,7 @@ export function evaluateAgentGuard(input: { stage: string; route: string; model:
   });
 
   it("routes verification defect findings into refactor candidate lifecycle rows", () => {
+    const l8Design = `${dualRootDirs("docs/test-design/harness")[0]}/L8-integration-test-design.md`; // v3.1 の配置の path
     const repoRoot = mkdtempSync(join(tmpdir(), "ut-tdd-defect-routing-refactor-"));
     try {
       mkdirSync(join(repoRoot, "docs"), { recursive: true });
@@ -620,7 +672,7 @@ export function evaluateAgentGuard(input: { stage: string; route: string; model:
                 severity: "warn" as const,
                 message: "integration structure is weak; route through defect_routing to Refactor",
                 nodeId: "src/workflow/weak-module.ts#integration-structure-refactor",
-                evidencePath: "docs/test-design/harness/L8-integration-test-design.md",
+                evidencePath: l8Design,
               },
             ],
             ok: false,
@@ -644,7 +696,7 @@ export function evaluateAgentGuard(input: { stage: string; route: string; model:
           | undefined;
         expect(candidate).toMatchObject({
           kind: "verification-defect-routing",
-          path: "docs/test-design/harness/L8-integration-test-design.md",
+          path: l8Design,
           subject: "src/workflow/weak-module.ts#integration-structure-refactor",
           state: "open",
           linked_plan_id: "",
@@ -1190,71 +1242,6 @@ export function evaluateAgentGuard(input: { stage: string; route: string; model:
     }
   });
 
-  it("keeps extracted skill metric helpers behind injected dependencies", () => {
-    const db = openHarnessDb(":memory:");
-    try {
-      migrate(db);
-      recordProjectionEvent(db, {
-        table: "skill_recommendations",
-        id: "skill-rec-core",
-        row: {
-          skill_recommendation_id: "skill-rec-core",
-          session_id: "",
-          plan_id: "PLAN-L7-231-skill-projection-extraction",
-          skill_id: "skill:review-checklist",
-          rank: 1,
-          score: 1,
-          reason: "test",
-          recommended_at: "2026-07-02T00:00:00.000Z",
-        },
-      });
-      recordProjectionEvent(db, {
-        table: "skill_invocations",
-        id: "skill-inv-core",
-        row: {
-          skill_invocation_id: "skill-inv-core",
-          session_id: "",
-          plan_id: "PLAN-L7-231-skill-projection-extraction",
-          skill_id: "skill:review-checklist",
-          layer: "L7",
-          drive: "db",
-          fired_at: "2026-07-02T00:01:00.000Z",
-          source: "runtime-hook:skill-suggest",
-          accepted: 1,
-        },
-      });
-
-      projectSkillMetricsCore({
-        db,
-        deps: {
-          nowIso: () => "2026-07-02T00:02:00.000Z",
-          stableId: (prefix, value) => `${prefix}:${value}`,
-          recordProjectionEvent,
-        },
-      });
-
-      const rows = db
-        .prepare("SELECT metric, value, status FROM quality_signals WHERE source = ?")
-        .all("skill-metrics:runtime");
-      expect(rows).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({
-            metric: "skill_firing_rate",
-            value: 1,
-            status: "pass",
-          }),
-          expect.objectContaining({
-            metric: "skill_acceptance_rate",
-            value: 1,
-            status: "pass",
-          }),
-        ]),
-      );
-    } finally {
-      db.close();
-    }
-  });
-
   it("projects runtime guardrail_decisions from forced-stop session events only", () => {
     const db = openHarnessDb(":memory:");
     try {
@@ -1711,7 +1698,7 @@ export function evaluateAgentGuard(input: { stage: string; route: string; model:
       expect(rowCounts(db).spec_rag_closure_entries).toBeGreaterThan(0);
       const inheritedOracle = db
         .prepare("SELECT COUNT(*) AS count FROM test_cases WHERE test_file = ? AND oracle_id = ?")
-        .get("tests/handover.test.ts", "U-HOVER-001") as { count: number } | undefined;
+        .get("dev/tests/handover.test.ts", "U-HOVER-001") as { count: number } | undefined;
       expect(inheritedOracle?.count ?? 0).toBeGreaterThan(0);
       const documentCatalog = db
         .prepare(
@@ -1777,6 +1764,7 @@ export function evaluateAgentGuard(input: { stage: string; route: string; model:
   });
 
   it("projects artifact progress rows as yellow until linked tests have passing runs", () => {
+    const coveredTest = "dev/tests/covered.test.ts";
     const db = openHarnessDb(":memory:");
     try {
       const result = rebuildHarnessDb({
@@ -1786,15 +1774,9 @@ export function evaluateAgentGuard(input: { stage: string; route: string; model:
           nodes: [
             { id: "source:src/covered.ts", kind: "source", path: "src/covered.ts" },
             { id: "source:src/new-file.ts", kind: "source", path: "src/new-file.ts" },
-            { id: "test:tests/covered.test.ts", kind: "test", path: "tests/covered.test.ts" },
+            { id: `test:${coveredTest}`, kind: "test", path: coveredTest },
           ],
-          edges: [
-            {
-              from: "source:src/covered.ts",
-              to: "test:tests/covered.test.ts",
-              kind: "covered-by",
-            },
-          ],
+          edges: [{ from: "source:src/covered.ts", to: `test:${coveredTest}`, kind: "covered-by" }],
           verificationProfiles: [],
           findings: [],
         },

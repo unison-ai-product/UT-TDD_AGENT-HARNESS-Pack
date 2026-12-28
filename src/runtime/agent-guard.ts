@@ -1,5 +1,5 @@
 /**
- * UT-TDD subagent guard (issue #1002, contract: docs/design/harness/L6-function-design/agent-guard-delegation-boundary.md).
+ * UT-TDD subagent guard (issue #1002, contract: dev/docs/design/harness/L6-function-design/agent-guard-delegation-boundary.md).
  *
  * Claude Code Agent calls are controlled fail-closed against a closed set of generic types:
  * G1 envelope without tool_name -> BLOCK (never bypassed).
@@ -7,6 +7,8 @@
  * G3 subagent_type outside GENERIC_SUBAGENT_TYPES -> BLOCK.
  * G4 missing model -> BLOCK.  G5 un-normalizable / ambiguous model -> BLOCK.
  * G6 fable -> BLOCK (apex tier stays with the judgement layer, i.e. the delegation path).
+ * Codex spawn tools (CODEX_SPAWN_TOOL_NAMES) skip G3-G6: they carry a Codex model id and no type,
+ * so ctx.codexSpawn decides (codex-gui-lane-model-currency.md section 5). Without it they are blocked.
  * There is no model floor here: the floor lives in the delegation routing (src/team/delegation-routing.ts).
  * A subagent has no closing authority; its output is never a verdict or a merge basis.
  *
@@ -42,8 +44,19 @@ export interface AgentGuardInput {
   } | null;
 }
 
+/**
+ * Codex engine tool names whose input is judged by the Codex series rules (Issue #2939).
+ * spawn_agents_on_csv does not exist in current engines and keeps the G3-G6 rules.
+ */
+export const CODEX_SPAWN_TOOL_NAMES: ReadonlySet<string> = new Set([
+  "collaborationspawn_agent",
+  "spawn_agent",
+]);
+
 export interface AgentGuardContext {
   allowRaw: boolean;
+  /** Judges a Codex subagent spawn. Omitted means the caller cannot verify it: fail closed. */
+  codexSpawn?: (toolInput: AgentGuardInput["tool_input"]) => GuardDecision;
 }
 
 export interface GuardDecision {
@@ -77,15 +90,6 @@ export function evaluateAgentGuard(input: AgentGuardInput, ctx: AgentGuardContex
       message: "[ut-tdd-guard] BLOCK: hook envelope has no tool_name (fail-close).",
     };
   }
-  // G2
-  if (!AGENT_TOOL_NAMES.has(input.tool_name)) return { code: 0 };
-
-  const ti = input.tool_input ?? {};
-  // An empty type resolves to general-purpose (the Claude Code default).
-  const subagentType =
-    firstString(ti.subagent_type, ti.agent_type, ti.agent, ti.role, ti.name) || "general-purpose";
-  const model = firstString(ti.model, ti.model_family);
-
   const blockOrBypass = (message: string): GuardDecision =>
     ctx.allowRaw
       ? {
@@ -95,6 +99,24 @@ export function evaluateAgentGuard(input: AgentGuardInput, ctx: AgentGuardContex
 ${message}`,
         }
       : { code: 2, message };
+
+  if (CODEX_SPAWN_TOOL_NAMES.has(input.tool_name)) {
+    const decision = ctx.codexSpawn?.(input.tool_input) ?? {
+      code: 2,
+      message: "[ut-tdd-guard] BLOCK: Codex subagent spawn cannot be verified here (fail-close).",
+    };
+    return decision.code === 2
+      ? blockOrBypass(`${decision.message}\n${AGENT_GUARD_BYPASS_HINT}`)
+      : decision;
+  }
+  // G2
+  if (!AGENT_TOOL_NAMES.has(input.tool_name)) return { code: 0 };
+
+  const ti = input.tool_input ?? {};
+  // An empty type resolves to general-purpose (the Claude Code default).
+  const subagentType =
+    firstString(ti.subagent_type, ti.agent_type, ti.agent, ti.role, ti.name) || "general-purpose";
+  const model = firstString(ti.model, ti.model_family);
 
   // G3
   if (!GENERIC_SUBAGENT_TYPES.has(subagentType)) {

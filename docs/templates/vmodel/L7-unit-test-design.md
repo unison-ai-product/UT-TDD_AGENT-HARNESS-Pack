@@ -6,8 +6,8 @@ source_id: [ZIP-DOC-006]
 source_entries:
   - zip_entry: "vmodel-docgen-clean/templates/06_単体テスト設計書.yaml"
     sha256: "sha256:e904f4aad201e63051e57d36539fb3b47dfb0a502f4e44995f6991ca6e0f3fda"
-disposition_target: "docs/test-design/harness/L7-unit-test-design.md"
-pair_artifact: docs/test-design/harness/L7-release-consumer-dev-start-test-design.md
+disposition_target: "dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md"
+pair_artifact: dev/docs/test-design/harness/L7-unit/L7-release-consumer-dev-start-test-design.md
 issue: <Issue 番号>
 ---
 

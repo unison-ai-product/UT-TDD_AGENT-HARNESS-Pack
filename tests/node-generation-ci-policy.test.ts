@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  admitNodeGenerationAggregate,
+  admitNodeGenerationAggregate as admitNodeGenerationAggregateBase,
   type NodeGenerationCiEvidence,
+  type NodeGenerationCiExpectedBinding,
 } from "../src/lint/node-generation-ci-policy.ts";
 
 const revision = "a".repeat(40);
@@ -28,6 +29,18 @@ const expected = {
   run_id: "run-1",
   run_attempt: 1,
 };
+
+const admitNodeGenerationAggregate = (input: {
+  evidence: readonly unknown[];
+  expected: NodeGenerationCiExpectedBinding;
+}) =>
+  admitNodeGenerationAggregateBase({
+    ...input,
+    selectedAttempts: {
+      linux: input.expected.run_attempt,
+      windows: input.expected.run_attempt,
+    },
+  });
 
 describe("Node generation CI aggregate admission", () => {
   it("CAND-NODEBOOT-103: admits exactly one successful Linux/Windows generation pair", () => {

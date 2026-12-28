@@ -355,20 +355,20 @@ that would answer that question is filed somewhere else entirely.
 
 ## Boundaries with other skills
 
-- `skills/security.md` owns UT-TDD's own runtime escalation boundaries,
+- `product/parts/skills/security.md` owns UT-TDD's own runtime escalation boundaries,
   agent-guard architecture, and hook fail-close behavior — the harness's own
   operational security posture. This skill's security design document owns
   *what a product's own security design documentation must contain* as
   content for the product being built with the harness; it does not describe
   the harness's own guard rails.
-- `skills/threat-model.md` owns the STRIDE-lite *procedure* (how to run a
+- `product/parts/skills/threat-model.md` owns the STRIDE-lite *procedure* (how to run a
   threat-modeling pass, the trust-surface inventory, where to record the
   output as `docs/design/L3/<subject>-threat-model.md`). This skill's
   security design document is the artifact a completed threat-model pass
   feeds into as its permanent home — `threat-model.md` is the technique,
   this document family is the durable specification the technique populates
   and that the security test plan later verifies against.
-- `skills/security-and-hardening.md` owns the *systematic hardening sweep*
+- `product/parts/skills/security-and-hardening.md` owns the *systematic hardening sweep*
   applied at L7+ before accept (dependency audit commands, Biome
   security-lint, guardrail secret scanning, redaction audit). This skill's
   supply-chain and secrets/key-management documents own *what must be true

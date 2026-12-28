@@ -15,7 +15,6 @@ const markers = [
   "ut-tdd handover",
   "ut-tdd codex --role <role> --task",
   "ut-tdd claude --role <role> --task",
-  "ut-tdd team run --definition .ut-tdd/teams/<team>.yaml",
   "standalone",
   "claude-only",
   "codex-only",
@@ -46,6 +45,38 @@ describe("rule-drift lint", () => {
     expect(result.forbiddenMarkers).toEqual([]);
     expect(result.missingMarkers).toEqual([{ file: "AGENTS.md", marker: "ut-tdd doctor" }]);
     expect(ruleDriftMessages(result)[0]).toContain("rule-drift");
+  });
+
+  it("CANDIDATE-U-TEAMRET-004: passes when no adapter doc carries the retired Team run line", () => {
+    const result = analyzeRuleDrift(completeDocs());
+    expect(result.ok).toBe(true);
+    expect(result.missingMarkers).toEqual([]);
+    expect(result.forbiddenMarkers).toEqual([]);
+  });
+
+  it("CANDIDATE-U-TEAMRET-004: fails closed and names the one surface that still carries the Team run line", () => {
+    const line = "- Team run: `ut-tdd team run --definition .ut-tdd/teams/<team>.yaml`";
+    for (const surface of ["agents", "claudeProject", "claudeRuntime"] as const) {
+      const docs = completeDocs();
+      docs[surface] += `\n${line}`;
+      const result = analyzeRuleDrift(docs);
+      const file = {
+        agents: "AGENTS.md",
+        claudeProject: "CLAUDE.md",
+        claudeRuntime: ".claude/CLAUDE.md",
+      }[surface];
+      expect(result.ok).toBe(false);
+      expect(result.missingMarkers).toEqual([]);
+      expect(result.forbiddenMarkers).toEqual([{ file, marker: "retired team run command" }]);
+    }
+  });
+
+  it("CANDIDATE-U-TEAMRET-004: the shared marker list no longer requires the Team run line", () => {
+    // marker 一覧にだけ行が残ると、行を外した 3 面すべてが missing marker で落ちる。
+    const result = analyzeRuleDrift(completeDocs());
+    expect(result.missingMarkers.map((m) => m.marker)).not.toContain(
+      "ut-tdd team run --definition .ut-tdd/teams/<team>.yaml",
+    );
   });
 
   it("U-RDRIFT-004: reports forbidden legacy runtime markers from adapter docs", () => {

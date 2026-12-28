@@ -1,10 +1,10 @@
 // PLAN-REVERSE-41 塊B: oracle 宣言 ⇔ 実テスト citation の突合 (IMP-128、forward-citation 規律)。
-// test-design 宣言 oracle (U-*/IT-*/ST-*/P-*/M-*) が tests/ に ID citation を持つか。NEW は fail、
+// test-design 宣言 oracle (U-*/IT-*/ST-*/P-*/M-*) が dev/tests/ に ID citation を持つか。NEW は fail、
 // 既存 89 は baseline、検出範囲拡張 (issue #165 / PLAN-L7-480) の 344 は widened baseline。
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
@@ -21,6 +21,7 @@ import {
   type OracleTraceAuthority,
   type OracleTraceGitPath,
 } from "../src/lint/oracle-test-trace.ts";
+import { logicalName } from "../src/shared/logical-scan.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 /** test-design fixture を作り、規定パターンでの宣言収集だけを隔離検証する。 */
@@ -31,11 +32,14 @@ function declarationFixture(markdown: string): string {
   return root;
 }
 
+const SAMPLE_TEST = logicalName("dev/tests/sample.test.ts"); // 印の無い root は論理名だけを読む (#2868)
+
 /** tests fixture を作り、label と本文/fixture の分類を隔離検証する。 */
 function citationFixture(source: string): string {
   const root = mkdtempSync(join(tmpdir(), "ut-tdd-citation-"));
-  mkdirSync(join(root, "tests"), { recursive: true });
-  writeFileSync(join(root, "tests", "sample.test.ts"), source, "utf8");
+  const sample = join(root, SAMPLE_TEST);
+  mkdirSync(dirname(sample), { recursive: true });
+  writeFileSync(sample, source, "utf8");
   return root;
 }
 
@@ -97,7 +101,7 @@ function failedBaselineAuthority(): OracleTraceAuthority {
 
 const RATC_MERGE_SHA = "a".repeat(40);
 const RATC_BASE_SHA = "b".repeat(40);
-const RATC_JSON_PATH = "docs/governance/oracle-test-trace-baseline.json" as const;
+const RATC_JSON_PATH = "dev/docs/governance/oracle-test-trace-baseline.json" as const;
 // Immutable migration-foot baseline: this is historical input for the ratchet's unit Git port only,
 // not a fallback/current baseline authority. Keep the ratchet fixture available after Green retires
 // the three source files; the repository path below is only where `git show` is run.
@@ -315,7 +319,7 @@ function forwardDebtForAxis(
 function citationSites(ids: readonly string[]) {
   return ids.map((id, index) => ({
     id,
-    path: "tests/debt.test.ts",
+    path: "dev/tests/debt.test.ts",
     line: index + 1,
     kind: "static-test-label" as const,
   }));
@@ -357,7 +361,7 @@ describe("oracle baseline authority decode (U-OIDBASE-002/003)", () => {
   it("U-OIDBASE-002: 欠落したJSON authorityはtyped missing errorで拒否される", () => {
     const subjectRoot = baselineSubjectFixture();
     observeBaselineLoadFailure(subjectRoot, fixedBaselineAuthority(null), (reads, caught) => {
-      expect(reads).toEqual(["docs/governance/oracle-test-trace-baseline.json"]);
+      expect(reads).toEqual(["dev/docs/governance/oracle-test-trace-baseline.json"]);
       expect(caught).toBeInstanceOf(OracleTestTraceLoadError);
       expect((caught as OracleTestTraceLoadError | undefined)?.reason).toBe(
         "baseline_asset_missing",
@@ -368,7 +372,7 @@ describe("oracle baseline authority decode (U-OIDBASE-002/003)", () => {
   it("U-OIDBASE-002: authority reader I/O失敗はtyped errorで拒否される", () => {
     const subjectRoot = baselineSubjectFixture();
     observeBaselineLoadFailure(subjectRoot, failedBaselineAuthority(), (reads, caught) => {
-      expect(reads).toEqual(["docs/governance/oracle-test-trace-baseline.json"]);
+      expect(reads).toEqual(["dev/docs/governance/oracle-test-trace-baseline.json"]);
       expect(caught).toBeInstanceOf(OracleTestTraceLoadError);
       expect((caught as OracleTestTraceLoadError | undefined)?.reason).toBe(
         "authority_read_failed",
@@ -379,7 +383,7 @@ describe("oracle baseline authority decode (U-OIDBASE-002/003)", () => {
   it("U-OIDBASE-002: malformed JSONはtyped decode errorで拒否される", () => {
     const subjectRoot = baselineSubjectFixture();
     observeBaselineLoadFailure(subjectRoot, fixedBaselineAuthority("{"), (reads, caught) => {
-      expect(reads).toEqual(["docs/governance/oracle-test-trace-baseline.json"]);
+      expect(reads).toEqual(["dev/docs/governance/oracle-test-trace-baseline.json"]);
       expect(caught).toBeInstanceOf(OracleTestTraceLoadError);
       expect((caught as OracleTestTraceLoadError | undefined)?.reason).toBe(
         "baseline_json_malformed",
@@ -395,7 +399,7 @@ describe("oracle baseline authority decode (U-OIDBASE-002/003)", () => {
         JSON.stringify({ schemaVersion: 1, legacy: [], widened: [], citations: [] }),
       ),
       (reads, caught) => {
-        expect(reads).toEqual(["docs/governance/oracle-test-trace-baseline.json"]);
+        expect(reads).toEqual(["dev/docs/governance/oracle-test-trace-baseline.json"]);
         expect(caught).toBeInstanceOf(OracleTestTraceLoadError);
         expect((caught as OracleTestTraceLoadError | undefined)?.reason).toBe(
           "baseline_schema_invalid",
@@ -410,7 +414,7 @@ describe("oracle baseline authority decode (U-OIDBASE-002/003)", () => {
       subjectRoot,
       fixedBaselineAuthority(JSON.stringify({ legacy: [], widened: [], citations: [] })),
       (reads, caught) => {
-        expect(reads).toEqual(["docs/governance/oracle-test-trace-baseline.json"]);
+        expect(reads).toEqual(["dev/docs/governance/oracle-test-trace-baseline.json"]);
         expect(caught).toBeInstanceOf(OracleTestTraceLoadError);
         expect((caught as OracleTestTraceLoadError | undefined)?.reason).toBe(
           "baseline_schema_invalid",
@@ -425,7 +429,7 @@ describe("oracle baseline authority decode (U-OIDBASE-002/003)", () => {
       subjectRoot,
       fixedBaselineAuthority(JSON.stringify({ schemaVersion: 2, widened: [], citations: [] })),
       (reads, caught) => {
-        expect(reads).toEqual(["docs/governance/oracle-test-trace-baseline.json"]);
+        expect(reads).toEqual(["dev/docs/governance/oracle-test-trace-baseline.json"]);
         expect(caught).toBeInstanceOf(OracleTestTraceLoadError);
         expect((caught as OracleTestTraceLoadError | undefined)?.reason).toBe(
           "baseline_schema_invalid",
@@ -440,7 +444,7 @@ describe("oracle baseline authority decode (U-OIDBASE-002/003)", () => {
       subjectRoot,
       fixedBaselineAuthority(JSON.stringify({ schemaVersion: 2, legacy: [], citations: [] })),
       (reads, caught) => {
-        expect(reads).toEqual(["docs/governance/oracle-test-trace-baseline.json"]);
+        expect(reads).toEqual(["dev/docs/governance/oracle-test-trace-baseline.json"]);
         expect(caught).toBeInstanceOf(OracleTestTraceLoadError);
         expect((caught as OracleTestTraceLoadError | undefined)?.reason).toBe(
           "baseline_schema_invalid",
@@ -455,7 +459,7 @@ describe("oracle baseline authority decode (U-OIDBASE-002/003)", () => {
       subjectRoot,
       fixedBaselineAuthority(JSON.stringify({ schemaVersion: 2, legacy: [], widened: [] })),
       (reads, caught) => {
-        expect(reads).toEqual(["docs/governance/oracle-test-trace-baseline.json"]);
+        expect(reads).toEqual(["dev/docs/governance/oracle-test-trace-baseline.json"]);
         expect(caught).toBeInstanceOf(OracleTestTraceLoadError);
         expect((caught as OracleTestTraceLoadError | undefined)?.reason).toBe(
           "baseline_schema_invalid",
@@ -472,7 +476,7 @@ describe("oracle baseline authority decode (U-OIDBASE-002/003)", () => {
         JSON.stringify({ schemaVersion: "2", legacy: [], widened: [], citations: [] }),
       ),
       (reads, caught) => {
-        expect(reads).toEqual(["docs/governance/oracle-test-trace-baseline.json"]);
+        expect(reads).toEqual(["dev/docs/governance/oracle-test-trace-baseline.json"]);
         expect(caught).toBeInstanceOf(OracleTestTraceLoadError);
         expect((caught as OracleTestTraceLoadError | undefined)?.reason).toBe(
           "baseline_schema_invalid",
@@ -489,7 +493,7 @@ describe("oracle baseline authority decode (U-OIDBASE-002/003)", () => {
         JSON.stringify({ schemaVersion: 2, legacy: "U-ZZBASE-001", widened: [], citations: [] }),
       ),
       (reads, caught) => {
-        expect(reads).toEqual(["docs/governance/oracle-test-trace-baseline.json"]);
+        expect(reads).toEqual(["dev/docs/governance/oracle-test-trace-baseline.json"]);
         expect(caught).toBeInstanceOf(OracleTestTraceLoadError);
         expect((caught as OracleTestTraceLoadError | undefined)?.reason).toBe(
           "baseline_schema_invalid",
@@ -506,7 +510,7 @@ describe("oracle baseline authority decode (U-OIDBASE-002/003)", () => {
         JSON.stringify({ schemaVersion: 2, legacy: [], widened: "U-ZZBASE-001", citations: [] }),
       ),
       (reads, caught) => {
-        expect(reads).toEqual(["docs/governance/oracle-test-trace-baseline.json"]);
+        expect(reads).toEqual(["dev/docs/governance/oracle-test-trace-baseline.json"]);
         expect(caught).toBeInstanceOf(OracleTestTraceLoadError);
         expect((caught as OracleTestTraceLoadError | undefined)?.reason).toBe(
           "baseline_schema_invalid",
@@ -523,7 +527,7 @@ describe("oracle baseline authority decode (U-OIDBASE-002/003)", () => {
         JSON.stringify({ schemaVersion: 2, legacy: [], widened: [], citations: [], extra: true }),
       ),
       (reads, caught) => {
-        expect(reads).toEqual(["docs/governance/oracle-test-trace-baseline.json"]);
+        expect(reads).toEqual(["dev/docs/governance/oracle-test-trace-baseline.json"]);
         expect(caught).toBeInstanceOf(OracleTestTraceLoadError);
         expect((caught as OracleTestTraceLoadError | undefined)?.reason).toBe(
           "baseline_schema_invalid",
@@ -540,7 +544,7 @@ describe("oracle baseline authority decode (U-OIDBASE-002/003)", () => {
         JSON.stringify({ schemaVersion: 2, legacy: [], widened: [], citations: "U-ZZBASE-001" }),
       ),
       (reads, caught) => {
-        expect(reads).toEqual(["docs/governance/oracle-test-trace-baseline.json"]);
+        expect(reads).toEqual(["dev/docs/governance/oracle-test-trace-baseline.json"]);
         expect(caught).toBeInstanceOf(OracleTestTraceLoadError);
         expect((caught as OracleTestTraceLoadError | undefined)?.reason).toBe(
           "baseline_schema_invalid",
@@ -555,7 +559,7 @@ describe("oracle baseline authority decode (U-OIDBASE-002/003)", () => {
       subjectRoot,
       fixedBaselineAuthority(baselineJson({ legacy: ["not-an-oracle-id"] })),
       (reads, caught) => {
-        expect(reads).toEqual(["docs/governance/oracle-test-trace-baseline.json"]);
+        expect(reads).toEqual(["dev/docs/governance/oracle-test-trace-baseline.json"]);
         expect(caught).toBeInstanceOf(OracleTestTraceLoadError);
         expect((caught as OracleTestTraceLoadError | undefined)?.reason).toBe(
           "baseline_id_invalid",
@@ -570,7 +574,7 @@ describe("oracle baseline authority decode (U-OIDBASE-002/003)", () => {
       subjectRoot,
       fixedBaselineAuthority(baselineJson({ widened: ["not-an-oracle-id"] })),
       (reads, caught) => {
-        expect(reads).toEqual(["docs/governance/oracle-test-trace-baseline.json"]);
+        expect(reads).toEqual(["dev/docs/governance/oracle-test-trace-baseline.json"]);
         expect(caught).toBeInstanceOf(OracleTestTraceLoadError);
         expect((caught as OracleTestTraceLoadError | undefined)?.reason).toBe(
           "baseline_id_invalid",
@@ -585,7 +589,7 @@ describe("oracle baseline authority decode (U-OIDBASE-002/003)", () => {
       subjectRoot,
       fixedBaselineAuthority(baselineJson({ citations: ["not-an-oracle-id"] })),
       (reads, caught) => {
-        expect(reads).toEqual(["docs/governance/oracle-test-trace-baseline.json"]);
+        expect(reads).toEqual(["dev/docs/governance/oracle-test-trace-baseline.json"]);
         expect(caught).toBeInstanceOf(OracleTestTraceLoadError);
         expect((caught as OracleTestTraceLoadError | undefined)?.reason).toBe(
           "baseline_id_invalid",
@@ -600,7 +604,7 @@ describe("oracle baseline authority decode (U-OIDBASE-002/003)", () => {
       subjectRoot,
       fixedBaselineAuthority(baselineJson({ legacy: ["U-ZZBASE-001", "U-ZZBASE-001"] })),
       (reads, caught) => {
-        expect(reads).toEqual(["docs/governance/oracle-test-trace-baseline.json"]);
+        expect(reads).toEqual(["dev/docs/governance/oracle-test-trace-baseline.json"]);
         expect(caught).toBeInstanceOf(OracleTestTraceLoadError);
         expect((caught as OracleTestTraceLoadError | undefined)?.reason).toBe(
           "baseline_id_duplicate",
@@ -615,7 +619,7 @@ describe("oracle baseline authority decode (U-OIDBASE-002/003)", () => {
       subjectRoot,
       fixedBaselineAuthority(baselineJson({ widened: ["U-ZZBASE-001", "U-ZZBASE-001"] })),
       (reads, caught) => {
-        expect(reads).toEqual(["docs/governance/oracle-test-trace-baseline.json"]);
+        expect(reads).toEqual(["dev/docs/governance/oracle-test-trace-baseline.json"]);
         expect(caught).toBeInstanceOf(OracleTestTraceLoadError);
         expect((caught as OracleTestTraceLoadError | undefined)?.reason).toBe(
           "baseline_id_duplicate",
@@ -630,7 +634,7 @@ describe("oracle baseline authority decode (U-OIDBASE-002/003)", () => {
       subjectRoot,
       fixedBaselineAuthority(baselineJson({ citations: ["U-ZZBASE-001", "U-ZZBASE-001"] })),
       (reads, caught) => {
-        expect(reads).toEqual(["docs/governance/oracle-test-trace-baseline.json"]);
+        expect(reads).toEqual(["dev/docs/governance/oracle-test-trace-baseline.json"]);
         expect(caught).toBeInstanceOf(OracleTestTraceLoadError);
         expect((caught as OracleTestTraceLoadError | undefined)?.reason).toBe(
           "baseline_id_duplicate",
@@ -645,7 +649,7 @@ describe("oracle baseline authority decode (U-OIDBASE-002/003)", () => {
       subjectRoot,
       fixedBaselineAuthority(baselineJson({ legacy: ["U-ZZBASE-001"], widened: ["U-ZZBASE-001"] })),
       (reads, caught) => {
-        expect(reads).toEqual(["docs/governance/oracle-test-trace-baseline.json"]);
+        expect(reads).toEqual(["dev/docs/governance/oracle-test-trace-baseline.json"]);
         expect(caught).toBeInstanceOf(OracleTestTraceLoadError);
         expect((caught as OracleTestTraceLoadError | undefined)?.reason).toBe(
           "baseline_sets_overlap",
@@ -694,20 +698,22 @@ describe("oracle baseline authority decode (U-OIDBASE-002/003)", () => {
     try {
       cwdOne = mkdtempSync(join(tmpdir(), "ut-tdd-oidbase-cwd-one-"));
       cwdTwo = mkdtempSync(join(tmpdir(), "ut-tdd-oidbase-cwd-two-"));
-      const subjectJsonPath = join(
-        subjectRoot,
-        "docs",
-        "governance",
-        "oracle-test-trace-baseline.json",
+      const subjectJsonPath = join(subjectRoot, RATC_JSON_PATH);
+      const [subjectTest, cwdOneTest, cwdTwoTest] = [subjectRoot, cwdOne, cwdTwo].map((root) =>
+        join(root, logicalName("dev/tests/subject.test.ts")),
       );
       const subjectDesignPath = join(subjectRoot, "docs", "test-design", "L7.md");
-      mkdirSync(join(subjectRoot, "docs", "governance"), { recursive: true });
-      mkdirSync(join(cwdOne, "docs", "governance"), { recursive: true });
-      mkdirSync(join(cwdTwo, "docs", "governance"), { recursive: true });
+      for (const file of [
+        subjectJsonPath,
+        join(cwdOne, RATC_JSON_PATH),
+        join(cwdTwo, RATC_JSON_PATH),
+        subjectTest,
+        cwdOneTest,
+        cwdTwoTest,
+      ])
+        mkdirSync(dirname(file), { recursive: true });
       mkdirSync(join(cwdOne, "docs", "test-design"), { recursive: true });
       mkdirSync(join(cwdTwo, "docs", "test-design"), { recursive: true });
-      mkdirSync(join(cwdOne, "tests"), { recursive: true });
-      mkdirSync(join(cwdTwo, "tests"), { recursive: true });
       writeFileSync(subjectJsonPath, baselineJson({ legacy: ["U-ZZSUBJECT-001"] }), "utf8");
       writeFileSync(
         subjectDesignPath,
@@ -719,7 +725,7 @@ describe("oracle baseline authority decode (U-OIDBASE-002/003)", () => {
         "utf8",
       );
       writeFileSync(
-        join(cwdOne, "docs", "governance", "oracle-test-trace-baseline.json"),
+        join(cwdOne, RATC_JSON_PATH),
         baselineJson({ legacy: ["U-ZZCWD-ONE-001"] }),
         "utf8",
       );
@@ -733,7 +739,7 @@ describe("oracle baseline authority decode (U-OIDBASE-002/003)", () => {
         "utf8",
       );
       writeFileSync(
-        join(cwdTwo, "docs", "governance", "oracle-test-trace-baseline.json"),
+        join(cwdTwo, RATC_JSON_PATH),
         baselineJson({ legacy: ["U-ZZCWD-TWO-001"] }),
         "utf8",
       );
@@ -746,21 +752,9 @@ describe("oracle baseline authority decode (U-OIDBASE-002/003)", () => {
         ].join("\n"),
         "utf8",
       );
-      writeFileSync(
-        join(subjectRoot, "tests", "subject.test.ts"),
-        'it("U-ZZSUBJECT-001: subject", () => {});',
-        "utf8",
-      );
-      writeFileSync(
-        join(cwdOne, "tests", "cwd.test.ts"),
-        'it("U-ZZCWD-ONE-001: cwd", () => {});',
-        "utf8",
-      );
-      writeFileSync(
-        join(cwdTwo, "tests", "cwd.test.ts"),
-        'it("U-ZZCWD-TWO-001: cwd", () => {});',
-        "utf8",
-      );
+      writeFileSync(subjectTest, 'it("U-ZZSUBJECT-001: subject", () => {});', "utf8");
+      writeFileSync(cwdOneTest, 'it("U-ZZCWD-ONE-001: cwd", () => {});', "utf8");
+      writeFileSync(cwdTwoTest, 'it("U-ZZCWD-TWO-001: cwd", () => {});', "utf8");
       const moduleUrl = pathToFileURL(
         join(process.cwd(), "src", "lint", "oracle-test-trace.ts"),
       ).href;
@@ -800,7 +794,7 @@ describe("oracle baseline authority decode (U-OIDBASE-002/003)", () => {
       expect(first.referenced).toContain("U-ZZSUBJECT-001");
       expect(first.declared).not.toContain("U-ZZCWD-ONE-001");
       expect(first.declared).not.toContain("U-ZZCWD-TWO-001");
-      expect(first.reads).toEqual(["docs/governance/oracle-test-trace-baseline.json"]);
+      expect(first.reads).toEqual(["dev/docs/governance/oracle-test-trace-baseline.json"]);
     } finally {
       removeTestTree(subjectRoot);
       if (cwdOne !== undefined) removeTestTree(cwdOne);
@@ -1456,7 +1450,7 @@ describe("宣言 site 収集 (Issue #206)", () => {
         "| U-ID | 対象 | oracle |",
         "|---|---|---|",
         "| `U-DECL-001` | `service` | 入力を拒否する |",
-        "| `docs/design/x.md` | U-DECL-001..003 | `tests/x.test.ts` |",
+        "| `docs/design/x.md` | U-DECL-001..003 | `dev/tests/x.test.ts` |",
       ].join("\n"),
     );
     const sites = collectOracleDeclarationSites(root);
@@ -1740,9 +1734,9 @@ describe("derived ratchet 検証 (U-OIDGATE-005..007)", () => {
     expect(derived).not.toEqual(stale);
   });
 
-  it("U-OIDGATE-007: 既存 89 件 baseline は本変更で不変 (別集合 ratchet)", () => {
+  it("U-OIDGATE-007: 既存 77 件 baseline は本変更で不変 (別集合 ratchet)", () => {
     const input = loadOracleTestTraceInput(process.cwd());
-    expect(input.baseline.size).toBe(89);
+    expect(input.baseline.size).toBe(77);
     // 拡張債務が既存 baseline へ混入していないことの負の回帰網。
     for (const id of input.widenedBaseline) {
       expect(input.baseline.has(id)).toBe(false);
@@ -1770,7 +1764,7 @@ describe("逆向き test-label citation (Issue #259 / U-OIDGATE-008..015)", () =
     expect(collectOracleCitationSites(root)).toEqual([
       {
         id: "U-ZZCITE-001",
-        path: "tests/sample.test.ts",
+        path: SAMPLE_TEST,
         line: 1,
         kind: "static-test-label",
       },
@@ -1819,7 +1813,7 @@ describe("逆向き test-label citation (Issue #259 / U-OIDGATE-008..015)", () =
     const r = analyzeOracleTestTrace({
       ...base,
       citationSites: [
-        { id: "U-ZZNEW-001", path: "tests/new.test.ts", line: 8, kind: "static-test-label" },
+        { id: "U-ZZNEW-001", path: "dev/tests/new.test.ts", line: 8, kind: "static-test-label" },
       ],
       citationBaseline: new Set(),
     });
@@ -1831,7 +1825,7 @@ describe("逆向き test-label citation (Issue #259 / U-OIDGATE-008..015)", () =
     const r = analyzeOracleTestTrace({
       ...base,
       citationSites: [
-        { id: "U-ZZDEBT-001", path: "tests/debt.test.ts", line: 4, kind: "static-test-label" },
+        { id: "U-ZZDEBT-001", path: "dev/tests/debt.test.ts", line: 4, kind: "static-test-label" },
       ],
       citationBaseline: new Set(["U-ZZDEBT-001"]),
     });
@@ -1845,7 +1839,7 @@ describe("逆向き test-label citation (Issue #259 / U-OIDGATE-008..015)", () =
       ...base,
       declared: ["U-ZZDEBT-002"],
       citationSites: [
-        { id: "U-ZZDEBT-002", path: "tests/debt.test.ts", line: 5, kind: "static-test-label" },
+        { id: "U-ZZDEBT-002", path: "dev/tests/debt.test.ts", line: 5, kind: "static-test-label" },
       ],
       citationBaseline: new Set(["U-ZZDEBT-002"]),
     });
@@ -1857,8 +1851,8 @@ describe("逆向き test-label citation (Issue #259 / U-OIDGATE-008..015)", () =
     const r = analyzeOracleTestTrace({
       ...base,
       citationSites: [
-        { id: "U-ZZDEBT-003", path: "tests/debt.test.ts", line: 6, kind: "static-test-label" },
-        { id: "U-ZZNEW-002", path: "tests/new.test.ts", line: 7, kind: "static-test-label" },
+        { id: "U-ZZDEBT-003", path: "dev/tests/debt.test.ts", line: 6, kind: "static-test-label" },
+        { id: "U-ZZNEW-002", path: "dev/tests/new.test.ts", line: 7, kind: "static-test-label" },
       ],
       citationBaseline: new Set(["U-ZZDEBT-003"]),
     });
@@ -1886,8 +1880,8 @@ describe("loadOracleTestTraceInput real repo (U-OTT-004/005)", () => {
     ).toHaveLength(2);
   });
 
-  it("U-OTT-006: 既存の citation baseline 89 件は本変更で不変", () => {
-    expect(loadOracleTestTraceInput(process.cwd()).baseline.size).toBe(89);
+  it("U-OTT-006: 既存の citation baseline 77 件は本変更で不変", () => {
+    expect(loadOracleTestTraceInput(process.cwd()).baseline.size).toBe(77);
   });
 
   it("U-OIDGATE-011: 実 repo の未宣言 test-label 集合は citation baseline と一致する", () => {

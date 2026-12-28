@@ -1,9 +1,17 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import YAML from "yaml";
+import {
+  type HMoveContractCheckInput,
+  hMoveContractSourceText,
+} from "../restructure/hmove-contract-input.ts";
+import { resolveGateAssetOverride } from "../shared/dual-root-docs.ts";
+import { LAYER_REGISTRY_PATH } from "../vmodel-contract/adapters/layer-registry-loader.ts";
 import {
   loadCompiledRightArmRegistry,
   VMODEL_CONTRACT_PATH,
 } from "../vmodel-contract/adapters/yaml-contract-loader.ts";
+import type { CompiledVerificationObligation } from "../vmodel-contract/application/contract-compiler.ts";
 
 export interface RightLungDocGovernanceDoc {
   layer: string;
@@ -11,6 +19,8 @@ export interface RightLungDocGovernanceDoc {
   idPrefix: string;
   path: string;
   content: string;
+  /** 再編の直後だけ節に残る旧 gate の番号 (v2 の最終構成)。 */
+  previousGate?: string;
 }
 
 export interface RightLungDocGovernanceInput {
@@ -42,21 +52,86 @@ const REQUIRED_WORKFLOW_MARKERS = [
   "verification_design",
 ] as const;
 
-function loadRightLungDocDefinitions(
-  repoRoot: string,
-): Omit<RightLungDocGovernanceDoc, "content">[] {
-  return loadCompiledRightArmRegistry(repoRoot).obligations.map((entry) => ({
-    layer: entry.layer,
-    gate: entry.gate,
-    idPrefix: entry.caseIdPrefix,
-    path: entry.governanceArtifact,
-  }));
+type RegistryRow = { layer: string; v31_layers: string[] };
+
+function isRegistryRow(row: unknown): row is RegistryRow {
+  const { layer, v31_layers } = (row ?? {}) as Partial<Record<keyof RegistryRow, unknown>>;
+  return (
+    typeof layer === "string" &&
+    Array.isArray(v31_layers) &&
+    v31_layers.every((value) => typeof value === "string")
+  );
 }
 
-export function canLoadRightLungDocGovernanceInput(repoRoot = process.cwd()): boolean {
-  if (!existsSync(resolve(repoRoot, VMODEL_CONTRACT_PATH))) return false;
+/** 形の崩れた registry は、旧番号を黙って外さずに読込失敗にする。 */
+function registryRows(registry: unknown): RegistryRow[] {
+  const layers = (registry as { layers?: unknown } | null)?.layers;
+  if (!Array.isArray(layers) || layers.length === 0 || !layers.every(isRegistryRow))
+    throw new Error("right_lung_layer_registry_invalid");
+  return layers;
+}
+
+/** registry の `v31_layers` が 1 件で layer と違う行だけ、旧 gate の番号を返す。 */
+function previousGates(repoRoot: string): Map<string, string> {
+  const registry: unknown = YAML.parse(
+    readFileSync(resolve(repoRoot, LAYER_REGISTRY_PATH), "utf8"),
+  );
+  return new Map(
+    registryRows(registry).flatMap(({ layer, v31_layers }) => {
+      const [previous, ...rest] = v31_layers;
+      if (!previous || rest.length > 0 || previous === layer) return [];
+      return [[layer, `G${previous.slice(1)}`] as const];
+    }),
+  );
+}
+
+function isDiscrepancyGate(entry: CompiledVerificationObligation): boolean {
+  return (
+    entry.requiredArtifacts.every((artifact) => artifact === "discrepancy_register") &&
+    entry.evidenceFamilies.every((family) => family === "DISCREPANCY")
+  );
+}
+
+function loadRightLungDocDefinitions(
+  repoRoot: string,
+  hMoveCheck?: HMoveContractCheckInput,
+): Omit<RightLungDocGovernanceDoc, "content">[] {
+  const { obligations } = loadCompiledRightArmRegistry(
+    repoRoot,
+    hMoveContractSourceText(hMoveCheck),
+  );
+  // legacy_obligations は v2 の最終構成だけに現れる (compiler が必須にする)。
+  const legacy = obligations.flatMap((entry) => entry.legacyObligations ?? []);
+  const final = legacy.length > 0;
+  const previous = final ? previousGates(repoRoot) : new Map<string, string>();
+  return [
+    ...obligations
+      .filter((entry) => !(final && isDiscrepancyGate(entry)))
+      .map((entry) => ({
+        layer: entry.layer,
+        gate: entry.gate,
+        previousGate: previous.get(entry.layer),
+        idPrefix: entry.caseIdPrefix,
+        path: entry.governanceArtifact,
+      })),
+    ...legacy.map((entry) => ({
+      layer: entry.sourceLayer,
+      gate: entry.sourceGate,
+      idPrefix: entry.caseIdPrefix,
+      path: entry.governanceArtifact,
+    })),
+  ];
+}
+
+export function canLoadRightLungDocGovernanceInput(
+  repoRoot = process.cwd(),
+  hMoveCheck?: HMoveContractCheckInput,
+): boolean {
+  const contractPath =
+    hMoveCheck?.contractPath ?? resolveGateAssetOverride(repoRoot, VMODEL_CONTRACT_PATH);
+  if (contractPath === null || !existsSync(resolve(repoRoot, contractPath))) return false;
   try {
-    return loadRightLungDocDefinitions(repoRoot).every((doc) =>
+    return loadRightLungDocDefinitions(repoRoot, hMoveCheck).every((doc) =>
       existsSync(resolve(repoRoot, doc.path)),
     );
   } catch {
@@ -66,8 +141,9 @@ export function canLoadRightLungDocGovernanceInput(repoRoot = process.cwd()): bo
 
 export function loadRightLungDocGovernanceInput(
   repoRoot = process.cwd(),
+  hMoveCheck?: HMoveContractCheckInput,
 ): RightLungDocGovernanceInput {
-  const definitions = loadRightLungDocDefinitions(repoRoot);
+  const definitions = loadRightLungDocDefinitions(repoRoot, hMoveCheck);
   return {
     docs: definitions.map((doc) => ({
       ...doc,
@@ -76,13 +152,16 @@ export function loadRightLungDocGovernanceInput(
   };
 }
 
+function hasWorkflowHeading(content: string, gate: string): boolean {
+  const marker = `${gate}-WORKFLOW`.replace("-", "\\-");
+  return new RegExp(`^#{1,6}\\s+.*\\b${marker}\\b.*$`, "m").test(content);
+}
+
 function missingMarkers(doc: RightLungDocGovernanceDoc): string[] {
-  const workflowMarker = `${doc.gate}-WORKFLOW`;
-  const workflowHeading = new RegExp(
-    `^#{1,6}\\s+.*\\b${workflowMarker.replace("-", "\\-")}\\b.*$`,
-    "m",
-  );
-  const markerMissing = workflowHeading.test(doc.content) ? [] : [workflowMarker];
+  const gates = doc.previousGate ? [doc.gate, doc.previousGate] : [doc.gate];
+  const markerMissing = gates.some((gate) => hasWorkflowHeading(doc.content, gate))
+    ? []
+    : [`${doc.gate}-WORKFLOW`];
   for (const marker of REQUIRED_WORKFLOW_MARKERS) {
     const fieldPattern = new RegExp(
       `^(?:${marker}:\\s*\\S|\\|\\s*\`?${marker}\`?\\s*\\|\\s*\\S)`,

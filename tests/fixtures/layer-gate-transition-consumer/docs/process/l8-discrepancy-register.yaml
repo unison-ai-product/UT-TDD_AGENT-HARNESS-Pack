@@ -1,0 +1,5 @@
+# L8 食い違いの振り分け register (UTV4-FR-067 / AC-080、Issue #2481)。
+# 食い違い 1 件の行き先は 1 つ (fix_implementation / backfill_design / escalate_design_decision)。
+# 未振り分けは pending。振り分けは作者と別の family が行う。0 件か全件振り分け済みがリリースの条件。
+schema_version: ut-tdd.l8-discrepancy-register/v1
+discrepancies: []

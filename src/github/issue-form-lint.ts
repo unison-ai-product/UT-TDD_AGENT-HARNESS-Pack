@@ -1,6 +1,6 @@
 /**
  * Issue Form の必須欄 lint (#2477、UTV4-AC-046 (c) / AC-060 (a))。
- * 契約は docs/design/harness/L6-function-design/label-control-hold-backflow.md §3。
+ * 契約は dev/docs/design/harness/L6-function-design/label-control-hold-backflow.md §3。
  */
 
 export interface FormRule {

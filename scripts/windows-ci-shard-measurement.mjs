@@ -51,7 +51,7 @@ function parseArgs(argv) {
     headFlag !== "--head" ||
     !SHA.test(head)
   ) {
-    throw new EvidenceError("usage: node scripts/windows-ci-shard-measurement.mjs --pr <n> --head <sha>");
+    throw new EvidenceError("usage: node dev/scripts/windows-ci-shard-measurement.mjs --pr <n> --head <sha>");
   }
   return { pr: Number(pr), head };
 }

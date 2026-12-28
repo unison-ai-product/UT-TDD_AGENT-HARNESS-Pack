@@ -4,12 +4,11 @@ import {
   loadPropagationDocs,
   propagationMessages,
 } from "../lint/propagation.ts";
-import {
-  analyzeTestDesignNaming,
-  loadTestDesignDocs,
-  testDesignNamingMessages,
-} from "../lint/test-design-naming.ts";
 import { analyzePairFreeze, loadPairDocs, pairFreezeMessages } from "../vmodel/lint.ts";
+import {
+  checkTestDesignNamingRoot,
+  type TestDesignNamingRootOptions,
+} from "./test-design-naming-root.ts";
 
 export function checkPropagation(repoRoot: string): { messages: string[]; ok: boolean } {
   if (!existsSync(repoRoot)) {
@@ -39,13 +38,15 @@ export function checkPairFreeze(repoRoot: string): { messages: string[]; ok: boo
   }
 }
 
-export function checkTestDesignNaming(repoRoot: string): { messages: string[]; ok: boolean } {
+export function checkTestDesignNaming(
+  repoRoot: string,
+  options: TestDesignNamingRootOptions = {},
+): { messages: string[]; ok: boolean } {
   if (!existsSync(repoRoot)) {
     return { messages: ["test-design-naming - violation: repo root could not be read"], ok: false };
   }
   try {
-    const r = analyzeTestDesignNaming(loadTestDesignDocs(repoRoot));
-    return { messages: testDesignNamingMessages(r), ok: r.ok };
+    return checkTestDesignNamingRoot(repoRoot, options);
   } catch {
     return {
       messages: ["test-design-naming - violation: test-design docs could not be read"],

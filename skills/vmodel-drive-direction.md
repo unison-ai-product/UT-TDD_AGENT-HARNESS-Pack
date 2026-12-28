@@ -38,11 +38,11 @@ decision_points:
     over: "resolving the frontend-first vs backend-first question by picking one side to lead"
     because: "contract-first is named as the practical default for multi-client work precisely because it dissolves the frontend-vs-backend ordering dilemma instead of picking a side"
   - when: "pairing V-model layers for a feature slice (design side to verification side)"
-    choose: "pair by matching height (L1↔L12, L2↔L11, L3↔L10, L4↔L9, L5↔L8), not by fixed sequential order"
+    choose: "pair by the fixed design/verification pairs (L1↔L14, L2↔L11, L3↔L12, L4↔L10, L5↔L9, L6↔L7), not by sequential order"
     over: "treating the V-model as a linear pipeline where each layer simply hands off to the next numbered layer"
-    because: "height, not sequence number, is what defines a valid design/verification pair — L5 detailed design is verified by L8 unit tests, not by the numerically adjacent L6"
+    because: "what a layer verifies, not its sequence number, is what defines a valid design/verification pair — L5 detailed design is verified by L9 integration tests, not by the numerically adjacent L6"
   - when: "authoring test design for a layer pair"
-    choose: "author the test design on the descent (left side, alongside the matching design layer), and execute tests only on the ascent (right side, from L8 upward)"
+    choose: "author the test design on the descent (left side, alongside the matching design layer), and execute tests only on the ascent (right side, from L7 upward)"
     over: "deferring test design authorship until the ascent side is reached"
     because: "test design is explicitly shift-left in this V-model; deferring it to the ascent removes the design-time signal test-first authoring is meant to provide"
   - when: "a new feature slice needs shared domain concepts (value objects, aggregates, auth, tenant isolation)"
@@ -83,30 +83,30 @@ Red-Green-Refactor mechanics once implementation has started).
   step (add a constraint vs. permanently exclude AI from that area) is
   unclear.
 
-## Layer pairing is by height, not sequence
+## Layer pairing is by verification target, not sequence
 
-V-model layers pair by matching height across the descent (design) and ascent
-(verification) sides, not by ascending numeric order:
+V-model layers pair a descent (design) layer with the ascent (verification)
+layer that verifies it, not by ascending numeric order:
 
 ```
-L1 planning            <-> L12 operational test
-L2 requirements (UI)   <-> L11 acceptance test
-L3 requirements(frozen)<-> L10 system/integration test
-L4 basic design        <-> L9  integration test
-L5 detailed design     <-> L8  unit test
-L6 implementation (product code)         -- descent
-L7 test implementation <-> implementation -- apex, the V closes here
+L1 requirements        <-> L14 operational verification
+L2 screen design       <-> L11 UX validation
+L3 requirements(frozen)<-> L12 acceptance test
+L4 basic design        <-> L10 system test
+L5 detailed design     <-> L9  integration test
+L6 function design     <-> L7  unit test  -- apex: tests and code close the V here
+L4, L5, L6             <-> L8  as-built spec (compared with the design)
 ```
 
 Test design is authored on the descent side (shift-left): the L5 detailed
-design and its paired L8 unit-test design are produced together, before
-implementation. Test *execution* happens only on the ascent side, from L8
+design and its paired L9 integration-test design are produced together, before
+implementation. Test *execution* happens only on the ascent side, from L7
 upward. Treating the V as a linear pipeline that hands off strictly by layer
 number (e.g. assuming L5 hands off to L6 the same way L6 hands off to L7) loses
 this pairing and misplaces where verification design work belongs.
 
 Run the V per feature slice, not once for the whole system: each slice is a
-compressed L1-L12 pass aligned to a bounded context, so agile iteration and
+compressed L1-L14 pass aligned to a bounded context, so agile iteration and
 the V-model coexist (agile x V) rather than competing.
 
 ## Where to start driving: decide by risk, not by fixed order
@@ -168,7 +168,7 @@ sufficient, rather than permanently excluding AI from that class of work.
 - [ ] The drive direction chosen matches that dominant risk, or contract-first
       is used as the default when no single risk dominates.
 - [ ] The design-side and verification-side layers for this slice are paired
-      by height, and test design work is scheduled on the descent side.
+      by verification target, and test design work is scheduled on the descent side.
 - [ ] Any shared domain concept (VO/aggregate/auth/tenant isolation) touched
       by this slice routes to the centralized core, not a slice-local copy.
 - [ ] The human/AI ownership split for this slice keeps intent, contract,
@@ -180,7 +180,7 @@ sufficient, rather than permanently excluding AI from that class of work.
   — this ignores the risk-dependent drive-direction rule this skill exists to
   enforce.
 - Treating L-number adjacency as the pairing rule (e.g. assuming L4 pairs with
-  L5) instead of height-based pairing (L4 pairs with L9).
+  L5) instead of the fixed pairs (L4 pairs with L10).
 - Re-implementing a value object, aggregate rule, auth check, or
   tenant-isolation check inside a single feature slice instead of using the
   shared domain core.

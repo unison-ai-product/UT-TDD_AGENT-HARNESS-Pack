@@ -4,7 +4,7 @@
 - **Date**: 2026-05-27
 - **正本**: 本書がリポジトリ配置の **canonical 正本**。`requirements_v1.2 §9.1`（Phase 0 存在チェック）と `CLAUDE.md` のディレクトリ節は本書を参照する。
 - **前提**: ADR-001（TypeScript/Node。Bun migration debtは#487でsealed済み。source snapshotは概念のみ）/ ADR-005（配布 = GitHub-pull、Web UI = 中央・全 project 横断、plugin = 補助チャネル）/ V-model 4 artifact（concept v3.1 §2.3）。
-- **要件同期 (済)**: `docs/process/` (A) / `src/web/` は **requirements_v1.2 §9.1 Phase 0-A 存在チェックツリーに反映済**。`[予定]` のディレクトリの機能と文書は、対応する GitHub Issue と設計文書に従って追加する。
+- **要件同期 (済)**: `dev/docs/process/` (A) / `src/web/` は **requirements_v1.2 §9.1 Phase 0-A 存在チェックツリーに反映済**。`[予定]` のディレクトリの機能と文書は、対応する GitHub Issue と設計文書に従って追加する。
 - **本 repo の位置づけ (ADR-005)**: 本 repo は **harness engine repo（= 配布の単一真実）**。各 project は本 repo を **git dependency（tag-pin）で pull** し、`ut-tdd setup` が adapter を投影する。下記 canonical ツリーは **engine repo の構成**。consume 側 project への投影レイアウトは §9 を参照。
 
 ## 1. canonical ツリー
@@ -21,9 +21,10 @@ UT-TDD-agent-harness/
 ├── SECURITY.md                   # 脆弱性の報告方針 (GitHub private vulnerability reporting。Pack 配布物には含めない)
 ├── package.json                  # sealed Node identity (npm scripts + engines pin)
 ├── package-lock.json             # reviewed npm dependency graph (tracked)
+├── ut-tdd.product.json           # forward-compat の product manifest。home repository を宣言する
 ├── .node-version                 # reviewed Node runtime exact pin
 ├── tsconfig.json                 # TypeScript strict
-├── vitest.config.ts              # Vitest coverage reporter config (G7 coverage-summary evidence)
+├── dev/vitest.config.ts              # Vitest coverage reporter config (G7 coverage-summary evidence)
 ├── .jscpd.json                   # 重複コードの advisory 計測 (jscpd) の設定。結果は code-health workflow の summary だけ
 ├── ut-tdd.project.json           # 追跡済みのリポジトリ識別情報
 ├── .gitattributes                # 改行正規化 (eol=lf、*.ps1 は crlf)
@@ -37,13 +38,13 @@ UT-TDD-agent-harness/
 │   ├── runtime/                  #   mode 検出 (standalone/claude-only/codex-only/hybrid) / orchestration
 │   ├── doctor/                   #   統合検証 / 横断検出
 │   └── web/                      #   [予定] 中央 Web UI service (15 画面 / 全 project 横断 / GitHub backbone、ADR-005 D2。backend 詳細は L2 設計)
-├── tests/                        # ★ ④ テストコード (vitest、*.test.ts、src を mirror)
-├── scripts/                      # ★ 薄い OS entrypoint のみ (core logic を置かない)
+├── dev/tests/                        # ★ ④ テストコード (vitest、*.test.ts、src を mirror)
+├── dev/scripts/                      # ★ 薄い OS entrypoint のみ (core logic を置かない)
 │   ├── ut-tdd                    #   POSIX / Git Bash
 │   ├── ut-tdd.ps1                #   Windows PowerShell
 │   └── install-hooks.{sh,ps1}    #   [予定] hook installer
 │
-├── skills/                       # ★ Pack / runtime skill content の正本 (src/skill-engine/ は recommend/inject/scaffold の実装コード。docs/skills/ は legacy-derived 参照資料)
+├── product/parts/skills/                       # ★ Pack / runtime skill content の正本 (src/skill-engine/ は recommend/inject/scaffold の実装コード。docs/skills/ は legacy-derived 参照資料)
 │
 ├── docs/
 │   ├── governance/               # ★ 現行正本 (本書群)
@@ -58,7 +59,7 @@ UT-TDD-agent-harness/
 │   ├── test-design/              # [予定] ③ テスト設計 doc
 │   ├── research/                 # [予定] Research mode 成果 (research-memo。ADR は adr/、§2 参照)
 │   ├── reference/                # 横断参照資料 (正本外、ai-agent-harness-directory-reference.md)
-│   ├── skills/                   # [予定] UT-TDD 正本化 skill doc
+│   ├── product/parts/skills/                   # [予定] UT-TDD 正本化 skill doc
 │   ├── templates/                # 設計・検証・prompt・state のテンプレ
 │   ├── migration/                # legacy source → UT-TDD 再設計資料 (旧 porting-map 等。code-port 部は ADR-001 で superseded)
 │   ├── handover/                 # セッション handover
@@ -94,11 +95,11 @@ UT-TDD-agent-harness/
 | 対象 | 置き場 | ルール |
 |------|--------|--------|
 | harness TS core (機能) | `src/<domain>/` | **機能の home**。domain 別 (cli/schema/vmodel/runtime/doctor/web)。新機能はどの domain 配下かを要件 (L3) で確定してから追加。**bash / Python を core に置かない** (ADR-001) |
-| 工程 / 駆動モデル定義 | `docs/process/` | **工程(L0-L14)定義 + 駆動モデル(Forward/Scrum/Reverse/Recovery/Add-feature/Retrofit/Refactor/Research)正本**。「どの工程/駆動を増やすか」は要件 (L3) で決め本 dir に置く (本 session の発端 gap を解消)。既存 `docs/governance/recovery-workflow.md` は **`docs/process/modes/recovery.md` へ統合完了 (2026-06-04、IMP-060)** = recovery 正本は `docs/process/modes/recovery.md`。recovery-workflow.md は superseded (historical、冒頭 banner) |
+| 工程 / 駆動モデル定義 | `dev/docs/process/` | **工程(L0-L14)定義 + 駆動モデル(Forward/Scrum/Reverse/Recovery/Add-feature/Retrofit/Refactor/Research)正本**。「どの工程/駆動を増やすか」は要件 (L3) で決め本 dir に置く (本 session の発端 gap を解消)。既存 `dev/docs/governance/recovery-workflow.md` は **`dev/docs/process/modes/recovery.md` へ統合完了 (2026-06-04、IMP-060)** = recovery 正本は `dev/docs/process/modes/recovery.md`。recovery-workflow.md は superseded (historical、冒頭 banner) |
 | 中央 Web UI service | `src/web/` | [予定] 全 project 横断の管理 UI (15 画面、GitHub backbone、ADR-005 D2)。backend 配置・通信境界は L2 設計 (ADR-003 §IMP-031 参照) |
-| テストコード | `tests/` | vitest、`*.test.ts`、src を mirror |
-| Pack / runtime skill content | `skills/` (root) | **skill doc の正本**。`src/skill-engine/` は recommend/inject/scaffold の実装コードで skill content dir ではない。`docs/skills/` 配下は legacy-derived 参照資料で Pack runtime skill root ではない |
-| OS entrypoint | `scripts/` | **薄い wrapper のみ**。sealed Node generationだけを呼ぶ (Bun command経路は#487で撤去済み)。core logicとfallbackを持たない |
+| テストコード | `dev/tests/` | vitest、`*.test.ts`、src を mirror |
+| Pack / runtime skill content | `product/parts/skills/` (root) | **skill doc の正本**。`src/skill-engine/` は recommend/inject/scaffold の実装コードで skill content dir ではない。`docs/skills/` 配下は legacy-derived 参照資料で Pack runtime skill root ではない |
+| OS entrypoint | `dev/scripts/` | **薄い wrapper のみ**。sealed Node generationだけを呼ぶ (Bun command経路は#487で撤去済み)。core logicとfallbackを持たない |
 | enum / 契約 | `src/schema/` | **zod 単一正本**。enum を複数箇所に再定義しない (drift 防止、requirements §1.10 F) |
 | 現行正本 doc | `docs/governance/` | concept v3.1 / requirements v1.2 / README / extraction-plan / 本書 |
 | 決定記録 | `docs/adr/` | `ADR-NNN-slug.md` |
@@ -117,11 +118,11 @@ UT-TDD-agent-harness/
 | ① 設計 (文書) | `docs/design/` |
 | ② 実装コード | `src/` |
 | ③ テスト設計 (文書) | `docs/test-design/` |
-| ④ テストコード | `tests/` |
+| ④ テストコード | `dev/tests/` |
 
 ### 3.1 設計書保護 gate の判定 path と保護 path (正本、issue #913)
 
-設計書保護 gate (`docs/design/harness/L6-function-design/design-protection-diff-gate.md`) は、次の 2 つの表を判定 path と保護 path の正本として読む。gate の定数は 1 か所に置き、この表と食い違ったらテストが赤になる。
+設計書保護 gate (`dev/docs/design/harness/L6-function-design/design-protection-diff-gate.md`) は、次の 2 つの表を判定 path と保護 path の正本として読む。gate の定数は 1 か所に置き、この表と食い違ったらテストが赤になる。
 
 置き場を動かす PR (v4 工程 ④ など) は、この表と gate の定数を同じ変更で直す。移動だけを先に merge しない。
 
@@ -135,12 +136,12 @@ UT-TDD-agent-harness/
 | `docs/design/` | §3 の ① 設計 |
 | `docs/test-design/` | §3 の ③ テスト設計 |
 
-`.claude/hooks/`、`.claude/settings.json`、`.codex/`、`.github/workflows/` の実行系の設定は、判定 path に入っていない。広げないと決めた (issue #973、2026-11-02)。理由と再開の条件は `docs/design/harness/L6-function-design/design-protection-diff-gate.md` §3 に書く。
+`.claude/hooks/`、`.claude/settings.json`、`.codex/`、`.github/workflows/` の実行系の設定は、判定 path に入っていない。広げないと決めた (issue #973、2026-11-02)。理由と再開の条件は `dev/docs/design/harness/L6-function-design/design-protection-diff-gate.md` §3 に書く。
 
 ## 4. 命名規約
 
 - ADR: `docs/adr/ADR-NNN-slug.md`
-- TS source: `src/<domain>/<name>.ts` / test: `tests/<name>.test.ts`
+- TS source: `src/<domain>/<name>.ts` / test: `dev/tests/<name>.test.ts`
 - テスト設計: `docs/test-design/<feature>/<...>-test-design.md`
 - ファイル名は英語（日本語ファイル名は Windows 文字化け回避のため禁止）
 
@@ -151,16 +152,16 @@ UT-TDD-agent-harness/
 
 ## 6. 境界
 
-- **正本**: `docs/governance/*` + `docs/adr/*` + `docs/process/*` (工程/駆動モデル定義) + `src/` (TS core)。
+- **正本**: `docs/governance/*` + `docs/adr/*` + `dev/docs/process/*` (工程/駆動モデル定義) + `src/` (TS core)。
 - **generated / 非正本**: `.ut-tdd/state` `dist/` `node_modules/` legacy local state。
 - **historical**: `docs/archive/`（旧版）/ `docs/migration/`（移行資料、code-port 部は superseded）。
 
 ## 7. 禁止事項
 
-- `src/` core に bash / Python を持ち込まない（ADR-001。OS 差は `scripts/` の薄い wrapper に閉じる）。
+- `src/` core に bash / Python を持ち込まない（ADR-001。OS 差は `dev/scripts/` の薄い wrapper に閉じる）。
 - enum / 契約を `src/schema/` 以外で再定義しない。
 - `.ut-tdd/` **runtime state** (state/cache/logs/tmp/handover CURRENT/local*) を docs 目的で Git 追跡しない。**監査証跡** (`audit/*.md` / `audit/reports/*.md` / `evidence/` / `handover/provider/`) は例外として tracked (§5、A-128 F-1)。
-- source process reference を工程定義の正本として参照しない (正本 = `docs/process/`)。
+- source process reference を工程定義の正本として参照しない (正本 = `dev/docs/process/`)。
 - 日本語ファイル名を使わない。
 - **`[予定]` の実装条件**: 対応する GitHub Issue と設計文書で範囲を確定してから、機能コード、文書、workflow を追加する。
 
@@ -174,7 +175,7 @@ JS/TS は「1 ツール = 1 設定ファイル」で root に config が溜ま�
 
 - **root config の下限（F0a移行時点）**: `package.json` / `package-lock.json` / `.node-version` / `tsconfig.json` / `tsconfig.node.json` / `.editorconfig`。`package-lock.json`と`.node-version`はNode candidate custody正本であり、任意のツール設定ではない。`tsconfig.node.json`はF0bのcompiled ESM入力正本であり、`bun.lock`はtarget sealed時 (#487) に撤去済み。
 - **lint + format = Biome 1枚 (`biome.json`)**。invocationは`npm run lint` / `npm run format`とする。eslint + prettierを別々に足さない。
-- **test = vitest**。`vitest.config.ts` は G7 coverage-summary evidence (`json-summary`) を生成するための tracked exception とする。
+- **test = vitest**。`dev/vitest.config.ts` は G7 coverage-summary evidence (`json-summary`) を生成するための tracked exception とする。
 - commitlint 等 **config-in-package.json 対応**のツールは package.json のキーに入れ、新規 dotfile を作らない。
 - **新ツール導入時の判断順**: ① targetのBiome / Node / tscで代替できるか → ② package.jsonに同居できるか → ③どうしても単独configが要るか。Bunを新規選択肢へ戻さない。
 
@@ -197,7 +198,7 @@ harness の配置は 3 層で分離する。本書 §1 canonical ツリーは **
 ## 10. Node制御面のビルドイメージ（Issue #152 D0-N）
 
 - F0a（toolchain）はrootの`.node-version`、`package.json`のexact `packageManager` / engines / `npmIntegrity` authority policy、`package-lock.json`をNode/npm/dependency graphの静的正本として導入する。pinはexactであり、ambient PATHやruntime downloadへ解決しない。
-- F0aは上記正本、npm lock root graph、`node_candidate` authority policyの静的整合までを所有する (`bun.lock` direct parityは#487の撤去で終了)。F0bはreview済みNode distribution/npm CLIのexpected digest provenance（`docs/governance/node-toolchain-provenance.json`）を追加し、実npm executableのabsolute path・version・digestをreceiptへ封印する。F0aのGreenを実行時custody完了と読み替えない。
+- F0aは上記正本、npm lock root graph、`node_candidate` authority policyの静的整合までを所有する (`bun.lock` direct parityは#487の撤去で終了)。F0bはreview済みNode distribution/npm CLIのexpected digest provenance（`dev/docs/governance/node-toolchain-provenance.json`）を追加し、実npm executableのabsolute path・version・digestをreceiptへ封印する。F0aのGreenを実行時custody完了と読み替えない。
 - F0b（sealed build）は`dist/node-generations/<generation-id>/`にcompiled ESMと`NodeBootstrapReceipt`を同居させ、exact lease path `dist/node-publish.lock/`のatomic `mkdir`取得後にappend-only immutable activation markerを追加する。current pointer上書き、別lease backend、CLI/receiptの別々の最終renameを禁止する。
 - F0c（CI）はF0bのsealed generationだけをLinux/Windows matrixと最終aggregateへ配線する。
 - receiptはsubject revision、実Node/npm executable identity、lock/build policy、external dependency closure、source graph、compiled CLI digestを封印する。

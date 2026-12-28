@@ -1,3 +1,4 @@
+import { occurrenceKey } from "./occurrence-key.ts";
 import {
   type ResolutionSelection,
   type ResolutionSelectionEntry,
@@ -69,11 +70,9 @@ function validateEntries<Hit extends ResolutionHit>(
   entries: readonly ResolutionSelectionEntry[],
   { hits, baseBlobs, baseFileBlobs }: ResolutionCheckInput<Hit>,
 ): ResolutionCheckFailure | null {
-  const hitByKey = new Map(
-    hits.map((hit) => [`${hit.file}\0${hit.blob}\0${hit.offset}`, hit] as const),
-  );
+  const hitByKey = new Map(hits.map((hit) => [occurrenceKey(hit), hit] as const));
   for (const entry of entries) {
-    const hit = hitByKey.get(`${entry.file}\0${entry.blob}\0${entry.offset}`);
+    const hit = hitByKey.get(occurrenceKey(entry));
     const baseBlob = baseBlobs.get(entry.blob);
     const textBytes = Buffer.from(entry.text, "utf8");
     if (
@@ -122,15 +121,13 @@ export function inspectResolutions<Hit extends ResolutionHit>(
       unresolvedHits,
     };
   }
-  const resolved = new Set(entries.map((entry) => `${entry.file}\0${entry.blob}\0${entry.offset}`));
+  const resolved = new Set(entries.map((entry) => occurrenceKey(entry)));
   return {
     ok: true,
     tablePath: selection.table?.path ?? null,
     sha256: selection.table?.sha256 ?? null,
     entries,
-    unresolvedHits: unresolvedHits.filter(
-      (hit) => !resolved.has(`${hit.file}\0${hit.blob}\0${hit.offset}`),
-    ),
+    unresolvedHits: unresolvedHits.filter((hit) => !resolved.has(occurrenceKey(hit))),
   };
 }
 

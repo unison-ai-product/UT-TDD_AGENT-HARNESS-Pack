@@ -25,7 +25,7 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { CODEX_REQUIRED } from "./codex-hook-adapter-policy.ts";
+import { CODEX_AGENT_MATCHER, CODEX_REQUIRED } from "./codex-hook-adapter-policy.ts";
 import {
   type CodexCommandStringReason,
   invocationEquals,
@@ -247,7 +247,7 @@ export function loadCodexHookAdapterInput(repoRoot: string): { codexHooksJson: s
 export function codexHookAdapterMessages(result: CodexHookResult): string[] {
   if (result.ok) {
     return [
-      `codex-hook-adapter - OK (checked=${result.checked}, .codex/hooks.json shares Claude guard entrypoints; matcher=spawn_agent|spawn_agents_on_csv + apply_patch|write_file, subagent-stop=N/A)`,
+      `codex-hook-adapter - OK (checked=${result.checked}, .codex/hooks.json shares Claude guard entrypoints; matcher=${CODEX_AGENT_MATCHER} + apply_patch|write_file, subagent-stop=N/A)`,
       "codex-hook-adapter - note: .codex/hooks.json covers direct Codex CLI/IDE sessions only; hosted API/developer apply_patch tools do not execute through the Codex hook engine and are not repo-enforceable",
     ];
   }

@@ -147,7 +147,7 @@ export function createRuntimeGitShim(directory: string, sourceRoot?: string): Gi
   const pathValue = [directory, originalPath].filter(Boolean).join(delimiter);
   const env: NodeJS.ProcessEnv = { PATH: pathValue };
   if (sourceRoot) {
-    const preload = join(sourceRoot, "tests", "support", "hook-git-site-preload.cjs");
+    const preload = join(sourceRoot, "dev/tests", "support", "hook-git-site-preload.cjs");
     env.HGIT_SOURCE_ROOT = sourceRoot;
     env.NODE_OPTIONS = [
       process.env.NODE_OPTIONS,

@@ -66,11 +66,11 @@ full doc tree.
 
 | Layer group | Canonical inject | Dynamic add |
 |---|---|---|
-| L0–L3 (concept/requirement) | `CLAUDE.md`, `docs/governance/README.md`, concept + requirements docs | Relevant ADRs, L0 glossary |
+| L0–L3 (concept/requirement) | `CLAUDE.md`, `dev/docs/governance/README.md`, concept + requirements docs | Relevant ADRs, L0 glossary |
 | L4–L6 (design) | L3 requirements for the feature, Issue, design doc skeleton | `documentation-and-adrs` skill, parent design doc |
-| L7 (implementation) | Issue, L6 function-spec, `src/` target files | `gate-planning` skill, test file |
-| L8–L10 (integration / system test) | Issue, test-design doc, `tests/` target | `harness-observability` skill |
-| L11–L14 (acceptance / production) | Issue, acceptance criteria, `ut-tdd doctor` output | ADR list, handover state |
+| L7 (code and unit test) | Issue, L6 function-spec, `src/` target files | `gate-planning` skill, test file |
+| L8–L10 (as-built spec / integration / system test) | Issue, test-design doc, `tests/` target | `harness-observability` skill |
+| L11–L14 (UX / acceptance / production) | Issue, acceptance criteria, `ut-tdd doctor` output | ADR list, handover state |
 
 Use `ut-tdd skill suggest --text "..."` to get a computed skill recommendation
 for the task before composing a subagent prompt.
@@ -102,8 +102,8 @@ for the task before composing a subagent prompt.
 - Migration snapshots (`docs/archive/`, `vendor source snapshot`) — historical
   only; never needed for forward work.
 - Entire design directories. Pass the relevant Issue and design revision.
-- Session logs or raw `harness.db` dumps — use `ut-tdd metrics skill` /
-  `ut-tdd find <query>` instead.
+- Session logs or raw `harness.db` dumps — use `ut-tdd find <query>` /
+  `ut-tdd feedback list --json` instead.
 - Credentials, API keys, PII — never in prompt context. See safety boundaries in
   `CLAUDE.md`.
 

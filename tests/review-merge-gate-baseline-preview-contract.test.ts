@@ -26,7 +26,8 @@ import {
 import { removeTestTree } from "./support/temp-tree.ts";
 
 function startPreviewWorker(repoRoot: string, headSha: string, barrierRoot: string, id: string) {
-  const entry = 'await import("./tests/fixtures/baseline-preview-concurrent-worker.ts");';
+  const worker = "dev/tests/fixtures/baseline-preview-concurrent-worker.ts";
+  const entry = `await import(${JSON.stringify(`./${worker}`)});`;
   const child = spawn(
     process.execPath,
     ["--input-type=module", "-e", entry, "worker", repoRoot, headSha, barrierRoot, id],

@@ -16,8 +16,8 @@ import { canonicalJson, reviewIdentityDigest } from "../src/feedback/review-verd
 import type { ClaudeReviewInboxEntry } from "../src/runtime/claude-memory-wake.ts";
 import { authorModelDenial } from "../src/team/author-model.ts";
 
-// 契約: docs/design/harness/L6-function-design/live-review-author-model.md (Issue #2480)
-// oracle: docs/test-design/harness/L7-live-review-author-model-test-design.md
+// 契約: dev/docs/design/harness/L6-function-design/live-review-author-model.md (Issue #2480)
+// oracle: dev/docs/test-design/harness/L7-unit/L7-live-review-author-model-test-design.md
 
 const head = "b".repeat(40);
 const base: LiveReviewCanonicalRequest = {
@@ -77,8 +77,14 @@ function consumePorts(runReview: () => never) {
 }
 
 describe("live review author model (CANDIDATE-U-RVAUM)", () => {
-  it("CANDIDATE-U-RVAUM-001: authorModel が不在・空白なら request を書かず拒否する", () => {
-    for (const authorModel of [undefined, "", "   "]) {
+  it("CANDIDATE-U-RVAUM-001: authorModel の不在は request を発行し、空白は発行せず拒否する", () => {
+    const { authorModel: _omit, ...undeclared } = live;
+    const issued = dispatchPorts();
+    expect(dispatchLiveReview({ repoRoot: "repo", request: undeclared, ports: issued }).ok).toBe(
+      true,
+    );
+    expect(issued.issueRequest).toHaveBeenCalledTimes(1);
+    for (const authorModel of ["", "   "]) {
       const ports = dispatchPorts();
       expect(
         dispatchLiveReview({ repoRoot: "repo", request: { ...live, authorModel }, ports }),

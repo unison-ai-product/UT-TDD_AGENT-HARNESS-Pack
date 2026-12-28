@@ -6,7 +6,7 @@ source_entries:
   - zip_entry: "vmodel-docgen-clean/templates/14_課題・リスク・意思決定管理.yaml"
     sha256: "sha256:99c71a7e398c83b9e6f6a5e7ee9c6e7a25ed7c61dfc3671e92a7bdd06da619f1"
 disposition: "merge → docs/adr/"
-port_index: docs/templates/vmodel/README.md
+port_index: product/parts/templates/README.md
 issue: <Issue 番号>
 ---
 

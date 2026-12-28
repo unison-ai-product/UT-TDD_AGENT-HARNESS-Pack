@@ -1,6 +1,6 @@
 /**
  * 残ったプロセスの回収 (reap) の片付けの手順 (issue #1459)。
- * 契約: docs/design/harness/L6-function-design/process-reap.md §6、§9。
+ * 契約: dev/docs/design/harness/L6-function-design/process-reap.md §6、§9。
  * OS への作用は全て deps (port) 越しに行い、例外を投げない。
  */
 import {

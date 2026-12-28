@@ -1,34 +1,43 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { boundedGit } from "./bounded-git.ts";
+import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
+import { dualRootDirs, listDualRootDocPaths } from "../shared/dual-root-docs.ts";
+import { logicalDocPath, logicalName } from "../shared/logical-scan.ts";
+import { pathAtCommit } from "../shared/path-at-commit.ts";
+import { boundedGit, mergeBaseCommit, showAtCommit } from "./bounded-git.ts";
 import { checkDesignDocOwners, type DesignDocOwnerDoc } from "./design-doc-owner.ts";
-import { mergeBaseCommit, showAtCommit } from "./doc-split-inputs.ts";
 
-export const DESIGN_DOC_OWNER_BASELINE_PATH = "docs/governance/design-doc-owner-baseline.json";
+export const DESIGN_DOC_OWNER_BASELINE_PATH = "dev/docs/governance/design-doc-owner-baseline.json";
 const ROOTS = ["docs/design", "docs/test-design"] as const;
 
-function collect(repoRoot: string, rel: string, out: string[]): void {
-  for (const e of readdirSync(join(repoRoot, rel), { withFileTypes: true })) {
-    const child = `${rel}/${e.name}`;
-    if (e.isDirectory()) collect(repoRoot, child, out);
-    else if (e.name.endsWith(".md")) out.push(child);
-  }
-}
-
+/** 旧配置と #2237 の新配置 (dev/docs/...) の両 root を読む。文書 ID で重複を除く。 */
 export function loadDesignDocOwnerDocs(repoRoot: string): DesignDocOwnerDoc[] {
-  const paths: string[] = [];
-  for (const root of ROOTS) if (existsSync(join(repoRoot, root))) collect(repoRoot, root, paths);
+  const paths = listDualRootDocPaths(repoRoot, ROOTS, /\.md$/);
   return paths.sort().map((path) => ({ path, text: readFileSync(join(repoRoot, path), "utf8") }));
 }
 
 export function loadDesignDocOwnerBaseline(repoRoot: string): string[] {
-  return parseBaseline(readFileSync(join(repoRoot, DESIGN_DOC_OWNER_BASELINE_PATH), "utf8"));
+  return parseBaseline(
+    readFileSync(join(repoRoot, logicalDocPath(repoRoot, DESIGN_DOC_OWNER_BASELINE_PATH)), "utf8"),
+  );
 }
 
 function parseBaseline(text: string): string[] {
   const raw = JSON.parse(text);
   if (!Array.isArray(raw?.grandfathered)) throw new Error("grandfathered must be an array");
   return raw.grandfathered.map(String);
+}
+
+/** 比較元の commit での一覧の path。導入先は論理名だけ、本体は移動の前後のどちらでも引く。 */
+function baselinePathAt(repoRoot: string, commit: string): string {
+  const name = logicalName(DESIGN_DOC_OWNER_BASELINE_PATH);
+  if (!isHarnessSourceCheckout(repoRoot)) return name;
+  const git = (args: readonly string[]): string => {
+    const out = boundedGit(repoRoot, args, "ls_tree_owner_baseline");
+    if (out === null) throw new Error("previous baseline unreadable");
+    return out;
+  };
+  return pathAtCommit(git, commit, name) ?? name;
 }
 
 export interface DesignDocOwnerBase {
@@ -40,11 +49,11 @@ export interface DesignDocOwnerBase {
 export function loadDesignDocOwnerBase(repoRoot: string): DesignDocOwnerBase {
   const commit = mergeBaseCommit(repoRoot);
   if (commit === null) throw new Error("merge-base unresolved");
-  const text = showAtCommit(repoRoot, commit, DESIGN_DOC_OWNER_BASELINE_PATH);
+  const text = showAtCommit(repoRoot, commit, baselinePathAt(repoRoot, commit));
   if (text === null) throw new Error("previous baseline unreadable");
   const tree = boundedGit(
     repoRoot,
-    ["ls-tree", "-r", "--name-only", commit, "--", ...ROOTS],
+    ["ls-tree", "-r", "--name-only", commit, "--", ...ROOTS.flatMap((root) => dualRootDirs(root))],
     "ls_tree_owner",
   );
   if (tree === null) throw new Error("merge-base tree unreadable");

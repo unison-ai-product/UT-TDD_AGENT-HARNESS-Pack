@@ -4,15 +4,26 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createLocalGitObjectReader } from "../../src/setup/release-artifact-resolver.ts";
 import { gitChecked, gitTextTrimmed } from "./git.ts";
+import {
+  FIXTURE_PACK_BUILD_INPUT_C1_NAMES,
+  fixtureBuildInputMappings,
+} from "./pack-build-inputs-wiring-oracle.ts";
 import { removeTestTree } from "./temp-tree.ts";
 
-// Independent list from the frozen build-input contract; not the production selector.
-export const HOSTED_BUILD_INPUT_PATHS = [
-  "docs/governance/node-toolchain-provenance.json",
-  "docs/governance/vmodel-document-catalog.md",
-  "docs/templates/vmodel/fixture.md",
-  "tsconfig.node.json",
-] as const;
+// The hosted fixture uses the independent full consumer oracle plus one dynamic template.
+const DYNAMIC_TEMPLATE = "docs/templates/vmodel/fixture.md";
+const L11_C1_NAME = "docs/templates/vmodel/L11-trace-uat.md"; // v3.1 の番号の C1 名 (Pack の契約で固定)
+const L12_C1_NAME = "docs/templates/vmodel/L12-acceptance-test-design.md";
+const MOVED_L11_SOURCE = "product/parts/templates/test-design/L12-trace-uat.md";
+const MOVED_L12_SOURCE = "product/parts/templates/test-design/L12-acceptance-test-design.md";
+const staticSourcePaths = FIXTURE_PACK_BUILD_INPUT_C1_NAMES.map((c1Name) =>
+  c1Name === L11_C1_NAME ? MOVED_L11_SOURCE : c1Name === L12_C1_NAME ? MOVED_L12_SOURCE : c1Name,
+);
+export const HOSTED_BUILD_INPUT_MAPPINGS = [
+  ...fixtureBuildInputMappings(staticSourcePaths),
+  { sourcePath: DYNAMIC_TEMPLATE, c1Name: DYNAMIC_TEMPLATE },
+].sort((left, right) => (left.c1Name < right.c1Name ? -1 : left.c1Name > right.c1Name ? 1 : 0));
+export const HOSTED_BUILD_INPUT_PATHS = HOSTED_BUILD_INPUT_MAPPINGS.map(({ c1Name }) => c1Name);
 export const HOSTED_BUILD_INPUT_CHANGED_PATH = "tsconfig.node.json";
 export type HostedBuildInputVariant = "match" | "mismatch" | "missing" | "unselectable";
 
@@ -53,9 +64,14 @@ export function createHostedBuildInputFixture(variant: HostedBuildInputVariant) 
     const sourceRepository = join(root, "source");
     const packRepository = join(root, "pack");
     const source = new Map(
-      HOSTED_BUILD_INPUT_PATHS.map((path) => [path, Buffer.from(`source:${path}\n`)]),
+      HOSTED_BUILD_INPUT_MAPPINGS.map(({ sourcePath, c1Name }) => [
+        sourcePath,
+        Buffer.from(`source:${c1Name}\n`),
+      ]),
     );
-    const pack = new Map([...source].map(([path, bytes]) => [path, Buffer.from(bytes)]));
+    const pack = new Map(
+      HOSTED_BUILD_INPUT_MAPPINGS.map(({ c1Name }) => [c1Name, Buffer.from(`source:${c1Name}\n`)]),
+    );
     if (variant === "unselectable") source.delete(HOSTED_BUILD_INPUT_CHANGED_PATH);
     if (variant === "missing") pack.delete(HOSTED_BUILD_INPUT_CHANGED_PATH);
     if (variant === "mismatch")
@@ -85,12 +101,17 @@ export function createHostedBuildInputFixture(variant: HostedBuildInputVariant) 
       "pack release fixture",
     ]);
     const packC2Sha = gitTextTrimmed(packRepository, ["rev-parse", "HEAD"]);
-    const expected = HOSTED_BUILD_INPUT_PATHS.map((path) => {
-      const sourceBytes = source.get(path);
-      const packBytes = pack.get(path);
+    const expected = HOSTED_BUILD_INPUT_MAPPINGS.map(({ sourcePath, c1Name }) => {
+      const sourceBytes = source.get(sourcePath);
+      const packBytes = pack.get(c1Name);
       const sourceOid = sourceBytes ? blobOid(sourceBytes) : null;
       const packC1Oid = packBytes ? blobOid(packBytes) : null;
-      return { path, sourceOid, packC1Oid, matches: sourceOid !== null && sourceOid === packC1Oid };
+      return {
+        path: c1Name,
+        sourceOid,
+        packC1Oid,
+        matches: sourceOid !== null && sourceOid === packC1Oid,
+      };
     });
     if (variant === "mismatch") {
       const checkoutBytes = source.get(HOSTED_BUILD_INPUT_CHANGED_PATH);
@@ -111,6 +132,7 @@ export function createHostedBuildInputFixture(variant: HostedBuildInputVariant) 
       packC1Sha,
       packC2Sha,
       selected: [...HOSTED_BUILD_INPUT_PATHS],
+      mappings: HOSTED_BUILD_INPUT_MAPPINGS,
       expected,
       sourceCheckoutBytes,
       packCheckoutBytes,

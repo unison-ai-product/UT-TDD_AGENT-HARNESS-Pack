@@ -1,13 +1,18 @@
 /**
  * baseline を持つ gate の並行 PR 競合を merge 前に止める (Issue #1423)。
- * 契約: docs/design/harness/L6-function-design/merge-gate-check-run-selection.md §6。
+ * 契約: dev/docs/design/harness/L6-function-design/merge-gate-check-run-selection.md §6。
  * 純粋関数 `evaluateBaselineConflict` と、git を読む adapter `checkBaselineConflict` に分ける。
  */
+
 import { execFileSync } from "node:child_process";
+import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
 import { CODE_SIZE_BASELINE_PATH, classifyCodeFile } from "../lint/code-size.ts";
-import { checkCodeSize } from "../lint/code-size-inputs.ts";
+import { CODE_SIZE_SOURCE_ROOTS, checkCodeSize } from "../lint/code-size-inputs.ts";
 import { classifyDoc } from "../lint/doc-split.ts";
 import { checkDocSplit, DOC_SPLIT_BASELINE_PATH } from "../lint/doc-split-inputs.ts";
+import { resolveVModelRoots, V_MODEL_ROOT_CANDIDATES } from "../shared/design-root.ts";
+import { dualRootDirs, dualRootPlacements } from "../shared/dual-root-docs.ts";
+import { toLogicalPath } from "../shared/logical-roots.ts";
 import {
   type BaselinePreview,
   type BaselinePreviewFinding,
@@ -20,26 +25,53 @@ export interface BaselineGate {
   name: string;
   inScope: (path: string) => boolean;
   baselinePath: string;
+  /** `check` が作業木から読む path (dir は末尾 `/`)。preview はこれだけを展開する。 */
+  sparsePaths?: readonly string[];
   check?: (repoRoot: string) => {
     ok: boolean;
     findings: readonly BaselinePreviewFinding[];
   };
 }
 
-export const BASELINE_GATES: readonly Required<BaselineGate>[] = [
-  {
-    name: "doc-split",
-    inScope: (path) => classifyDoc(path) !== null,
-    baselinePath: DOC_SPLIT_BASELINE_PATH,
-    check: checkDocSplit,
-  },
-  {
-    name: "code-size",
-    inScope: (path) => classifyCodeFile(path) !== null,
-    baselinePath: CODE_SIZE_BASELINE_PATH,
-    check: checkCodeSize,
-  },
-];
+/**
+ * baseline の展開範囲。導入先は論理名だけにする。本体は旧・新の両方と、本体の印の package.json を足す
+ * (印が展開に無いと、preview の gate が移動先を見ない)。
+ */
+function baselineSparsePaths(path: string, harness: boolean): string[] {
+  return harness ? [...dualRootPlacements(path), "package.json"] : [path];
+}
+
+/** repoRoot の gate。doc-split の対象は、同じ repoRoot から解決した root で判定する (consumer-doc-split.md §2、#2876)。 */
+export function baselineGates(repoRoot: string): readonly Required<BaselineGate>[] {
+  const roots = resolveVModelRoots(repoRoot);
+  const harness = isHarnessSourceCheckout(repoRoot);
+  return [
+    {
+      name: "doc-split",
+      inScope: (path) => classifyDoc(path, roots) !== null,
+      baselinePath: DOC_SPLIT_BASELINE_PATH,
+      sparsePaths: [
+        ...V_MODEL_ROOT_CANDIDATES.map((root) => `${root}/`),
+        ...baselineSparsePaths(DOC_SPLIT_BASELINE_PATH, harness),
+      ],
+      check: checkDocSplit,
+    },
+    {
+      name: "code-size",
+      inScope: (path) => classifyCodeFile(toLogicalPath(path, harness)) !== null,
+      baselinePath: CODE_SIZE_BASELINE_PATH,
+      sparsePaths: [
+        ...CODE_SIZE_SOURCE_ROOTS.map((root) => `${root}/`),
+        // 本体は、移動先の tests も展開する。
+        ...(harness ? [`${dualRootDirs("tests")[1]}/`] : []),
+        ...baselineSparsePaths(CODE_SIZE_BASELINE_PATH, harness),
+      ],
+      check: checkCodeSize,
+    },
+  ];
+}
+
+export const BASELINE_GATES: readonly Required<BaselineGate>[] = baselineGates(process.cwd());
 
 export interface BaselineConflict {
   gate: string;
@@ -138,7 +170,7 @@ export function checkBaselineConflictWithPreview(
   headSha: string,
   options: BaselineConflictOptions = {},
 ): BaselineConflictCheckResult {
-  const { gates = BASELINE_GATES, pr = 0 } = options;
+  const { gates = baselineGates(repoRoot), pr = 0 } = options;
   try {
     emitMergeProgress("fetch", "origin/main");
     git(repoRoot, ["fetch", "-q", "origin", "+refs/heads/main:refs/remotes/origin/main"], {
@@ -161,7 +193,7 @@ export function checkBaselineConflictWithPreview(
       if (gate.check === undefined) {
         return { reason: "baseline_conflict_unknown:baseline_gate_check_missing", preview: null };
       }
-      previewGates.push({ name: gate.name, check: gate.check });
+      previewGates.push({ name: gate.name, check: gate.check, sparsePaths: gate.sparsePaths });
     }
     const recomputed = recomputeBaselinePreview({
       repoRoot,

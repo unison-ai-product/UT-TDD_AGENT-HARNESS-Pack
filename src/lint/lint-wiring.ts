@@ -13,7 +13,7 @@
  *
  * 到達性: `ut-tdd` CLI (`src/cli.ts`) が唯一の実行ルート。CLI が import する doctor /
  * handover / status / db / 各 lint へ推移的に展開した集合が「live なコード」。テスト
- * (`tests/*.test.ts`) は実行経路ではないので到達性の根拠にしない。
+ * (`dev/tests/*.test.ts`) は実行経路ではないので到達性の根拠にしない。
  *
  * 純関数 (analyzeLintWiring) + I/O loader (loadLintWiringInput: src 走査 + import グラフ BFS) を分離
  * (lint 共通様式、architecture §3.2)。
@@ -33,14 +33,22 @@ export const RUNTIME_ENTRYPOINTS = ["src/cli.ts"] as const;
 export const DEFERRED_LINTS: Record<string, string> = {
   "backfill-pairing":
     "#1358でruntime guard退役。凍結済み合成oracleとL14 evidenceのためlibraryとして残す。完全退役は#1379",
+  "forward-compat-issue-refs":
+    "#2319 AC-111 (c) の純関数 lint (checkIssueRefs)。猶予一覧の置き場が L6 forward-compat-reservation §6 で未定のため、doctor への配線は後続 PR で行う。配線時にこの保留登録を撤去する。",
+  "forward-compat-operator-id":
+    "#2319 AC-111 の純関数 lint (operator-id)。doctor への配線は L6 forward-compat-reservation で未定のため後続 PR で行う。配線時にこの保留登録を撤去する。",
+  "forward-compat-product-manifest":
+    "#2319 AC-111 の純関数 lint (checkProductManifest)。doctor への配線は L6 forward-compat-reservation で未定のため後続 PR で行う。配線時にこの保留登録を撤去する。",
+  "forward-compat-record-provenance":
+    "#2319 AC-111 の純関数 lint (checkRecordProvenance)。doctor への配線は L6 forward-compat-reservation で未定のため後続 PR で行う。配線時にこの保留登録を撤去する。",
+  "forward-compat-storage-imports":
+    "#2319 AC-111 の純関数 lint (checkStorageImports)。doctor への配線は L6 forward-compat-reservation で未定のため後続 PR で行う。配線時にこの保留登録を撤去する。",
   "forward-convergence":
     "#1358でruntime guard退役。凍結済み合成oracleとL14 evidenceのためlibraryとして残す。完全退役は#1379",
   "record-placement":
     "#2476 の純関数 lint。doctor への配線は後続 issue で advisory から入れる (L6 machine-record-placement §4)。配線時にこの保留登録を撤去する。",
   "record-placement-inputs":
     "#2476 の record-placement の I/O adapter。doctor への配線は後続 issue で advisory から入れる (L6 machine-record-placement §4)。配線時にこの保留登録を撤去する。",
-  "tool-adapter":
-    "adapter-probe 純関数ライブラリ (catalog/probe/normalize/planDiagramRefresh)。`ut-tdd adapter` 統合は IMP-033 rule-engine / PLAN-L7-50 R8 で deferred (closed-as-library)。",
   "zero-trust-download":
     "#1741 Red の stub。runtime 配線とこの保留登録の撤去は #1741 Green で行う。",
   "zero-trust-download-inputs":

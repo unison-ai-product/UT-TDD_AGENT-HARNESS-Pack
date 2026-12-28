@@ -34,6 +34,7 @@ function reasonFromError(error: unknown): ConsumerRuntimeDenyReason | undefined 
     "consumer_runtime_external_path",
     "consumer_runtime_resolution_denied",
     "consumer_runtime_permission",
+    "consumer_runtime_lock_busy",
     "consumer_runtime_record_schema_incompatible",
     "consumer_runtime_indeterminate",
   ];
@@ -107,6 +108,7 @@ export async function runConsumerNodeRuntimeInstall(input: {
     staged = false,
     committed = false,
     renameStarted = false,
+    untouched = true,
     phase: Phase = "admission";
   let primaryError: unknown;
   let result: ConsumerNodeRuntimeInstallResult | undefined;
@@ -119,6 +121,7 @@ export async function runConsumerNodeRuntimeInstall(input: {
     locked = true;
     phase = "staging";
     await ports.snapshotPriorActivePointer();
+    untouched = false;
     await ports.checkRecordSchema?.();
     await ports.createPrivateStaging(stage);
     staged = true;
@@ -190,5 +193,6 @@ export async function runConsumerNodeRuntimeInstall(input: {
   } finally {
     result = (await releaseLock(locked, ports, primaryError)) ?? result;
   }
-  return result ?? fallbackFailure(phase, primaryError);
+  result ??= fallbackFailure(phase, primaryError);
+  return untouched && !result.ok ? { ...result, untouched } : result;
 }

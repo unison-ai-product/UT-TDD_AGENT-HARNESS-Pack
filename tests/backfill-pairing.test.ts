@@ -79,6 +79,15 @@ dependencies:
     expect(p.kind).toBe("add-impl");
     expect(p.requires).toEqual(["docs/plans/PLAN-L6-07-agent-slots.md"]);
     expect(p.glossaryTerms).toEqual(["peak_parallel"]);
+    expect(p.parent).toBe("");
+  });
+
+  it.each([
+    ["docs/plans/PLAN-L7-08-agent-slots.md", "docs/plans/PLAN-L7-08-agent-slots.md"],
+    ["null", ""],
+  ])("parent: %s を %j として読む", (written, expected) => {
+    const content = `---\nplan_id: PLAN-REVERSE-08\nkind: reverse\nparent: ${written}\n---\n`;
+    expect(parsePlan("PLAN-REVERSE-08.md", content).parent).toBe(expected);
   });
 });
 
@@ -91,6 +100,13 @@ describe("U-BACKFILL-003 KIND_BACKFILL matrix", () => {
     expect(KIND_BACKFILL.design).toBe("none");
     expect(KIND_BACKFILL.reverse).toBe("none");
     expect(KIND_BACKFILL.recovery).toBe("none");
+  });
+
+  it("remaining source-defined kinds keep their independent classifications", () => {
+    expect(KIND_BACKFILL.retrofit).toBe("conditional");
+    expect(KIND_BACKFILL["add-design"]).toBe("none");
+    expect(KIND_BACKFILL.charter).toBe("none");
+    expect(KIND_BACKFILL.poc).toBe("none");
   });
 });
 
@@ -350,11 +366,11 @@ describe("U-BACKFILL-005b backfill result docs sync", () => {
   it("requirements and concept list all machine backfill result keys", () => {
     const root = process.cwd();
     const requirements = readFileSync(
-      join(root, "docs", "governance", "ut-tdd-agent-harness-requirements_v1.2.md"),
+      join(root, "dev", "docs", "governance", "ut-tdd-agent-harness-requirements_v1.2.md"),
       "utf8",
     );
     const concept = readFileSync(
-      join(root, "docs", "governance", "ut-tdd-agent-harness-concept_v3.1.md"),
+      join(root, "dev", "docs", "governance", "ut-tdd-agent-harness-concept_v3.1.md"),
       "utf8",
     );
 

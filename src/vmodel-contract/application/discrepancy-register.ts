@@ -1,4 +1,4 @@
-// L6: docs/design/harness/L6-function-design/l8-discrepancy-register.md (#2481, UTV4-FR-067 / AC-080)。
+// L6: dev/docs/design/harness/L6-function-design/l8-discrepancy-register.md (#2481, UTV4-FR-067 / AC-080)。
 // L8 の as-built 照合で見つけた食い違いの振り分け register を検査し、リリース前 gate の判定を返す純関数。
 // file を読まず、入力を書き換えず、family の強証明はしない (記録値を突き合わせるだけ)。
 

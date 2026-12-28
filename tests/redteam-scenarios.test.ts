@@ -36,6 +36,8 @@ describe("CANDIDATE-U-REDTEAM-020 シナリオの回帰 (CI で常時実行)", (
       evaluatedHeadSha: "b".repeat(40),
       state: "OPEN" as const,
       checksGreen: true,
+      isDraft: false,
+      mergeable: "MERGEABLE" as const,
     };
     const d = evaluateMergeGate({
       pr: 1,

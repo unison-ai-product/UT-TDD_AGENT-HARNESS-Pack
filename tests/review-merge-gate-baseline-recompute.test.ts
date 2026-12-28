@@ -1,6 +1,6 @@
 /**
  * Issue #1559 Red: baseline conflict の merge preview 再計算 oracle。
- * 契約: docs/design/harness/L6-function-design/merge-gate-check-run-selection.md §6.6。
+ * 契約: dev/docs/design/harness/L6-function-design/merge-gate-check-run-selection.md §6.6。
  * 注入境界は checkBaselineConflict(repoRoot, headSha, { gates, pr })。
  */
 import { execFileSync } from "node:child_process";

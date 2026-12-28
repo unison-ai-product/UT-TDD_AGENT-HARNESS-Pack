@@ -1,4 +1,8 @@
-import type { Finding, ScanSource, ZeroTrustBaseline } from "../../src/lint/zero-trust-download.ts";
+import type {
+  Finding,
+  ScanSource,
+  ZeroTrustBaseline,
+} from "../../src/lint/zero-trust-download.ts";
 
 /** 設計 L7 §2: path と内容の組を直接渡す。 */
 export function source(path: string, text: string): ScanSource {
@@ -6,15 +10,15 @@ export function source(path: string, text: string): ScanSource {
 }
 
 export function sh(text: string): ScanSource {
-  return source("scripts/run.sh", text);
+  return source("dev/scripts/run.sh", text);
 }
 
 export function ps(text: string): ScanSource {
-  return source("scripts/run.ps1", text);
+  return source("dev/scripts/run.ps1", text);
 }
 
 export function bat(text: string): ScanSource {
-  return source("scripts/run.cmd", text);
+  return source("dev/scripts/run.cmd", text);
 }
 
 export function workflow(run: string): ScanSource {
@@ -29,7 +33,7 @@ export function workflow(run: string): ScanSource {
 }
 
 export function md(text: string): ScanSource {
-  return source("skills/git.md", text);
+  return source("product/parts/skills/git.md", text);
 }
 
 export function fence(body: string, lang = "bash"): string {

@@ -11,6 +11,14 @@ export {
 } from "./design-protection-restructure-inputs.ts";
 export { restructureProtectedRegion } from "./design-protection-restructure-move.ts";
 
+import { LEGACY_SCRIPT_ROOT } from "../git/logical-root-placement.ts";
+import { dualRootDirs } from "../shared/dual-root-docs.ts";
+import {
+  checkDesignFreezeOwnerGate,
+  type DesignFreezeOwnerGateResult,
+} from "./design-freeze-owner.ts";
+import { evaluateRetirement, type RetirementResult } from "./design-protection-retirement.ts";
+
 import {
   type GitChange,
   type GitCommandPort,
@@ -26,9 +34,29 @@ export type {
   RestructureMovePin,
   RestructureResult,
 } from "./design-protection-restructure-move.ts";
-export const RESTRUCTURE_MOVE_PIN: RestructureMovePin | null = null;
-export const IMPLEMENTATION_PATH_PREFIXES = ["src/", "scripts/"] as const;
+export const RESTRUCTURE_MOVE_PIN: RestructureMovePin | null = {
+  moveTablePath:
+    "docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r5.json",
+  moveTableSha256: "da47a5bf04338880ffa4613ddbfc9d3954277e6be954b835368aa9bd2770d19c",
+  handEditsPath:
+    "docs/governance/candidates/v4-roadmap/migration/issue2868-move-hand-edits-production-r5.json",
+  handEditsSha256: "99d7a7c02741bb9d071805568c04fe604eba3654ccc7ed612f4b962862cb3829",
+  codemodEntryPath: "scripts/codemod-restructure-internal.mjs",
+  resolutionsSha256: "eed10d06c7a0ffaab71cb6094a5a55c9bd660c3015457a3ad62d94565eff5672",
+};
+export const IMPLEMENTATION_PATH_PREFIXES = ["src/", `${LEGACY_SCRIPT_ROOT}/`] as const;
 export const PROTECTED_PATH_PREFIXES = ["docs/design/", "docs/test-design/"] as const;
+const STANDARD_PROTECTED_PATH_PREFIXES = PROTECTED_PATH_PREFIXES.flatMap((prefix) =>
+  dualRootDirs(prefix.replace(/\/$/, "")).map((root) => `${root.replace(/\/$/, "")}/`),
+);
+
+// 再編移動前後の implementation script areas は常に両方見る。公開 contract の旧 root prefix は維持する。
+const STANDARD_IMPLEMENTATION_PATH_PREFIXES = [
+  ...new Set([
+    ...IMPLEMENTATION_PATH_PREFIXES,
+    ...dualRootDirs(LEGACY_SCRIPT_ROOT).map((root) => `${root}/`),
+  ]),
+];
 
 type Classification = "implementation" | "non-implementation";
 
@@ -49,6 +77,7 @@ export interface DesignProtectionResult {
   violations: DesignProtectionViolation[];
   error?: { code: string; detail: string };
   restructure?: RestructureResult;
+  retirement?: RetirementResult;
 }
 
 interface DesignProtectionPaths {
@@ -56,7 +85,11 @@ interface DesignProtectionPaths {
   protected: readonly string[];
 }
 
-function resolveMergeBase(git: GitCommandPort, baseCommit: string, headCommit: string): string {
+export function resolveMergeBase(
+  git: GitCommandPort,
+  baseCommit: string,
+  headCommit: string,
+): string {
   const output = new TextDecoder().decode(
     git.run(["merge-base", "--end-of-options", baseCommit, headCommit]),
   );
@@ -86,8 +119,8 @@ export function readDesignProtectionChanges(
 export function classifyPullRequestChanges(
   changes: readonly GitChange[],
   paths: DesignProtectionPaths = {
-    implementation: IMPLEMENTATION_PATH_PREFIXES,
-    protected: PROTECTED_PATH_PREFIXES,
+    implementation: STANDARD_IMPLEMENTATION_PATH_PREFIXES,
+    protected: STANDARD_PROTECTED_PATH_PREFIXES,
   },
 ): Classification {
   return changes.some((change) =>
@@ -106,8 +139,8 @@ export function checkDesignProtection(input: {
   codemod?: RestructureCodemodPort;
 }): DesignProtectionResult {
   const paths = input.paths ?? {
-    implementation: IMPLEMENTATION_PATH_PREFIXES,
-    protected: PROTECTED_PATH_PREFIXES,
+    implementation: STANDARD_IMPLEMENTATION_PATH_PREFIXES,
+    protected: STANDARD_PROTECTED_PATH_PREFIXES,
   };
   let changes: GitChange[];
   try {
@@ -165,13 +198,33 @@ export function checkDesignProtection(input: {
     restructure: { evaluated: false, reasons: [] },
   };
   if (classification !== "implementation" || violations.length === 0) return result;
+  const retirement = evaluateRetirement({
+    git: input.git,
+    mergeBase: resolveMergeBase(
+      input.git,
+      resolveCommit(input.git, input.baseRef),
+      resolveCommit(input.git, input.headRef),
+    ),
+    headCommit: resolveCommit(input.git, input.headRef),
+    changes,
+    violations,
+    protectedPrefixes: paths.protected,
+  });
+  if (retirement) {
+    result.retirement = retirement.result;
+    if (retirement.ok) return { ...result, ok: true, violations: [] };
+  }
   const pin = input.pin === undefined ? RESTRUCTURE_MOVE_PIN : input.pin;
   if (pin === null) return result;
   const restructure = evaluateRestructureMove({
     git: input.git,
     baseRef: input.baseRef,
     headRef: input.headRef,
-    paths,
+    // 再編移動の検証は、移動後の判定 path を移動表から導く。implementation script areas の判定はここで加えない。
+    paths: input.paths ?? {
+      implementation: IMPLEMENTATION_PATH_PREFIXES,
+      protected: STANDARD_PROTECTED_PATH_PREFIXES,
+    },
     pin,
     violations,
     codemod: input.codemod,
@@ -192,6 +245,8 @@ export function runDesignProtectionCommand(
     write: (line: string) => void;
     pin?: RestructureMovePin | null;
     codemod?: RestructureCodemodPort;
+    /** freeze owner gate の注入点。未指定なら検査しない (CLI 入口が実 gate を渡す)。 */
+    freezeOwnerGate?: typeof checkDesignFreezeOwnerGate;
   },
 ): number {
   let baseRef: string | undefined;
@@ -214,13 +269,19 @@ export function runDesignProtectionCommand(
     pin: deps.pin,
     codemod: deps.codemod,
   });
+  const freezeOwner: DesignFreezeOwnerGateResult = deps.freezeOwnerGate
+    ? deps.freezeOwnerGate({ baseRef, headRef, git: deps.git })
+    : { ok: true, findings: [] };
+  const ok = result.ok && freezeOwner.ok;
   if (json) {
-    deps.write(JSON.stringify(result, null, 2));
-  } else if (result.ok) {
+    deps.write(JSON.stringify({ ...result, ok, freezeOwner }, null, 2));
+  } else if (ok) {
     deps.write(
       result.classification === "restructure-move"
         ? "design-protection: PASS (restructure-move)"
-        : "design-protection: PASS",
+        : result.retirement?.evaluated
+          ? "design-protection: PASS (retirement)"
+          : "design-protection: PASS",
     );
     if (result.restructure?.evaluated) {
       deps.write(
@@ -233,14 +294,32 @@ export function runDesignProtectionCommand(
     for (const violation of result.violations) {
       deps.write(`  [${violation.code}] ${violation.path}`);
     }
-    for (const reason of result.restructure?.reasons ?? []) {
+    for (const reason of [
+      ...(result.restructure?.reasons ?? []),
+      ...(result.retirement?.reasons ?? []),
+    ]) {
       deps.write(
         `  [${reason.code}]${reason.path ? ` ${reason.path}` : ""}${reason.detail ? `: ${reason.detail}` : ""}`,
       );
     }
     if (result.violations.length > 0) deps.write("  設計書の変更は別 PR に分割してください。");
+    if (freezeOwner.error) deps.write(`  [${freezeOwner.error.code}] ${freezeOwner.error.detail}`);
+    for (const finding of freezeOwner.findings) {
+      deps.write(`  [${finding.code}] ${finding.path}`);
+    }
   }
-  return result.ok ? 0 : 1;
+  return ok ? 0 : 1;
+}
+
+/** CLI 入口用: 実 freeze owner gate を常に組み込んだ design-protection 実行。 */
+export function runDesignProtectionCommandWithFreezeGate(
+  argv: readonly string[],
+  deps: Omit<Parameters<typeof runDesignProtectionCommand>[1], "freezeOwnerGate">,
+): number {
+  return runDesignProtectionCommand(argv, {
+    freezeOwnerGate: checkDesignFreezeOwnerGate,
+    ...deps,
+  });
 }
 
 function pathsForChange(change: GitChange): string[] {

@@ -1,5 +1,5 @@
 // snapshot runner の同時実行の排他 (issue #1665) の公開の入口。
-// 契約: docs/design/harness/L6-function-design/snapshot-runner-lock.md と
+// 契約: dev/docs/design/harness/L6-function-design/snapshot-runner-lock.md と
 // snapshot-runner-lock-protocol.md (以下「手順書」)。
 // 判定は純関数が持ち (I9)、ファイル操作と process の観測は deps で注入する。
 // 型と定数は snapshot-runner-lock-model.ts、lock dir の読み書きは snapshot-runner-lock-store.ts にある。
@@ -200,6 +200,13 @@ function resolveAfterRead(
   return { kind: "nested", generation: current.generation };
 }
 
+/** 待っている worker に見せる holder の素性 (表示のみ、判定に使わない)。held_ms は acquiredAt からの経過。 */
+function holderInfo(holder: SnapshotLockRecord | null, nowMs: number): string {
+  const acquired = holder?.acquiredAt ? Date.parse(holder.acquiredAt) : Number.NaN;
+  const heldMs = Number.isNaN(acquired) ? "" : Math.max(0, nowMs - acquired);
+  return `holder_pid=${holder?.runner.pid ?? ""} holder_repo=${holder?.repoRoot ?? ""} held_ms=${heldMs}`;
+}
+
 function positionOf(self: QueueEntry, waiters: readonly QueueEntry[]): string {
   const queue = [self, ...waiters].sort(arrivalOrder);
   return `${queue.findIndex((entry) => entry.lockId === self.lockId) + 1}/${queue.length}`;
@@ -334,6 +341,7 @@ class AcquireSession {
       this.store.markTaken(generation);
       return null;
     }
+    if (attempted.kind === "retry") return null;
     this.dropQueue();
     const { lockId } = this.claim.self;
     this.store.writeHint(lockId, generation);
@@ -354,14 +362,14 @@ class AcquireSession {
     if (!this.announced) {
       this.announced = true;
       this.deps.write(
-        `snapshot-lock: waiting position=${positionOf(self, waiters)} holder_pid=${holder?.runner.pid ?? ""} lock=${this.store.lockDir}`,
+        `snapshot-lock: waiting position=${positionOf(self, waiters)} ${holderInfo(holder, this.deps.now())} lock=${this.store.lockDir}`,
       );
     }
     this.deps.sleep(SNAPSHOT_LOCK_POLL_MS);
     const waited = this.deps.now() - startedMs;
     if (waited < this.nextNotice) return;
     this.deps.write(
-      `snapshot-lock: still-waiting waited_ms=${waited} position=${positionOf(self, waiters)}`,
+      `snapshot-lock: still-waiting waited_ms=${waited} position=${positionOf(self, waiters)} ${holderInfo(holder, this.deps.now())}`,
     );
     while (this.nextNotice <= waited) this.nextNotice += SNAPSHOT_LOCK_NOTICE_MS;
   }

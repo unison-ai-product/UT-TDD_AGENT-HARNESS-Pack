@@ -1,6 +1,6 @@
 # UT-TDD Recovery 駆動ワークフロー (トラブルシューティング本線)
 
-> ⚠️ **SUPERSEDED (2026-06-04、IMP-060)**: 本 doc の内容 (トリガー分類 §1 / 本線 5-step §2 / reopen 可変 §2.1 / 適用記録 §5) は **`docs/process/modes/recovery.md` へ統合完了**。Recovery の単一正本は **docs/process/modes/recovery.md**。本 doc は historical reference として残置 (新規参照は recovery.md を見ること、規範変更は recovery.md 側で行う)。docs/process が「工程/駆動モデル定義の正本」(repository-structure §2)。
+> ⚠️ **SUPERSEDED (2026-06-04、IMP-060)**: 本 doc の内容 (トリガー分類 §1 / 本線 5-step §2 / reopen 可変 §2.1 / 適用記録 §5) は **`dev/docs/process/modes/recovery.md` へ統合完了**。Recovery の単一正本は **dev/docs/process/modes/recovery.md**。本 doc は historical reference として残置 (新規参照は recovery.md を見ること、規範変更は recovery.md 側で行う)。dev/docs/process が「工程/駆動モデル定義の正本」(repository-structure §2)。
 
 > 駆動モデル ② の **Recovery mode** の実行ワークフロー正本。PO 定義 (2026-05-29):「リカバリーは認識ズレや AI 暴走の対応。だが**実態の本線は『明確に指示したのにやっていない』『勝手に余計なことをした』のトラブルシューティング**。要求レベルに戻してスコープから見直し、**上からドキュメントを直す**のが Recovery」。
 
@@ -44,7 +44,7 @@ Step 1: 全部拾う ──────► Step 2: 認識確認 (PO) ──► S
 |---|---|---|
 | **L1/L3 (要求/要件)** | 要求・FR の漏れ/逸脱 (例: 内部資産 FR 前提抜け) | 要求 → 要件 → 設計 → … |
 | **L4-L6 (設計)** | **設計の解釈誤り** (要求は正、設計の読み違い) | 当該設計層 → 下流 |
-| **L7 (実装)** | 実装だけの誤り (設計は正) | 実装 + テスト |
+| **L7 (単体テスト)** | 実装だけの誤り (設計は正) | 実装 + テスト |
 | **git commit のみで足りる** | 既に正しく commit 済 / 軽微で doc 改訂不要 | doc 改訂なし、記録のみ |
 | **gap-only (記録のみ)** | 是正不要だが将来用に記録 | backlog/handover 記録のみ |
 
@@ -57,7 +57,7 @@ Step 1: 全部拾う ──────► Step 2: 認識確認 (PO) ──► S
 | **PO** | Step 2 認識確認 (list 確定) + Step 3 スコープ承認 (どの層を reopen するか) | Step 2 / Step 3 |
 | **TL** | リオープンポイント確認 (どこから再開するか技術的に妥当か) | Step 3 |
 
-> この節は当時の記録である。現行の Recovery の記録と承認は `docs/process/modes/recovery.md` を参照する。
+> この節は当時の記録である。現行の Recovery の記録と承認は `dev/docs/process/modes/recovery.md` を参照する。
 
 ## §4 再発防止 (Step 5 の必須出力)
 
@@ -69,6 +69,6 @@ Step 1: 全部拾う ──────► Step 2: 認識確認 (PO) ──► S
 
 | Recovery PLAN | trigger | 対象 | 状態 |
 |---|---|---|---|
-| [PLAN-RECOVERY-01](../plans/PLAN-RECOVERY-01-internal-asset-recovery.md) | (a) 指示無視 (内部資産を UT-TDD 用に作り替える指示の不履行) | 内部資産 FR 前提抜け → reopen=L1 | **closed (completed、2026-06-01)**: Step 1-5 完遂。top-down 修正 = L1 BR-22 + FR-L1-46〜49 + L3 carry + L4 設計増分 (ADR-004 / PLAN-L4-10〜13) + L9 ST-ASSET。self-review CONDITIONAL PASS (Critical=0) → G1/G3 再 readiness 機械確認 (孤児0/66 pass) → **PO close signoff** → Forward fullback。L5/L6 内部資産は placeholder_deps back-fill 継続 |
+| [PLAN-RECOVERY-01](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/blob/2126ce73acad9a3a1ad7501d762578979cecd91b/docs/plans/PLAN-RECOVERY-01-internal-asset-recovery.md) | (a) 指示無視 (内部資産を UT-TDD 用に作り替える指示の不履行) | 内部資産 FR 前提抜け → reopen=L1 | **closed (completed、2026-06-01)**: Step 1-5 完遂。top-down 修正 = L1 BR-22 + FR-L1-46〜49 + L3 carry + L4 設計増分 (ADR-004 / PLAN-L4-10〜13) + L9 ST-ASSET。self-review CONDITIONAL PASS (Critical=0) → G1/G3 再 readiness 機械確認 (孤児0/66 pass) → **PO close signoff** → Forward fullback。L5/L6 内部資産は placeholder_deps back-fill 継続 |
 
 > **注**: PLAN-RECOVERY-01 は当初 trigger を「認識ずれ」と記述したが、本ワークフロー §1 に従い **(a) 指示無視**へ再分類する (PO 訂正反映)。さらに今回は単一事象でなく「全部拾う」= 複数事象の収集が先行するため、本ワークフロー Step 1 の collect-all を先に実施する。

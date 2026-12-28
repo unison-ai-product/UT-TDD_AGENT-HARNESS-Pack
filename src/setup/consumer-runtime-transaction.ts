@@ -11,10 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-import {
-  consumerClaudeSettingsPath,
-  migrateCanary7ClaudeGuards,
-} from "./consumer-claude-guard-migration.ts";
+import { migrateCanary7Hooks } from "./consumer-claude-guard-migration.ts";
 import {
   type ConsumerNodeRuntimeIdentity,
   renderConsumerNodeWrapper,
@@ -24,7 +21,13 @@ import type {
   SetupConsumerRuntimeInstall,
   SetupResult,
 } from "./consumer-runtime-contracts.ts";
-import { consumerRuntimeInstallFailure } from "./consumer-runtime-failure.ts";
+import {
+  consumerRuntimeInstallFailure,
+  isConsumerRuntimeUntouched,
+} from "./consumer-runtime-failure.ts";
+
+export const COMMIT_UPDATED_FILES_NOTICE =
+  "上のファイルを新しい版に合わせて更新しました。確認して commit してください (commit しないと CI の差分検査で止まります)。";
 
 interface RuntimeLauncherSnapshot {
   readonly launcherPath: string;
@@ -156,6 +159,11 @@ function restoreRuntimeLauncher(snapshot: RuntimeLauncherSnapshot, writtenConten
 /** Internal-only test seam; never exposed as a CLI / Pack API option. */
 export type ConsumerWorktreeSetupFault = (barrier: "afterRuntimePublishBeforeLauncher") => void;
 export type ConsumerRuntimeUpdateFault = NonNullable<SetupConsumerRuntimeInput["fault"]>;
+interface ConsumerRuntimeUpdateOptions {
+  readonly fault?: ConsumerRuntimeUpdateFault;
+  /** 版上げの後に生成物を書き、書いた path を返す。 */
+  readonly refreshFiles?: () => readonly string[];
+}
 
 export function createConsumerRuntimeOnlyInstaller<TSnapshot>(ports: {
   readonly assertSetupRuntimeRoot: (
@@ -177,7 +185,7 @@ export function createConsumerRuntimeOnlyInstaller<TSnapshot>(ports: {
   readonly update: (
     input: SetupConsumerRuntimeInput,
     repoRoot: string,
-    fault?: ConsumerRuntimeUpdateFault,
+    options?: ConsumerRuntimeUpdateOptions,
   ) => Promise<SetupResult>;
 } {
   const ensureLauncher = (repoRoot: string): void => {
@@ -218,6 +226,8 @@ export function createConsumerRuntimeOnlyInstaller<TSnapshot>(ports: {
         consumerRuntime,
       };
     } catch (error) {
+      // まだ何も書いていない。巻き戻すと、並んで走る別の setup の書き込みを消してしまう。
+      if (isConsumerRuntimeUntouched(error)) throw error;
       let launcherRestoreError: unknown;
       let runtimeRestoreError: unknown;
       try {
@@ -248,7 +258,7 @@ export function createConsumerRuntimeOnlyInstaller<TSnapshot>(ports: {
   const update = async (
     input: SetupConsumerRuntimeInput,
     repoRoot: string,
-    fault: ConsumerRuntimeUpdateFault | undefined = input.fault,
+    { fault = input.fault, refreshFiles }: ConsumerRuntimeUpdateOptions = {},
   ): Promise<SetupResult> => {
     ports.assertSetupRuntimeRoot(input.identity, repoRoot);
     const launcher = captureRuntimeLauncher(repoRoot).launcher;
@@ -258,10 +268,12 @@ export function createConsumerRuntimeOnlyInstaller<TSnapshot>(ports: {
     if (!consumerRuntime.result.ok) throw consumerRuntimeInstallFailure(consumerRuntime.result);
     try {
       fault?.("afterRuntimePublish");
-      const settingsMigrated = migrateCanary7ClaudeGuards(repoRoot);
+      const migrated = migrateCanary7Hooks(repoRoot, fault);
+      const written = [...new Set([...migrated, ...(refreshFiles?.() ?? [])])];
       return {
         phase: "0-A",
-        written: settingsMigrated ? [consumerClaudeSettingsPath] : [],
+        written,
+        ...(written.length > 0 ? { notices: [COMMIT_UPDATED_FILES_NOTICE] } : {}),
         branchProtection: { applied: false, reason: "runtime-only" },
         consumerRuntime,
       };

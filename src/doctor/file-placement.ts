@@ -1,7 +1,7 @@
 import { runHookReadOnlyGit } from "../git/hook-read-only-git.ts";
 import type { LintResult } from "../lint/lint-result.ts";
 import { checkFilePlacement } from "../placement/placement-drift.ts";
-import { resolvePlacementRegistry } from "../placement/placement-registry.ts";
+import { resolvePlacementRegistryForRepo } from "../placement/placement-registry.ts";
 import type { PlacementRegistryPort } from "../placement/placement-registry-port.ts";
 
 const UNAVAILABLE: PlacementRegistryPort = {
@@ -22,7 +22,7 @@ function trackedFiles(repoRoot: string): string[] {
 
 /** doctor の `file-placement` check (L6 placement-guard §3)。常に ok:true で fail-close にしない。 */
 export function checkFilePlacementForRepo(repoRoot: string): LintResult {
-  const registry = resolvePlacementRegistry();
+  const registry = resolvePlacementRegistryForRepo(repoRoot);
   if (!registry) return checkFilePlacement({ trackedFiles: ["."], registry: UNAVAILABLE });
   try {
     return checkFilePlacement({ trackedFiles: trackedFiles(repoRoot), registry });

@@ -21,6 +21,7 @@ import {
   checkTelemetryClosure,
   checkTraceGate,
 } from "../src/doctor/process-quality.ts";
+import { logicalName } from "../src/shared/logical-scan.ts";
 import { createTraceGateFixture, G1_G3_REQUIRED_DOC_CASES } from "./support/g1-g3-trace-fixture.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
@@ -43,7 +44,9 @@ describe("doctor process quality checks", () => {
           expect(result.messages).toContain(traceMessage);
         } else {
           expect(result.ok).toBe(false);
-          expect(result.messages.join("\n")).toContain("required doc not created: " + missingPath);
+          expect(result.messages.join("\n")).toContain(
+            `required doc not created: ${logicalName(missingPath)}`,
+          );
         }
       } finally {
         removeTestTree(root);

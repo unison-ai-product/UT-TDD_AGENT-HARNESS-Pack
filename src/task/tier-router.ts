@@ -85,7 +85,7 @@ export interface RouteOptions {
   /** T0 明示許可。 */
   auth?: FrontierAuth;
   /**
-   * チームに実装 (se) が含まれる場合 true (routeTeamMembers が自動設定)。
+   * 実装 (se) を含む委譲で true。
    * hybrid では相談/検証役も「実行=相手 / 判断=主」の実装レーン配線へ揃え、
    * 実行側と判断側が同 provider に落ちるのを防ぐ。
    */
@@ -193,32 +193,6 @@ export interface TeamMemberRouting {
   decision?: RoutingDecision;
 }
 
-/**
- * team member 群を router に通し、各 member の配置決定 (provider / model / T0 ゲート) を返す。
- * これを team run の placement オーバーライドへ流し込むと、チーム実行が主→相手のクロス配置
- * (ワーカー=主 / 相談・検証=相手) と原則安くの tier モデルで駆動される (PLAN-L7-75 §2 統合)。
- * router 非対象 role (po/aim) は routed=false で engine ベースに委ねる。
- */
-export function routeTeamMembers(
-  members: { role: string; task: string }[],
-  detection: RuntimeDetection,
-  options: RouteOptions = {},
-): TeamMemberRouting[] {
-  // チームに実装 (se) が居るなら相談/検証も実装レーン配線へ揃える (クロス保証)。
-  const laneOptions: RouteOptions = members.some((m) => m.role === "se")
-    ? { ...options, implementationLane: true }
-    : options;
-  return members.map((member, index) => {
-    if (!isRouterRole(member.role)) return { index, role: member.role, routed: false };
-    return {
-      index,
-      role: member.role,
-      routed: true,
-      decision: route({ role: member.role, task: { text: member.task } }, detection, laneOptions),
-    };
-  });
-}
-
 export interface RosterBinding {
   role: RouterRole;
   archetype: Archetype;
@@ -250,7 +224,11 @@ export function roster(): RosterBinding[] {
 export function routeToAdapterPlan(
   decision: RoutingDecision,
   task: string,
-  options: { mode: ExecutionMode; contextInjection?: AdapterContextInjection },
+  options: {
+    mode: ExecutionMode;
+    contextInjection?: AdapterContextInjection;
+    resolvedModel?: string;
+  },
 ): AdapterPlan | null {
   if (decision.status !== "ready" || decision.model === null) return null;
   return buildAdapterPlan(
@@ -262,6 +240,7 @@ export function routeToAdapterPlan(
       // ワーカー帯の effort を adapter へ実注入する (A-183: codex effort 非注入の穴を塞ぐ)。
       effort: decision.effort,
       contextInjection: options.contextInjection,
+      resolvedModel: options.resolvedModel,
     },
     options.mode,
   );

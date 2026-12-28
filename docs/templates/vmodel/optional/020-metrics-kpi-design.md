@@ -5,8 +5,8 @@ source_id: [ZIP-DOC-020]
 source_entries:
   - zip_entry: "vmodel-docgen-clean/templates/20_計測・KPI設計書.yaml"
     sha256: "sha256:1f9d9548ed85001b387be1c8212462ebc7a68e110c88799c8655cd6840f295b2"
-disposition: "merge → docs/design/harness/L1-requirements/business-requirements.md"
-port_index: docs/templates/vmodel/README.md
+disposition: "merge → dev/docs/design/harness/L1-requirements/business-requirements.md"
+port_index: product/parts/templates/README.md
 issue: <Issue 番号>
 ---
 

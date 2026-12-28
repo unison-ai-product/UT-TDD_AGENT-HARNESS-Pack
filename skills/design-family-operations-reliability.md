@@ -60,7 +60,7 @@ Boundary below.
   reliability/DR-BCP design, incident-management/postmortem design, capacity
   planning/autoscale design, runbook/maintenance-manual/training plan,
   stop-resume/execution-record design, or support/escalation design.
-- An L11 ops-readiness or L10 non-functional gate is approaching and one of
+- An L12 ops-readiness or L10 non-functional gate is approaching and one of
   these documents is missing a required section.
 - Deciding how much of this document family a PoC vs. an Enterprise PLAN
   actually needs (see the two product-pattern decision points above).
@@ -218,23 +218,23 @@ obligated service. Scale it deliberately:
   rather than leaving them silently blank — a marked scope-out is a decision,
   a blank chapter is an unknown.
 - **Enterprise**: DR-BCP, incident/postmortem, and full operations design are
-  gate-blocking at L11/L12 with real numeric values. A placeholder bullet in
+  gate-blocking at L12 with real numeric values. A placeholder bullet in
   any of these chapters at GA is a release blocker, not a follow-up item.
 
 ## Boundary
 
-- **[[incident-runbook]]** (`skills/incident-runbook.md`) owns the UT-TDD
-  *process*: the L11 gate check that a runbook exists with ≥3 alert
+- **[[incident-runbook]]** (`product/parts/skills/incident-runbook.md`) owns the UT-TDD
+  *process*: the L12 gate check that a runbook exists with ≥3 alert
   procedures, and the live Incident-drive PLAN procedure (severity
   classification, timeline recording, post-incident Recovery PLAN). This
   skill owns what the runbook and the incident-management design document
   must *contain* as content — the two are paired, not duplicated.
-- **[[ci-deploy-and-rollback]]** (`skills/ci-deploy-and-rollback.md`) owns the
+- **[[ci-deploy-and-rollback]]** (`product/parts/skills/ci-deploy-and-rollback.md`) owns the
   deploy-gate sequence and rollback procedure for harness releases and
   target-repo deploys. This skill's release/rollback content requirement
   (in the operations design document) is the design-time contract that
   `ci-deploy-and-rollback` executes against at deploy time.
-- **[[harness-observability]]** (`skills/harness-observability.md`) owns
+- **[[harness-observability]]** (`product/parts/skills/harness-observability.md`) owns
   `harness.db` projections and UT-TDD's own cross-runtime telemetry — an
   internal tooling concern. This skill's monitoring/SLI content requirement
   is about the *product's* operations design, not the harness's own state

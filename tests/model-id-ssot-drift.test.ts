@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { findStaleModelIdLiterals } from "../src/lint/model-id-doc-drift.ts";
@@ -7,18 +7,31 @@ import {
   CLAUDE_MODEL_FAMILY_CATALOG,
   GENERIC_SUBAGENT_TYPES,
 } from "../src/runtime/agent-guard-policy.ts";
+import { modelProviderFromId } from "../src/schema/index.ts";
+import { modelOverrideSchema } from "../src/schema/team.ts";
 import { BUILTIN_GITHUB_TEMPLATES } from "../src/setup/templates.ts";
-import { MODEL_IDS } from "../src/team/model-policy.ts";
+import { resolveDesignRoot } from "../src/shared/design-root.ts";
+import { buildAdvisorDecision } from "../src/team/advisor-policy.ts";
+import { authorModelDenial } from "../src/team/author-model.ts";
+import { canonicalModelId } from "../src/team/canonical-model-id.ts";
+import {
+  advisorHeavyUseRecommended,
+  escalateShallowResponse,
+  isReviewFloorModel,
+  MODEL_IDS,
+  REVIEW_LANE_MODELS,
+} from "../src/team/model-policy.ts";
+import { reviewerTierAtLeastAuthor } from "../src/team/reviewer-tier.ts";
 
 // PLAN-L7-256: real-repo regression for model ID SSoT drift.
 // loadTemplates prefers disk templates over built-ins, so both sources must stay aligned.
 //
 // Execution path (PLAN-L7-421 test-hygiene-live-tree-fence): every test file in this repo
-// runs under `tests/global-setup.ts`, which fail-closes unless UT_TDD_TEST_EXECUTION_ROOT /
+// runs under `dev/tests/global-setup.ts`, which fail-closes unless UT_TDD_TEST_EXECUTION_ROOT /
 // UT_TDD_TEST_FENCE_ROOT / UT_TDD_HEAD_SNAPSHOT_ROOT are set. There is no per-file opt-out.
 // - Canonical (post-commit, whole suite validates the committed HEAD tree):
-//     bun run test -- tests/model-id-ssot-drift.test.ts
-//   (scripts/run-vitest-snapshot.ts clones the current git HEAD commit; it does NOT see
+//     bun run test -- dev/tests/model-id-ssot-drift.test.ts
+//   (dev/scripts/run-vitest-snapshot.ts clones the current git HEAD commit; it does NOT see
 //   uncommitted working-tree changes — this is the documented "HEAD-clone footgun".)
 // - Local pre-commit verification against the live working tree (bash / git-bash only).
 //   `./support/workspace-roots.ts` rejects UT_TDD_HEAD_SNAPSHOT_ROOT === process.cwd()
@@ -31,7 +44,7 @@ import { MODEL_IDS } from "../src/team/model-policy.ts";
 //       && cp -r .claude/. "$DEST/.claude/" && cp -r docs/. "$DEST/docs/" \
 //       && UT_TDD_TEST_EXECUTION_ROOT="$(pwd)" UT_TDD_TEST_FENCE_ROOT="$(pwd)" \
 //          UT_TDD_HEAD_SNAPSHOT_ROOT="$DEST" \
-//          bunx vitest run tests/model-id-ssot-drift.test.ts
+//          bunx vitest run dev/tests/model-id-ssot-drift.test.ts
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 const repoRoot = headSnapshotRoot();
@@ -93,11 +106,10 @@ describe("U-MODELID-SSOT: model ID single source of truth", () => {
   });
 
   it("(g) L6 function-spec.md model routing addendum carries no stale model-id literal", () => {
+    // L6 の root は旧配置と移動後の両方を既存 resolver で解決する (#2876)。
     const docPath = join(
       repoRoot,
-      "docs",
-      "design",
-      "harness",
+      resolveDesignRoot(repoRoot),
       "L6-function-design",
       "function-spec.md",
     );
@@ -109,7 +121,7 @@ describe("U-MODELID-SSOT: model ID single source of truth", () => {
 
   it("(h) negative regression: findStaleModelIdLiterals flags reintroduced stale literals (real-repo fixture, PLAN-L7-256 gate extension)", () => {
     // real-repo regression: this proves the detector itself catches the exact stale
-    // literals that were previously found in docs/design/harness/L6-function-design/
+    // literals that were previously found in dev/docs/design/harness/L6-function-design/
     // function-spec.md (issue #85), rather than only asserting the current doc is clean.
     const injected = `ティア表: T0 = {claude: claude-opus-4-8, codex: gpt-5.5}, T1 = {claude: claude-sonnet-4-6, codex: gpt-5.4}`;
     const result = findStaleModelIdLiterals(injected);
@@ -126,5 +138,89 @@ describe("U-MODELID-SSOT: model ID single source of truth", () => {
 
     const symbolic = `T0 = {claude: MODEL_IDS.claude.opus, codex: MODEL_IDS.codex.frontier}`;
     expect(findStaleModelIdLiterals(symbolic).ok).toBe(true);
+  });
+
+  it("CANDIDATE-U-MODELALIAS-001: Claude の選定値は世代を持たない family の alias", () => {
+    const aliases = { fable: "fable", opus: "opus", sonnet: "sonnet", haiku: "haiku" };
+    expect({ ...MODEL_IDS.claude }).toEqual(aliases);
+    expect({ ...CLAUDE_MODEL_FAMILY_CATALOG }).toEqual(aliases);
+    expect(REVIEW_LANE_MODELS["blind-review"].claude).toBe("opus");
+  });
+
+  it("CANDIDATE-U-MODELALIAS-002: live な指定箇所に版付きの Claude ID が無い", () => {
+    // 価格表・記録の検証定数・過去の literal を説明するコメントは指定値ではない。
+    const excluded = new Set([
+      "src/state-db/token-tracker.ts",
+      "src/memory/curation-ledger.ts",
+      "src/lint/model-id-doc-drift.ts",
+    ]);
+    const under = (dir: string): string[] =>
+      existsSync(join(repoRoot, dir))
+        ? readdirSync(join(repoRoot, dir), { recursive: true, encoding: "utf8" })
+            .map((name) => `${dir}/${name.replaceAll("\\", "/")}`)
+            .filter((name) => /\.(ts|mjs|md|json)$/.test(name))
+        : [];
+    const files = [
+      ...["src", "dev/scripts", "docs/templates/adapter", ".claude/hooks"].flatMap(under),
+      ...["CLAUDE.md", "AGENTS.md", ".claude/CLAUDE.md", ".claude/settings.json"],
+      ...under("docs/governance").filter((path) =>
+        /^docs\/governance\/operating-rules-[^/]+\.md$/.test(path),
+      ),
+    ].filter((path) => !excluded.has(path) && existsSync(join(repoRoot, path)));
+    expect(files).toContain("src/team/model-policy.ts");
+    const offenders = files.filter((path) =>
+      /claude-(fable|opus|sonnet|haiku)-\d/.test(readFileSync(join(repoRoot, path), "utf8")),
+    );
+    expect(offenders).toEqual([]);
+  });
+
+  it("CANDIDATE-U-MODELALIAS-003: alias と版付き ID は同じ tier になり、未知は拒否する", () => {
+    const resultOf = (model: string) => ({
+      floor: isReviewFloorModel("claude", model),
+      denial: authorModelDenial("claude", model),
+      reviewerOk: reviewerTierAtLeastAuthor(model, MODEL_IDS.codex.frontier),
+      next: escalateShallowResponse({ model, currentEffort: "high" }),
+      heavy: advisorHeavyUseRecommended({
+        provider: "claude",
+        phase: "design",
+        currentModel: model,
+      }),
+    });
+    for (const family of Object.keys(MODEL_IDS.claude)) {
+      for (const version of ["5-2", "5-5", "5-6", "7", "6-1-20270101"]) {
+        const id = `claude-${family}-${version}`;
+        expect(resultOf(id), id).toEqual(resultOf(family));
+      }
+    }
+    for (const id of [
+      "claude-opus",
+      "claude-opus-next",
+      "claude-opus-5-6-mini",
+      "claude-opus-5-6[1m]",
+      "claude-mythos-5",
+      "gpt-opus-5",
+      "toString",
+    ]) {
+      expect(isReviewFloorModel("claude", id), id).toBe(false);
+      expect(authorModelDenial("claude", id), id).toBe("review_author_model_unknown");
+    }
+    for (const id of ["gpt-6.1-sol", "gpt-6-luna"]) {
+      expect(canonicalModelId(id), id).toBe(id);
+      expect(authorModelDenial("codex", id), id).toBeUndefined();
+      expect(authorModelDenial("claude", id), id).toBe("review_author_model_family_mismatch");
+    }
+    expect(isReviewFloorModel("codex", "gpt-6.1-sol")).toBe(true);
+    expect(isReviewFloorModel("codex", "gpt-6-luna")).toBe(false);
+  });
+
+  it("CANDIDATE-U-MODELALIAS-004: fable の alias は provider 判定・team schema・advisor で使える", () => {
+    expect(modelProviderFromId("fable")).toBe("claude");
+    expect(modelOverrideSchema.safeParse("fable").success).toBe(true);
+    const decision = buildAdvisorDecision({
+      task: "設計方式の相談",
+      mode: "claude-only",
+      decisionKind: "design",
+    });
+    expect(decision.model).toBe("fable");
   });
 });

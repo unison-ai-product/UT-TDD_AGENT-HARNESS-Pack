@@ -8,27 +8,45 @@ import { removeTestTree } from "./support/temp-tree.ts";
 
 const consumerTemplateSlots = [
   [
-    "docs/templates/vmodel/L1-requirements.md",
+    "product/parts/templates/design/L1-requirements.md",
     "docs/design/L1-requirements/functional-requirements.md",
   ],
-  ["docs/templates/vmodel/L2-screen-list.md", "docs/design/L2-screen/screen-list.md"],
+  ["product/parts/templates/design/L2-screen-list.md", "docs/design/L2-screen/screen-list.md"],
   [
-    "docs/templates/vmodel/L3-functional-requirements.md",
+    "product/parts/templates/design/L3-functional-requirements.md",
     "docs/design/L3-functional/functional-requirements.md",
   ],
-  ["docs/templates/vmodel/L4-data.md", "docs/design/L4-basic-design/data.md"],
-  ["docs/templates/vmodel/L4-architecture.md", "docs/design/L4-basic-design/architecture.md"],
-  ["docs/templates/vmodel/L4-external-if.md", "docs/design/L4-basic-design/external-if.md"],
-  ["docs/templates/vmodel/L4-function.md", "docs/design/L4-basic-design/function.md"],
-  ["docs/templates/vmodel/L4-ui-standard.md", "docs/design/L4-basic-design/ui-standard.md"],
-  ["docs/templates/vmodel/L4-security.md", "docs/design/L4-basic-design/security.md"],
-  ["docs/templates/vmodel/L5-physical-data.md", "docs/design/L5-detailed-design/physical-data.md"],
+  ["product/parts/templates/design/L4-data.md", "docs/design/L4-basic-design/data.md"],
   [
-    "docs/templates/vmodel/L5-module-decomposition.md",
+    "product/parts/templates/design/L4-architecture.md",
+    "docs/design/L4-basic-design/architecture.md",
+  ],
+  [
+    "product/parts/templates/design/L4-external-if.md",
+    "docs/design/L4-basic-design/external-if.md",
+  ],
+  ["product/parts/templates/design/L4-function.md", "docs/design/L4-basic-design/function.md"],
+  [
+    "product/parts/templates/design/L4-ui-standard.md",
+    "docs/design/L4-basic-design/ui-standard.md",
+  ],
+  ["product/parts/templates/design/L4-security.md", "docs/design/L4-basic-design/security.md"],
+  [
+    "product/parts/templates/design/L5-physical-data.md",
+    "docs/design/L5-detailed-design/physical-data.md",
+  ],
+  [
+    "product/parts/templates/design/L5-module-decomposition.md",
     "docs/design/L5-detailed-design/module-decomposition.md",
   ],
-  ["docs/templates/vmodel/L6-function-spec.md", "docs/design/L6-function-design/function-spec.md"],
-  ["docs/templates/vmodel/L7-unit-test-design.md", "docs/test-design/L7-unit-test-design.md"],
+  [
+    "product/parts/templates/design/L6-function-spec.md",
+    "docs/design/L6-function-design/function-spec.md",
+  ],
+  [
+    "product/parts/templates/test-design/L7-unit-test-design.md",
+    "docs/test-design/L7-unit-test-design.md",
+  ],
 ] as const;
 
 function fixtureRoot(): string {
@@ -129,13 +147,13 @@ describe("release-consumer vmodel lint (PLAN-L7-676 PR-VL)", () => {
     try {
       writeFixtureDoc(
         root,
-        "docs/design/harness/L4-basic-design/function.md",
-        "---\nlayer: L4\npair_artifact: docs/test-design/harness/L7-unit-test-design.md\n---\n",
+        "dev/docs/design/harness/L4-basic-design/function.md",
+        "---\nlayer: L4\npair_artifact: dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md\n---\n",
       );
       writeFixtureDoc(
         root,
-        "docs/test-design/harness/L7-unit-test-design.md",
-        "---\nlayer: L4\npair_artifact: docs/design/harness/L4-basic-design/\n---\n",
+        "dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md",
+        "---\nlayer: L4\npair_artifact: dev/docs/design/harness/L4-basic-design/\n---\n",
       );
       writeFixtureDoc(
         root,

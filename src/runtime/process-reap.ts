@@ -1,6 +1,6 @@
 /**
  * 残ったプロセスの回収 (reap) の判定 — 純関数 (issue #1459)。
- * 契約: docs/design/harness/L6-function-design/process-reap.md §5、§9。
+ * 契約: dev/docs/design/harness/L6-function-design/process-reap.md §5、§9。
  * OS・時刻・環境変数・ファイルを読まない (I9)。
  */
 

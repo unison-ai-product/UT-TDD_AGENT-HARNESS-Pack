@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join, relative } from "node:path";
+import { placedRootDir } from "../shared/design-root.ts";
 import { hasPersonalAbsolutePath, LEGACY_SOURCE_REPO } from "./personal-path.ts";
 
 export type AssetType = "agent" | "skill" | "prompt";
@@ -16,6 +17,8 @@ export interface AssetDriftInput {
   skillRootExists: boolean;
   skillDocCount: number;
   enrolledRootCount: number;
+  /** 選んだ skills の root (repo 相対)。省略時は従来の `skills`。 */
+  skillRootPath?: string;
 }
 
 export interface AssetDriftViolation {
@@ -47,6 +50,8 @@ const LEGACY_COMMAND_PATTERNS = [
 const LEGACY_RUNTIME_NAME_PATTERNS = [
   new RegExp(String.raw`\bpmo-${LEGACY_RUNTIME_NAME}-`, "i"),
   new RegExp(String.raw`\b${LEGACY_RUNTIME_ENV_PREFIX}(_|\b)`),
+  // FR-026 旧 9-mode 残骸 (module-drift.md §3.2)。
+  /\b9-mode\b/i,
 ];
 
 function hasNonGitkeepFile(dir: string): boolean {
@@ -83,26 +88,35 @@ function loadAssetFiles(repoRoot: string, relDir: string, type: AssetType): Asse
     .sort((a, b) => a.path.localeCompare(b.path));
 }
 
-function defaultSkillRoot(repoRoot: string): string {
-  return existsSync(join(repoRoot, "skills")) ? "skills" : join("docs", "skills");
+/**
+ * 候補を先頭から試し、最初に実在する root を返す。どれも無ければ最後の候補 (旧配置)。
+ * 新配置 (移動表の行で写した dir) を旧配置より先に置く (template-governance-dual-root.md §4.2)。
+ */
+function selectAssetRoot(repoRoot: string, oldRoots: readonly string[]): string {
+  const first = oldRoots[0] as string;
+  const placed = placedRootDir(first);
+  const candidates = [...(placed === null ? [] : [placed]), ...oldRoots];
+  return candidates.find((rel) => existsSync(join(repoRoot, rel))) ?? (candidates.at(-1) as string);
 }
 
 export function loadAssetDriftInput(repoRoot: string): AssetDriftInput {
   const agentMemoryRoot = join(repoRoot, ".claude", "agent-memory");
-  const skillRootRel = defaultSkillRoot(repoRoot);
+  const skillRootRel = selectAssetRoot(repoRoot, ["skills", "docs/skills"]);
   const skillRoot = join(repoRoot, skillRootRel);
-  const promptRoot = join(repoRoot, "docs", "templates", "prompts");
+  const promptRootRel = selectAssetRoot(repoRoot, ["docs/templates/prompts"]);
+  const promptRoot = join(repoRoot, promptRootRel);
   const skillDocs = loadAssetFiles(repoRoot, skillRootRel, "skill");
   const extraSkillFiles = hasNonGitkeepFile(skillRoot) ? 1 : 0;
   return {
     assets: [
       ...loadAssetFiles(repoRoot, join(".claude", "agent-memory"), "agent"),
       ...skillDocs,
-      ...loadAssetFiles(repoRoot, join("docs", "templates", "prompts"), "prompt"),
+      ...loadAssetFiles(repoRoot, promptRootRel, "prompt"),
     ],
     skillRootExists: existsSync(skillRoot),
     skillDocCount: skillDocs.length + extraSkillFiles,
     enrolledRootCount: [agentMemoryRoot, skillRoot, promptRoot].filter((p) => existsSync(p)).length,
+    skillRootPath: skillRootRel,
   };
 }
 
@@ -153,7 +167,7 @@ export function analyzeAssetDrift(input: AssetDriftInput): AssetDriftResult {
   if (!input.skillRootExists || input.skillDocCount === 0) {
     violations.push({
       kind: "empty-docs-skills",
-      path: "skills",
+      path: input.skillRootPath ?? "skills",
       detail: "skills or docs/skills has no curated non-.gitkeep asset",
     });
   }

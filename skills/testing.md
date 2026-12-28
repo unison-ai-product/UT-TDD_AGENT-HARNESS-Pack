@@ -6,9 +6,10 @@ applies_to:
   layers:
     - L6
     - L7
-    - L8
     - L9
     - L10
+    - L11
+    - L12
   drive_models:
     - Forward
     - Add-feature
@@ -65,12 +66,12 @@ see the test-driven-development skill.
 | Level | V-model layer | Location | Scope |
 |-------|---------------|----------|-------|
 | Unit | L7 (paired with L6) | `tests/` | Single module, no I/O |
-| Integration | L8 | `tests/integration/` | Two or more modules, real `.ut-tdd/` state |
-| System / CLI | L9 | `tests/system/` | End-to-end `ut-tdd` command invocations |
-| Acceptance | L11-L12 | `docs/test-design/acceptance/` | Scenarios against requirements |
+| Integration | L9 (paired with L5) | `tests/integration/` | Two or more modules, real `.ut-tdd/` state |
+| System / CLI | L10 (paired with L4) | `tests/system/` | End-to-end `ut-tdd` command invocations |
+| Acceptance | L12 (paired with L3) | `docs/test-design/acceptance/` | Scenarios against requirements |
 
 Each level has a corresponding design doc in `docs/test-design/` paired with
-its L5/L6 or L8/L9 design document. Level design docs must exist before the
+the design layer shown in the table. Level design docs must exist before the
 tests are written (FR-L1-02 test-first applies at every level, not only unit).
 
 ## Vitest patterns
@@ -115,7 +116,7 @@ After adding tests, ask: would this test catch a wrong return value? Would it
 catch a missing write to `.ut-tdd/`? If not, strengthen the assertion before
 declaring the coverage useful.
 
-## L8 integration test checklist
+## L9 integration test checklist
 
 - [ ] Test touches real `.ut-tdd/` state (temp dir, seeded fixture, or actual
   harness.db via a test helper).

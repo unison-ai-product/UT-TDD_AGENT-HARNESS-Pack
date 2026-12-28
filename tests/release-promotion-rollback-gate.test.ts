@@ -32,6 +32,7 @@ import {
   type RollbackSelectionInput,
   selectRollbackCandidate,
 } from "../src/setup/release-promotion-rollback-gate.ts";
+import { openPrFacts } from "./fixtures/merge-ports.ts";
 
 const commit = (character: string): string => character.repeat(40);
 const digest = (character: string): string => `sha256:${character.repeat(64)}`;
@@ -337,7 +338,7 @@ function reviewSource(lane: "claim-blind" | "spec-blind"): ReviewGateEvidence["c
     source: "memory",
     lane,
     attackTrials: 1,
-    citations: ["tests/release-promotion-rollback-gate.test.ts"],
+    citations: ["dev/tests/release-promotion-rollback-gate.test.ts"],
   };
 }
 
@@ -358,25 +359,22 @@ const request: ReviewRequest = {
   authorFamily: reviewSubject.authorFamily,
   requestedAt: "2026-08-20T00:00:00Z",
 };
+const d1 = {
+  ...request,
+  reviewerFamily: "claude" as const,
+  verdict: "PASS" as const,
+  state: "merge_ready" as const,
+  breaches: [],
+  ageMinutes: 1,
+  blocking: [],
+  reasons: [],
+  progressDiagnostics: [],
+};
 const review = {
   exactHeadSha: current.artifactSourceCommit,
   planRevision,
   request,
-  d1: {
-    memoryId: "MEM-REVIEW-363",
-    pr: 363,
-    exactHead: current.artifactSourceCommit,
-    reviewRevision: planRevision,
-    authorFamily: "codex",
-    reviewerFamily: "claude",
-    verdict: "PASS",
-    state: "merge_ready",
-    breaches: [],
-    ageMinutes: 1,
-    blocking: [],
-    reasons: [],
-    progressDiagnostics: [],
-  },
+  d1,
   d2: {
     ok: true,
     pr: 363,
@@ -389,14 +387,9 @@ const review = {
       reviewRevision: planRevision,
       reviewerFamily: "claude",
     },
+    entriesForHead: [d1],
   },
-  facts: {
-    pr: 363,
-    headSha: current.artifactSourceCommit,
-    state: "OPEN",
-    checksGreen: true,
-    evaluatedHeadSha: current.artifactSourceCommit,
-  },
+  facts: openPrFacts(363, current.artifactSourceCommit),
   claimBlind,
   specBlind,
 } as ReviewGateEvidence & { readonly request: ReviewRequest };

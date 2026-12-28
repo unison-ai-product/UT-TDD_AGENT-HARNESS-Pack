@@ -1,7 +1,7 @@
 /**
  * issue #2114 (親 #2087、UTV4-FR-080 / UTV4-AC-096) Red tests。
- * 契約: docs/design/harness/L6-function-design/derived-regeneration.md
- * test-design: docs/test-design/harness/L7-derived-regeneration-test-design.md
+ * 契約: dev/docs/design/harness/L6-function-design/derived-regeneration.md
+ * test-design: dev/docs/test-design/harness/L7-unit/L7-derived-regeneration-test-design.md
  * (CANDIDATE-U-DERIVE-001〜029)。
  *
  * 実装 (`src/derive/regenerate.ts`、`src/cli/regenerate.ts`) は未実装なので、各 oracle は `it.fails`
@@ -225,7 +225,7 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 1/3", () => {
   });
 
   it("CANDIDATE-U-DERIVE-009 (AC-096 b): an entry with an execution field is rejected", async () => {
-    for (const field of [{ command: "node scripts/x.mjs" }, { script: "x" }, { run: "x" }]) {
+    for (const field of [{ command: "node dev/scripts/x.mjs" }, { script: "x" }, { run: "x" }]) {
       const entry: Entry = { ...E1, ...field };
       const w = await write(withE0(X), [E0, entry]);
       expect(w.result.findings).toContainEqual({
@@ -284,10 +284,13 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 1/3", () => {
     expect(
       await subjects({
         scripts: [
-          { path: "scripts/x.mjs", text: "import { gen } from '../src/derive/generators.ts'" },
+          {
+            path: "dev/scripts/x.mjs",
+            text: "import { gen } from '../../src/derive/generators.ts'",
+          },
         ],
       }),
-    ).toEqual(["scripts/x.mjs"]);
+    ).toEqual(["dev/scripts/x.mjs"]);
     expect(
       await subjects({
         workflows: [{ name: "harness-check.yml", text: "run: node src/derive/generators.ts" }],
@@ -298,7 +301,7 @@ describe("issue #2114 Red: derived regeneration (FR-080 / AC-096) 1/3", () => {
     ).toEqual(["regen:trace"]);
     expect(
       await subjects({
-        scripts: [{ path: "scripts/ok.mjs", text: "ut-tdd regenerate --check" }],
+        scripts: [{ path: "dev/scripts/ok.mjs", text: "ut-tdd regenerate --check" }],
         workflows: [
           { name: "ok.yml", text: "run: ut-tdd regenerate --only ac-coverage --json" },
           { name: "ok2.yml", text: "run: ut-tdd regenerate" },

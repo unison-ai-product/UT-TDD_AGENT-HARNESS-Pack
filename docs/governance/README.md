@@ -27,7 +27,7 @@ V-model 機構の正本 (中核 5 点への追加読み。repository-structure.m
 
 上位の統制 (個別の要求・要件・設計より優先する不変条件。Issue #2556):
 
-- `harness-policy.md` (Harness Policy: HP-001〜008、衝突時の優先順位、人 (PO) に残すもの)
+- `harness-policy.md` (Harness Policy: HP-001〜009、衝突時の優先順位、人 (PO) に残すもの)
 
 運用規律の正本 (root `CLAUDE.md` から本文を逐語で移した文書。PO 指示 2026-11-26。`CLAUDE.md` は見出しと 1 行索引だけを持ち、索引は規範ではない):
 

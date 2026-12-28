@@ -5,7 +5,10 @@ import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import * as designProtection from "../src/github/design-protection.ts";
+import { SystemGitCommandPort } from "../src/github/git-diff.ts";
 import { analyzeGithubCiPolicy, loadGithubCiPolicyDocs } from "../src/lint/github-ci-policy.ts";
+import { dualRootDirs } from "../src/shared/dual-root-docs.ts";
+import { inventory } from "./support/design-protection-inventory.ts";
 import { gitTextRaw as git } from "./support/git.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
@@ -113,6 +116,16 @@ function sorted(values: readonly string[]): string[] {
   return [...values].sort((left, right) => left.localeCompare(right));
 }
 
+/** 判定・保護の接頭辞 1 つが、再編の前後で指す 2 つの置き場 (旧、新の順)。 */
+function dualPrefixes(prefix: string): string[] {
+  return dualRootDirs(prefix.replace(/\/$/, "")).map((root) => `${root}/`);
+}
+
+/** 移動前の名前に揃えた接頭辞。`dev/` の付け外しだけを同じ root とみなす。 */
+function logicalPrefix(prefix: string): string {
+  return dualPrefixes(prefix)[0] as string;
+}
+
 function tablePrefixes(content: string, heading: "判定 path" | "保護 path"): string[] | undefined {
   const lines = content.split(/\r?\n/);
   const start = lines.findIndex((line) => line.startsWith(`| ${heading} `));
@@ -123,13 +136,6 @@ function tablePrefixes(content: string, heading: "判定 path" | "保護 path"):
     if (value) rows.push(value);
   }
   return rows.length > 0 ? rows : undefined;
-}
-
-function inventory(root: string, prefixes: readonly string[]): Map<string, string[]> {
-  const tracked = git(root, "ls-files", "-z").split("\0").filter(Boolean);
-  return new Map(
-    prefixes.map((prefix) => [prefix, tracked.filter((path) => path.startsWith(prefix))]),
-  );
 }
 
 describe("design-protection L7 candidate Red (PR #981)", () => {
@@ -361,14 +367,19 @@ describe("design-protection L7 candidate Red (PR #981)", () => {
 
   it("U-DPROT-027: repository-structureの2表と定数は集合一致し壊れた表を拒否", async () => {
     const api = await loadGate();
-    const path = join(REPO_ROOT, "docs/governance/repository-structure.md");
+    const path = join(REPO_ROOT, "dev/docs/governance/repository-structure.md");
     const content = readFileSync(path, "utf8");
     const implementation = tablePrefixes(content, "判定 path");
     const protectedPaths = tablePrefixes(content, "保護 path");
     expect(implementation).toBeDefined();
     expect(protectedPaths).toBeDefined();
-    expect(sorted(api.IMPLEMENTATION_PATH_PREFIXES)).toEqual(sorted(implementation ?? []));
-    expect(sorted(api.PROTECTED_PATH_PREFIXES)).toEqual(sorted(protectedPaths ?? []));
+    // 文書の表は再編で移動後の名前になり、定数は移動前の名前を保つ。同じ root を指すかを論理名で比べる。
+    expect(sorted(api.IMPLEMENTATION_PATH_PREFIXES.map(logicalPrefix))).toEqual(
+      sorted((implementation ?? []).map(logicalPrefix)),
+    );
+    expect(sorted(api.PROTECTED_PATH_PREFIXES.map(logicalPrefix))).toEqual(
+      sorted((protectedPaths ?? []).map(logicalPrefix)),
+    );
 
     const changedHeading = content.replace("判定 path (どれか", "判定 PATH (どれか");
     expect(changedHeading).not.toBe(content);
@@ -378,31 +389,85 @@ describe("design-protection L7 candidate Red (PR #981)", () => {
     expect(tablePrefixes(emptyTable, "判定 path")).toBeUndefined();
 
     const extraRow = content.replace(
-      "| `scripts/` | §2 の OS entrypoint |",
-      "| `scripts/` | §2 の OS entrypoint |\n| `lib/` | unexpected |",
+      /^(\| `(?:dev\/)?scripts\/` \| §2 の OS entrypoint \|)$/m,
+      "$1\n| `lib/` | unexpected |",
     );
     expect(extraRow).not.toBe(content);
-    expect(sorted(tablePrefixes(extraRow, "判定 path") ?? [])).not.toEqual(
-      sorted(api.IMPLEMENTATION_PATH_PREFIXES),
+    expect(sorted((tablePrefixes(extraRow, "判定 path") ?? []).map(logicalPrefix))).toEqual(
+      sorted([...api.IMPLEMENTATION_PATH_PREFIXES.map(logicalPrefix), "lib/"]),
     );
 
     const reordered = mutateTableRows(content, "判定 path");
     expect(sorted(tablePrefixes(reordered, "判定 path") ?? [])).toEqual(
-      sorted(api.IMPLEMENTATION_PATH_PREFIXES),
+      sorted(implementation ?? []),
     );
     expect(
       sorted(tablePrefixes(mutateTableRows(content, "保護 path") ?? "", "保護 path") ?? []),
-    ).toEqual(sorted(api.PROTECTED_PATH_PREFIXES));
+    ).toEqual(sorted(protectedPaths ?? []));
+
+    const candidates = api.PROTECTED_PATH_PREFIXES.flatMap((prefix) =>
+      dualRootDirs(prefix.replace(/\/$/, "")).map((root) => `${root.replace(/\/$/, "")}/`),
+    );
+    expect(sorted(candidates)).toEqual(
+      sorted(["docs/design/", "docs/test-design/", "dev/docs/design/", "dev/docs/test-design/"]),
+    );
+    const files = Object.fromEntries(
+      candidates.map((prefix) => [`${prefix}mutation.md`, "before\n"]),
+    );
+    const targets = candidates.map((prefix) => `${prefix}mutation.md`);
+    const { root, base } = initRepo({ "src/a.ts": "seed\n", ...files });
+    try {
+      const port = new SystemGitCommandPort(root);
+      writeRepoFile(root, "src/a.ts", "modified\n");
+      for (const target of targets) writeRepoFile(root, target, "after\n");
+      const modified = commit(root, "modify all protected roots");
+      const modifiedViolations = designProtection.checkDesignProtection({
+        baseRef: base,
+        headRef: modified,
+        git: port,
+      }).violations;
+      expect(
+        sorted(modifiedViolations.map((violation) => `${violation.code}:${violation.path}`)),
+      ).toEqual(sorted(targets.map((target) => `protected-modified:${target}`)));
+
+      git(root, "checkout", "--quiet", "--detach", base);
+      writeRepoFile(root, "src/a.ts", "modified again\n");
+      for (const target of targets) git(root, "rm", target);
+      const deleted = commit(root, "delete all protected roots");
+      const deletedViolations = designProtection.checkDesignProtection({
+        baseRef: base,
+        headRef: deleted,
+        git: port,
+      }).violations;
+      expect(
+        sorted(deletedViolations.map((violation) => `${violation.code}:${violation.path}`)),
+      ).toEqual(sorted(targets.map((target) => `protected-deleted:${target}`)));
+    } finally {
+      removeRepo(root);
+    }
   });
 
   it("U-DPROT-030: HEAD git ls-filesで各prefixの存在を確認し全src移動を検出", async () => {
     const api = await loadGate();
-    const implementationInventory = inventory(REPO_ROOT, api.IMPLEMENTATION_PATH_PREFIXES);
-    const protectedInventory = inventory(REPO_ROOT, api.PROTECTED_PATH_PREFIXES);
+    const implementationInventory = inventory(
+      REPO_ROOT,
+      api.IMPLEMENTATION_PATH_PREFIXES.flatMap(dualPrefixes),
+    );
+    const protectedCandidates = api.PROTECTED_PATH_PREFIXES.flatMap((prefix) => [
+      prefix,
+      `dev/${prefix}`,
+    ]);
+    const protectedInventory = inventory(REPO_ROOT, protectedCandidates);
     for (const prefix of api.IMPLEMENTATION_PATH_PREFIXES)
-      expect(implementationInventory.get(prefix)?.length ?? 0).toBeGreaterThan(0);
-    for (const prefix of api.PROTECTED_PATH_PREFIXES)
-      expect(protectedInventory.get(prefix)?.length ?? 0).toBeGreaterThan(0);
+      expect(
+        dualPrefixes(prefix).flatMap((dir) => implementationInventory.get(dir) ?? []).length,
+      ).toBeGreaterThan(0);
+    for (const prefix of api.PROTECTED_PATH_PREFIXES) {
+      const candidates = [prefix, `dev/${prefix}`];
+      expect(
+        candidates.some((candidate) => (protectedInventory.get(candidate)?.length ?? 0) > 0),
+      ).toBe(true);
+    }
 
     const { root } = initRepo({ "src/a.ts": "source\n", "docs/design/harness/x.md": "design\n" });
     try {

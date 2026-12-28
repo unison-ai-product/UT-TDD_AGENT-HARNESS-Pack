@@ -1,3 +1,4 @@
+import { importRepoModule } from "./repo-layout.ts";
 /*
  * Fixtures for the AC-083 (a)(b)(d)(f) placement tests (Issue #2339).
  * The registry is a fake of the single `PlacementRegistryPort.classify` port (L6 placement-guard §1);
@@ -53,8 +54,7 @@ export function fakeRegistry(
 }
 
 export async function loadPlacement<T>(name: string): Promise<T> {
-  const specifier = `../../src/placement/${name}.ts`;
-  return (await import(/* @vite-ignore */ specifier)) as T;
+  return (await importRepoModule(`src/placement/${name}.ts`)) as T;
 }
 
 export function moveTable(moves: Move[]): MoveTable {

@@ -85,11 +85,52 @@ function conditionFindings(input: {
   });
 }
 
-/** `depends_on` の循環を、工程 id の昇順の最小の点から始めた経路で 1 回ずつ返す。 */
-function cycles(stages: Stage[]): string[][] {
+/**
+ * 公開のグラフ (`depends_on`) と着手のグラフ (`start_after ?? depends_on`) の循環を、別々に調べる
+ * (L6 §3.4。合わせたグラフでは調べない)。工程 id の昇順の最小の点から始めた経路で 1 回ずつ返す。
+ */
+function cycles(stages: Stage[]): Cycle[] {
+  const found = new Map<string, Cycle>();
+  collectCycles(
+    {
+      stages,
+      graph: "公開のグラフ",
+      edges: (s) => s.depends_on,
+      fieldOf: () => "depends_on",
+    },
+    found,
+  );
+  collectCycles(
+    {
+      stages,
+      graph: "着手のグラフ",
+      edges: (s) => s.start_after ?? s.depends_on,
+      fieldOf: (s) => (s.start_after === undefined ? "depends_on" : "start_after"),
+    },
+    found,
+  );
+  return [...found.values()];
+}
+
+/** 循環の経路と、その経路の最初の辺を持つフィールド (診断の path と detail に出す)。 */
+type Cycle = { ring: string[]; field: "depends_on" | "start_after"; graph: string };
+
+type CycleInput = {
+  stages: Stage[];
+  graph: string;
+  edges: (stage: Stage) => string[];
+  fieldOf: (stage: Stage) => Cycle["field"];
+};
+
+function collectCycles(input: CycleInput, found: Map<string, Cycle>): void {
+  const { stages, graph, edges, fieldOf } = input;
   const deps = new Map<string, string[]>();
-  for (const s of stages) if (!deps.has(s.id)) deps.set(s.id, s.depends_on);
-  const found = new Map<string, string[]>();
+  const byId = new Map<string, Stage>();
+  for (const s of stages)
+    if (!deps.has(s.id)) {
+      deps.set(s.id, edges(s));
+      byId.set(s.id, s);
+    }
   const done = new Set<string>();
   const walk = (id: string, stack: string[]): void => {
     const at = stack.indexOf(id);
@@ -97,7 +138,14 @@ function cycles(stages: Stage[]): string[][] {
       const loop = stack.slice(at);
       const start = loop.indexOf([...loop].sort()[0]);
       const ring = [...loop.slice(start), ...loop.slice(0, start)];
-      found.set(ring.join(","), [...ring, ring[0]]);
+      const first = byId.get(ring[0]);
+      const key = ring.join(",");
+      if (first && !found.has(key))
+        found.set(key, {
+          ring: [...ring, ring[0]],
+          field: fieldOf(first),
+          graph,
+        });
       return;
     }
     if (done.has(id) || !deps.has(id)) return;
@@ -105,7 +153,6 @@ function cycles(stages: Stage[]): string[][] {
     done.add(id);
   };
   for (const id of [...deps.keys()].sort()) walk(id, []);
-  return [...found.values()];
 }
 
 /** 意味検査。入力は roadmap と catalog だけ (ネットも command の実行も無い)。同じ入力は同じ順序の出力。 */
@@ -125,15 +172,16 @@ export function checkRoadmap(roadmap: Roadmap, catalog: Catalog): Violation[] {
       });
     else firstIndex.set(stage.id, index);
     const ids = new Set(stages.map((s) => s.id));
-    stage.depends_on.forEach((dep, k) => {
-      if (!ids.has(dep))
-        found.push({
-          ...base,
-          code: "RM-DEP-UNKNOWN",
-          path: `stages[${index}].depends_on[${k}]`,
-          detail: `未定義の工程: ${dep}`,
-        });
-    });
+    for (const field of ["depends_on", "start_after"] as const)
+      (stage[field] ?? []).forEach((dep, k) => {
+        if (!ids.has(dep))
+          found.push({
+            ...base,
+            code: "RM-DEP-UNKNOWN",
+            path: `stages[${index}].${field}[${k}]`,
+            detail: `未定義の工程: ${dep}`,
+          });
+      });
     if (stage.exit.length === 0)
       found.push({
         ...base,
@@ -162,14 +210,14 @@ export function checkRoadmap(roadmap: Roadmap, catalog: Catalog): Violation[] {
       ...conditionFindings({ stage, index, field: "exit", catalog }),
     );
   });
-  for (const ring of cycles(stages)) {
+  for (const { ring, field, graph } of cycles(stages)) {
     const index = firstIndex.get(ring[0]) ?? 0;
     found.push({
       code: "RM-CYCLE",
       stage: ring[0],
       index,
-      path: `stages[${index}].depends_on`,
-      detail: `依存の循環: ${ring.join(", ")}`,
+      path: `stages[${index}].${field}`,
+      detail: `依存の循環 (${graph}、${field}): ${ring.join(", ")}`,
     });
   }
   const order = (code: string) => VIOLATION_CODE_ORDER.indexOf(code as never);

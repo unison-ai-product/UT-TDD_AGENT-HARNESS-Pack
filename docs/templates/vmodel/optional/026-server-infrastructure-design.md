@@ -5,8 +5,8 @@ source_id: [ZIP-DOC-026]
 source_entries:
   - zip_entry: "vmodel-docgen-clean/templates/26_サーバー・インフラ設計書.yaml"
     sha256: "sha256:74b48a407693bb09ae41d5c4d005eb69d9f033f82abf57dc2abbc48624603f2d"
-disposition: "reference → docs/governance/vmodel-document-catalog.md"
-port_index: docs/templates/vmodel/README.md
+disposition: "reference → dev/docs/governance/vmodel-document-catalog.md"
+port_index: product/parts/templates/README.md
 issue: <Issue 番号>
 ---
 

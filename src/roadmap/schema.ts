@@ -31,6 +31,8 @@ const stage = z
     parent_issue: z.number().int().positive(),
     lane: z.enum(["control", "claude", "codex"]),
     depends_on: z.array(z.string()),
+    /** 着手条件の先行工程 (L6 §3.4)。省略時は depends_on を継承する。[] は先行工程なし。 */
+    start_after: z.array(z.string()).optional(),
     entry: z.array(condition),
     exit: z.array(condition),
   })

@@ -4,10 +4,10 @@
  * fail-close で 3 者突合する (PLAN-L7-245)。
  *
  * 背景 (A-174 F-5 latent-defect / 2026-07-13 spec-ir triage cluster A、22 件中 18 件):
- * `docs/design/harness/L6-function-design/` 配下 18 件が sub_doc 未宣言、または schema 外の
+ * `dev/docs/design/harness/L6-function-design/` 配下 18 件が sub_doc 未宣言、または schema 外の
  * bespoke 値 (`skill-index` / `function-spec-addendum` / `context` / `graph` / `memory` / `secret` /
  * `skill-admission` 等) を独自宣言していた。内容を確認すると全件が既存 function-spec doc
- * (cross-review-enforcement.md / gate-confirm.md / plan-schedule-lint.md 等、6 件) と同型の
+ * (gate-confirm.md / plan-schedule-lint.md 等、残存する契約文書) と同型の
  * L6 単体契約 doc (`L6 contract marker` + `pair_artifact: .../L7-unit-test-design.md`) であり、
  * L6 の sub_doc catalog は「関数仕様 doc という artifact *type*」を表す coarse な bucket である
  * (L4 §1b の per-product-artifact 標準成果物カタログとは異なる粒度、§1b-1 grounding)。
@@ -17,7 +17,7 @@
  * `artifact_role: topic_<name>` (L2 の `artifact_role: supplemental_*` 系 frontmatter と同型の
  * non-schema free-form メタデータ) で保持する。方式 a (`VALID_SUB_DOCS.L6` へ 18 件を正式登録) を
  * 採らない理由: (1) 登録すると既存 `sub-doc-catalog-drift` gate (schema ↔ 要件 v1.2 §G.1 mirror、
- * `tests/sub-doc-catalog-drift.test.ts` U-SDCD-007 real-repo regression) が要件側未同期で即座に
+ * `dev/tests/sub-doc-catalog-drift.test.ts` U-SDCD-007 real-repo regression) が要件側未同期で即座に
  * fail-close する — 要件 v1.2 の更新は本 PLAN の許諾編集面の外。(2) 18 件は実装機構ごとに 1 file の
  * 単体契約 doc であり、per-topic の enumerable catalog (L4 §1b 型) ではなく、既存 6 件と同じ
  * many-docs-per-one-schema-value の慣行に合わせる方が schema の無制限増殖を防ぐ。
@@ -33,13 +33,13 @@
  * 純関数 (analyzeSubDocSchemaIntegrity) + I/O loader (loadSubDocSchemaIntegrityInput) を分離
  * (lint 共通様式、architecture §3.2)。
  */
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { isValidSubDocForLayer, VALID_SUB_DOCS } from "../schema/index.ts";
-import { normalizePath } from "./shared.ts";
+import { listVModelDocPaths, resolveDesignRoot } from "../shared/design-root.ts";
+import { logicalDocPath } from "../shared/logical-scan.ts";
 
-export const DESIGN_DOC_ROOT = "docs/design/harness";
-export const DOCUMENT_SYSTEM_MAP_PATH = "docs/governance/document-system-map.md";
+export const DOCUMENT_SYSTEM_MAP_PATH = "dev/docs/governance/document-system-map.md";
 
 /** メタ doc (index / verification-roadmap) は catalog 実体でないため sub_doc 検証対象外 (PLAN-L7-429 cluster B と同じ除外条件)。 */
 const META_DOC_TYPES = new Set(["index", "verification-roadmap"]);
@@ -131,39 +131,19 @@ export function parseL4MapCatalog(mapDocText: string): string[] {
   return [...new Set(slugs)];
 }
 
-function walkMarkdown(root: string): string[] {
-  let entries: string[];
-  try {
-    entries = readdirSync(root);
-  } catch {
-    return [];
-  }
-  const files: string[] = [];
-  for (const name of entries.sort()) {
-    const full = join(root, name);
-    let stat: ReturnType<typeof statSync>;
-    try {
-      stat = statSync(full);
-    } catch {
-      continue;
-    }
-    if (stat.isDirectory()) files.push(...walkMarkdown(full));
-    else if (stat.isFile() && name.endsWith(".md")) files.push(full);
-  }
-  return files;
-}
-
 export function loadSubDocSchemaIntegrityInput(
   repoRoot: string = process.cwd(),
 ): SubDocSchemaIntegrityInput {
-  const root = join(repoRoot, ...DESIGN_DOC_ROOT.split("/"));
-  const docs = walkMarkdown(root).map((absPath) => {
-    const relPath = normalizePath(relative(repoRoot, absPath));
-    return parseDesignDocFrontmatter(relPath, readFileSync(absPath, "utf8"));
-  });
+  // 設計文書の root は旧配置と新配置 (dev/) から解決する (#2876)。
+  const docs = listVModelDocPaths(repoRoot, resolveDesignRoot(repoRoot)).map((path) =>
+    parseDesignDocFrontmatter(path, readFileSync(join(repoRoot, path), "utf8")),
+  );
   let mapDocText = "";
   try {
-    mapDocText = readFileSync(join(repoRoot, DOCUMENT_SYSTEM_MAP_PATH), "utf8");
+    mapDocText = readFileSync(
+      join(repoRoot, logicalDocPath(repoRoot, DOCUMENT_SYSTEM_MAP_PATH)),
+      "utf8",
+    );
   } catch {
     mapDocText = "";
   }

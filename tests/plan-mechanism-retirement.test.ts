@@ -182,7 +182,7 @@ describe("PLAN 機構の S1 退役", () => {
     }
     for (const name of retiredModules) {
       expect(existsSync(join(snapshotRoot, "src", "lint", `${name}.ts`)), name).toBe(false);
-      expect(existsSync(join(snapshotRoot, "tests", `${name}.test.ts`)), name).toBe(false);
+      expect(existsSync(join(snapshotRoot, "dev/tests", `${name}.test.ts`)), name).toBe(false);
     }
     const retiredFlag = "--strict-green-command-digest";
     expect(
@@ -197,7 +197,7 @@ describe("PLAN 機構の S1 退役", () => {
     if (!row) throw new Error("green-evidence-integrity audit row is missing");
     expect(row.status).toBe("closed");
     expect(row.evidencePaths).not.toContain("src/lint/green-command-digest.ts");
-    expect(row.evidencePaths).not.toContain("tests/green-command-digest.test.ts");
+    expect(row.evidencePaths).not.toContain("dev/tests/green-command-digest.test.ts");
     expect(row.evidencePaths).toContain(
       ".ut-tdd/audit/A-155-green-command-digest-rebind-2026-07-01.md",
     );
@@ -222,7 +222,6 @@ describe("PLAN 機構の S4 退役", () => {
       ["gate", commandOptionSurface(cliSource, "program", "gate <id>").all],
       ["task classify", classifyOptions],
       ["task route", routeOptions],
-      ["team run", commandOptionSurface(cliSource, "team", "run").all],
       ["github pr render", commandOptionSurface(cliSource, "githubPr", "render").all],
       ["elicit context", commandOptionSurface(cliSource, "elicit", "context").all],
       ["elicit record", recordOptions.all],
@@ -332,8 +331,8 @@ describe("PLAN 機構の S5 退役", () => {
     for (const path of [
       "src/github/project-v2.ts",
       "src/github/repository-bindings.ts",
-      "tests/github-project-v2.test.ts",
-      "tests/github-repository-bindings.test.ts",
+      "dev/tests/github-project-v2.test.ts",
+      "dev/tests/github-repository-bindings.test.ts",
     ])
       expect(existsSync(join(snapshotRoot, path)), path).toBe(false);
 
@@ -342,7 +341,7 @@ describe("PLAN 機構の S5 退役", () => {
       "github-forward-projection",
     ).toBe(false);
 
-    const forwardStorePath = "tests/github-forward-store.test.ts";
+    const forwardStorePath = "dev/tests/github-forward-store.test.ts";
     const forwardStoreSource = readFileSync(join(snapshotRoot, forwardStorePath), "utf8");
     const forwardStoreCases = testCallbacks(forwardStoreSource, forwardStorePath);
     const actualForwardStoreIds = [...forwardStoreCases.keys()]

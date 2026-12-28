@@ -15,6 +15,7 @@
  * payload の `reviewerFamily` は自己申告であり、承認済み `VerifiedProviderIdentity` が
  * 無い限り `unverified_family` で fail-close する。
  */
+import { isReviewFamily, type ReviewFamily } from "../shared/review-family.ts";
 import type {
   GitHubAttestationFacts,
   GitHubAttestationVerifierPort,
@@ -32,7 +33,7 @@ export const REVIEW_CUSTODY_SCHEMA_VERSION = "review-custody/v2";
 export const DEFAULT_CUSTODY_VERIFICATION_ATTEMPTS = 3;
 
 export type ReviewCustodyReceiptKind = "pre_merge_review" | "post_merge_closure";
-export type ReviewCustodyFamily = "claude" | "codex";
+export type ReviewCustodyFamily = ReviewFamily;
 export type ReviewCustodyVerdict = "PASS" | "PASS-WEAK" | "FLAG";
 
 export type CustodyFailureReason =
@@ -84,7 +85,6 @@ const PROVIDER_EVIDENCE_REF_PATTERN = /^d3b:[0-9a-f]{64}$/;
 const EXPLICIT_ZONE_TIMESTAMP =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/;
 
-const FAMILIES: readonly ReviewCustodyFamily[] = ["claude", "codex"];
 const VERDICTS: readonly ReviewCustodyVerdict[] = ["PASS", "PASS-WEAK", "FLAG"];
 const MERGE_METHODS = ["merge", "squash", "rebase"] as const;
 
@@ -118,8 +118,8 @@ const BASE_FIELDS: Readonly<Record<string, FieldCheck>> = {
   runAttempt: isPositiveInteger,
   issuer: isText(ISSUER_PATTERN),
   providerEvidenceRef: isText(PROVIDER_EVIDENCE_REF_PATTERN),
-  reviewerFamily: (value) => FAMILIES.includes(value as ReviewCustodyFamily),
-  authorFamily: (value) => FAMILIES.includes(value as ReviewCustodyFamily),
+  reviewerFamily: isReviewFamily,
+  authorFamily: isReviewFamily,
   verdict: (value) => VERDICTS.includes(value as ReviewCustodyVerdict),
   blockingFindingCount: (value) =>
     typeof value === "number" && Number.isSafeInteger(value) && value >= 0,

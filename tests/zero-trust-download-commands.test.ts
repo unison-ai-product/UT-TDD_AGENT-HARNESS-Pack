@@ -13,7 +13,7 @@ import {
   workflow,
 } from "./fixtures/zero-trust-download-fixtures.ts";
 
-// Red 段: 契約 docs/test-design/harness/L7-zero-trust-download-lint-test-design.md §3。
+// Red 段: 契約 dev/docs/test-design/harness/L7-unit/L7-zero-trust-download-lint-test-design.md §3。
 // stub は throw / 定数なので、各 oracle は it.fails で登録する (Green で it に戻す)。
 const texts = (s: ReturnType<typeof sh>): string[] => extractCommands(s).map((c) => c.text);
 
@@ -21,22 +21,24 @@ describe("zero-trust-download 対象と取り出し (L6 §2, §3)", () => {
   it.fails("CANDIDATE-U-ZTDL-001 classifyScanTarget は実行される面だけを種別へ分ける", () => {
     expect(classifyScanTarget(".github/workflows/ci.yml")).toBe("workflow");
     expect(classifyScanTarget(".github/workflows/a/b.yaml")).toBe("workflow");
-    expect(classifyScanTarget("docs/templates/github/common/harness-check.yml")).toBe("workflow");
-    expect(classifyScanTarget("scripts/run.sh")).toBe("shell");
-    expect(classifyScanTarget("scripts/x.ps1")).toBe("powershell");
-    expect(classifyScanTarget("scripts/x.cmd")).toBe("batch");
-    expect(classifyScanTarget("skills/git.md")).toBe("markdown");
+    expect(classifyScanTarget("product/parts/templates/github/common/harness-check.yml")).toBe(
+      "workflow",
+    );
+    expect(classifyScanTarget("dev/scripts/run.sh")).toBe("shell");
+    expect(classifyScanTarget("dev/scripts/x.ps1")).toBe("powershell");
+    expect(classifyScanTarget("dev/scripts/x.cmd")).toBe("batch");
+    expect(classifyScanTarget("product/parts/skills/git.md")).toBe("markdown");
     expect(classifyScanTarget("docs/templates/design/t.md")).toBe("markdown");
-    expect(classifyScanTarget("tests/fixtures/w.yml")).toBeNull();
+    expect(classifyScanTarget("dev/tests/fixtures/w.yml")).toBeNull();
     expect(classifyScanTarget("docs/design/harness/x.md")).toBeNull();
-    expect(classifyScanTarget("scripts/x.mjs")).toBeNull();
+    expect(classifyScanTarget("dev/scripts/x.mjs")).toBeNull();
     expect(classifyScanTarget("node_modules/p/a.sh")).toBeNull();
     expect(classifyScanTarget(".github\\workflows\\ci.yml")).toBe("workflow");
   });
 
   it.fails("CANDIDATE-U-ZTDL-002 extractCommands は行継続と演算子で終わる行を連結する", () => {
     expect(extractCommands(sh("npm ci \\\n  --no-audit"))).toEqual([
-      { path: "scripts/run.sh", line: 1, text: "npm ci --no-audit" },
+      { path: "dev/scripts/run.sh", line: 1, text: "npm ci --no-audit" },
     ]);
     expect(texts(sh("curl u |\n  sh"))).toEqual(["curl u | sh"]);
     expect(texts(sh("a &&\nb"))).toEqual(["a && b"]);

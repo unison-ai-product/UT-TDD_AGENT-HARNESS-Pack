@@ -12,7 +12,7 @@
  * 純関数 (analyze) + I/O loader 分離 (backfill-pairing / scrum-reverse と同方針)。
  */
 import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { resolveDualRootFile } from "../shared/dual-root-docs.ts";
 
 /** signal でない token を除外。interrupt は subtype 表記が両 doc で非対称なため比較対象外。 */
 const NON_SIGNAL = new Set(["interrupt"]);
@@ -78,10 +78,10 @@ export interface PropagationDocs {
 }
 
 export function loadPropagationDocs(repoRoot: string = process.cwd()): PropagationDocs {
-  const gov = join(repoRoot, "docs", "governance");
+  const gov = (name: string): string => resolveDualRootFile(repoRoot, "docs/governance", name);
   return {
-    conceptText: readFileSync(join(gov, "ut-tdd-agent-harness-concept_v3.1.md"), "utf8"),
-    requirementsText: readFileSync(join(gov, "ut-tdd-agent-harness-requirements_v1.2.md"), "utf8"),
+    conceptText: readFileSync(gov("ut-tdd-agent-harness-concept_v3.1.md"), "utf8"),
+    requirementsText: readFileSync(gov("ut-tdd-agent-harness-requirements_v1.2.md"), "utf8"),
   };
 }
 

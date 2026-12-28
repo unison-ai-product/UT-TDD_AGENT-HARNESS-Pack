@@ -3,7 +3,7 @@ import { deriveHookGitFileExemptions } from "./hook-git-derived-exemptions.ts";
 import { readHookGitEntries } from "./hook-git-entry-closure.ts";
 import { hookGitReasonedExemptions } from "./hook-git-file-exemptions.ts";
 
-// Regenerates tests/fixtures/hook-git-derived-baseline.json (HGIT-007). Review the diff in the PR.
+// Regenerates dev/tests/fixtures/hook-git-derived-baseline.json (HGIT-007). Review the diff in the PR.
 const root = process.cwd();
 const derived = deriveHookGitFileExemptions(
   root,
@@ -14,4 +14,4 @@ const derived = deriveHookGitFileExemptions(
 const lines = Object.entries(derived.baseline).map(
   ([path, entry]) => `  ${JSON.stringify(path)}: ${JSON.stringify(entry)}`,
 );
-writeFileSync("tests/fixtures/hook-git-derived-baseline.json", `{\n${lines.join(",\n")}\n}\n`);
+writeFileSync("dev/tests/fixtures/hook-git-derived-baseline.json", `{\n${lines.join(",\n")}\n}\n`);

@@ -1,9 +1,15 @@
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, join, relative } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { isValidSubDocForLayer } from "../schema/index.ts";
 import { isSecretLike } from "../secret.ts";
+import {
+  listVModelDocPaths,
+  resolveVModelRoots,
+  withPlacedAuthoringPaths,
+} from "../shared/design-root.ts";
+import { dualRootDirs } from "../shared/dual-root-docs.ts";
 import { stableId } from "../stable-id.ts";
 import type { HarnessDb } from "./index.ts";
 
@@ -353,6 +359,9 @@ function inferSubDocFromPath(path: string): string {
   return name;
 }
 
+/** #2237 の新配置 `dev/docs/...` の path を旧配置の形にそろえる (種別判定だけに使う。graph/loader の isUnder と同じ扱い)。 */
+const withoutDevPrefix = (path: string): string => path.replace(/^dev\/(?=docs\/)/, "");
+
 function sourceKind(path: string): SpecIrSourceKind | null {
   if (
     path === "docs/governance/vmodel-upgrade-schedule.md" ||
@@ -382,48 +391,31 @@ function sourceKind(path: string): SpecIrSourceKind | null {
   return null;
 }
 
-function walkMarkdown(root: string): string[] {
-  if (!existsSync(root)) return [];
-  const entries = readdirSync(root)
-    .map((name) => join(root, name))
-    .sort();
-  const files: string[] = [];
-  for (const entry of entries) {
-    const stat = statSync(entry);
-    if (stat.isDirectory()) files.push(...walkMarkdown(entry));
-    if (stat.isFile() && entry.endsWith(".md")) files.push(entry);
-  }
-  return files;
+const GOVERNANCE_SPEC_SOURCES = [
+  "docs/governance/vmodel-document-catalog.md",
+  "docs/governance/vmodel-document-scale-profiles.md",
+  "docs/governance/vmodel-typed-spec-definitions.md",
+  "docs/governance/vmodel-agent-contracts.md",
+  "docs/governance/vmodel-refactor-qa-release-gates.md",
+] as const;
+
+/** 旧配置の path を新配置 (dev/) → 旧配置の順に試し、実在する最初の file を返す (#2876)。 */
+function firstPlacedFile(repoRoot: string, oldPaths: readonly string[]): string[] {
+  const paths = [...oldPaths].reverse().map((path) => join(repoRoot, path));
+  return paths.filter((path) => existsSync(path) && statSync(path).isFile()).slice(0, 1);
 }
 
 export function loadSpecIrSources(repoRoot: string): SpecIrSource[] {
-  const documentCatalogSource = join(repoRoot, "docs", "governance", "vmodel-document-catalog.md");
-  const documentScaleProfileSource = join(
-    repoRoot,
-    "docs",
-    "governance",
-    "vmodel-document-scale-profiles.md",
-  );
-  const typedSpecSource = join(repoRoot, "docs", "governance", "vmodel-typed-spec-definitions.md");
-  const agentContractSource = join(repoRoot, "docs", "governance", "vmodel-agent-contracts.md");
-  const refactorQaReleaseContractSource = join(
-    repoRoot,
-    "docs",
-    "governance",
-    "vmodel-refactor-qa-release-gates.md",
-  );
+  const roots = resolveVModelRoots(repoRoot);
   const canonicalSourcePaths = [
-    ...(existsSync(documentCatalogSource) ? [documentCatalogSource] : []),
-    ...(existsSync(documentScaleProfileSource) ? [documentScaleProfileSource] : []),
-    ...(existsSync(typedSpecSource) ? [typedSpecSource] : []),
-    ...(existsSync(agentContractSource) ? [agentContractSource] : []),
-    ...(existsSync(refactorQaReleaseContractSource) ? [refactorQaReleaseContractSource] : []),
-    ...walkMarkdown(join(repoRoot, "docs", "design", "harness")),
-    ...walkMarkdown(join(repoRoot, "docs", "test-design", "harness")),
+    ...GOVERNANCE_SPEC_SOURCES.flatMap((path) => firstPlacedFile(repoRoot, dualRootDirs(path))),
+    ...[roots.designRoot, roots.testDesignRoot]
+      .flatMap((root) => listVModelDocPaths(repoRoot, root))
+      .map((path) => join(repoRoot, path)),
   ];
   const readSource = (absolutePath: string): SpecIrSource[] => {
     const path = normalizePath(relative(repoRoot, absolutePath));
-    const kind = sourceKind(path);
+    const kind = sourceKind(withoutDevPrefix(path));
     if (!kind) return [];
     const content = readFileSync(absolutePath, "utf8");
     return [
@@ -447,11 +439,9 @@ export function loadSpecIrSources(repoRoot: string): SpecIrSource[] {
       ]) {
         const path = normalizePath(ref);
         if (!path.endsWith(".md") || sourceKind(path) !== "reference_doc") continue;
-        const absolutePath = join(repoRoot, path);
-        if (normalizePath(relative(repoRoot, absolutePath)) !== path) continue;
-        if (existsSync(absolutePath) && statSync(absolutePath).isFile()) {
-          referencedPaths.add(absolutePath);
-        }
+        if (normalizePath(relative(repoRoot, join(repoRoot, path))) !== path) continue;
+        for (const found of firstPlacedFile(repoRoot, dualRootDirs(path)))
+          referencedPaths.add(found);
       }
     }
   }
@@ -486,7 +476,7 @@ function shouldValidateDesignSubDoc(def: SpecDefRow): boolean {
     def.spec_kind === "design_doc" &&
     def.section_anchor === "document" &&
     ["L1", "L2", "L3", "L4", "L5", "L6"].includes(def.layer) &&
-    def.owner_path.startsWith("docs/design/harness/")
+    withoutDevPrefix(def.owner_path).startsWith("docs/design/harness/")
   );
 }
 
@@ -1543,10 +1533,8 @@ export function analyzeDesignDocCrossIntegrity(input: {
   relations: SpecRelationRow[];
   catalog_entries: DocumentCatalogEntryRow[];
 }): DesignDocCrossIntegrityResult {
-  const catalogDocPaths = new Set(
-    input.catalog_entries
-      .map((entry) => normalizeDocumentPath(entry.authoring_source_path))
-      .filter(Boolean),
+  const catalogDocPaths = withPlacedAuthoringPaths(
+    input.catalog_entries.map((entry) => normalizeDocumentPath(entry.authoring_source_path)),
   );
   const isTargetDoc = (path: string): boolean =>
     catalogDocPaths.size === 0 || catalogDocPaths.has(normalizeDocumentPath(path));

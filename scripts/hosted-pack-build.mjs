@@ -161,7 +161,7 @@ export async function runHostedPackBuild(input, ports = {}) {
 
 async function main(argv) {
   if (argv.length !== 2 || argv[0] !== "--input")
-    throw new Error("usage: node scripts/hosted-pack-build.mjs --input <json>");
+    throw new Error("usage: node dev/scripts/hosted-pack-build.mjs --input <json>");
   let input;
   try {
     input = JSON.parse(readFileSync(argv[1], "utf8"));

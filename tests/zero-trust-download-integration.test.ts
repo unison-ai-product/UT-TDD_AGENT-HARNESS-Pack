@@ -17,7 +17,11 @@ import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it, onTestFinished } from "vitest";
 import { buildFullDoctorCheckDefinitions } from "../src/doctor/check-registry.ts";
 import { nodeDoctorDeps } from "../src/doctor/runtime-state.ts";
-import { analyzeLintWiring, DEFERRED_LINTS, loadLintWiringInput } from "../src/lint/lint-wiring.ts";
+import {
+  analyzeLintWiring,
+  DEFERRED_LINTS,
+  loadLintWiringInput,
+} from "../src/lint/lint-wiring.ts";
 import { parseZeroTrustBaseline, ZERO_TRUST_SEVERITY } from "../src/lint/zero-trust-download.ts";
 import {
   checkZeroTrustDownload,
@@ -79,11 +83,20 @@ function makeWritable(path: string): void {
   }
 }
 
+const LIVE_PARTS_ROOTS = [
+  "skills",
+  "docs/templates",
+  "product/parts/skills",
+  "product/parts/templates",
+] as const;
+
 /** 実 repo の実行される面と baseline を temp の git repository へ写す。 */
 function copyLiveRepo(label: string): string {
   const live = headSnapshotRoot();
   const root = scratch(label);
-  for (const path of [".github", "scripts", "skills", "docs/templates", BASELINE_PATH]) {
+  // skills と templates は旧配置と移動先 (`product/parts/...`) の両方を写す。無い方は飛ばす (#2876)。
+  const surfaces = [".github", "dev/scripts", ...LIVE_PARTS_ROOTS, BASELINE_PATH];
+  for (const path of surfaces) {
     if (existsSync(join(live, path)))
       cpSync(join(live, path), join(root, path), { recursive: true });
   }
@@ -125,16 +138,16 @@ describe("zero-trust-download adapter と実 repo (L6 §6.1, §7, §8)", () => {
 
     const loaded = scratch("sources");
     put(loaded, "scripts/ok.sh", "echo ok\n");
-    put(loaded, "tests/fixtures/w.yml", "jobs:\n  x:\n    steps:\n      - run: npm ci\n");
+    put(loaded, "dev/tests/fixtures/w.yml", "jobs:\n  x:\n    steps:\n      - run: npm ci\n");
     put(loaded, "node_modules/p/a.sh", "npm ci\n");
     put(loaded, "scripts/denied.sh", "echo denied\n");
-    chmodSync(join(loaded, "scripts/denied.sh"), 0o000);
+    chmodSync(join(loaded, "dev/scripts/denied.sh"), 0o000);
     // 後始末 (rm) が通るよう、失敗しても権限を戻す。
-    onTestFinished(() => chmodSync(join(loaded, "scripts/denied.sh"), 0o600));
+    onTestFinished(() => chmodSync(join(loaded, "dev/scripts/denied.sh"), 0o600));
     const result = loadZeroTrustSources(loaded);
-    expect(result.sources.map((s) => s.path)).not.toContain("tests/fixtures/w.yml");
+    expect(result.sources.map((s) => s.path)).not.toContain("dev/tests/fixtures/w.yml");
     expect(result.sources.map((s) => s.path)).not.toContain("node_modules/p/a.sh");
-    if (process.platform !== "win32") expect(result.unreadable).toEqual(["scripts/denied.sh"]);
+    if (process.platform !== "win32") expect(result.unreadable).toEqual(["dev/scripts/denied.sh"]);
   });
 
   it.fails("CANDIDATE-U-ZTDL-024 実 repo は baseline と実測が一致し直した違反と新しい取得即実行を止める", () => {
@@ -215,7 +228,7 @@ describe("zero-trust-download adapter と実 repo (L6 §6.1, §7, §8)", () => {
 
   it.fails("CANDIDATE-U-ZTDL-026 の adapter: merge-base の実測は作業木を読まず記録形で返す", () => {
     const root = gitRepo("measures", EMPTY_BASELINE, true);
-    put(root, "scripts/work.sh", "npm ci\n");
+    put(root, "dev/scripts/work.sh", "npm ci\n");
     const result = loadZeroTrustMergeBaseMeasures(root);
     expect(result).toEqual({ kind: "found", measures: { entries: [] } });
     expect(loadZeroTrustMergeBaseMeasures(gitRepo("no-origin2", EMPTY_BASELINE, false))).toEqual({

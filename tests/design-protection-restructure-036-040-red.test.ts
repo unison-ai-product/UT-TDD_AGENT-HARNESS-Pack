@@ -57,7 +57,9 @@ describe("issue #2344 U-DPROT-036 U-DPROT-037 U-DPROT-038 U-DPROT-039 U-DPROT-04
   it("U-DPROT-038(b): 一覧に載せたが実際に編集していない file は unused", {}, async () => {
     const fixture = makeMoveFixture({ protectedMove: true, omitManualEdit: true });
     try {
-      expect(git(fixture.root, "show", `${fixture.head}:tests/t.test.ts`)).toContain('"original"');
+      expect(git(fixture.root, "show", `${fixture.head}:dev/tests/t.test.ts`)).toContain(
+        '"original"',
+      );
       const result = await evaluateMoveFixture(fixture);
       expect(result.error).toBeUndefined();
       expect(result.ok).toBe(false);
@@ -65,7 +67,7 @@ describe("issue #2344 U-DPROT-036 U-DPROT-037 U-DPROT-038 U-DPROT-039 U-DPROT-04
         expect.arrayContaining([
           expect.objectContaining({
             code: "restructure-hand-edit-unused",
-            path: "tests/t.test.ts",
+            path: "dev/tests/t.test.ts",
           }),
         ]),
       );
@@ -111,7 +113,7 @@ describe("issue #2344 U-DPROT-036 U-DPROT-037 U-DPROT-038 U-DPROT-039 U-DPROT-04
     await expectGateBoundary(
       { protectedMove: true, entryHandEdit: true },
       "restructure-hand-edits-invalid",
-      "scripts/fixture-codemod.mjs",
+      "dev/scripts/fixture-codemod.mjs",
     );
   });
 

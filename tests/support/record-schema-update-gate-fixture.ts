@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import type { Finding, Inventory, SchemaRegistry } from "./record-schema-compat-fixture.ts";
 
 /**
- * 型だけの stub (Red)。`docs/design/harness/L6-function-design/record-schema-update-gate.md` §8 の
+ * 型だけの stub (Red)。`dev/docs/design/harness/L6-function-design/record-schema-update-gate.md` §8 の
  * 公開関数を、未実装の `src/records/record-inventory.ts` から動的に読む。
  */
 export type EntryKind = "file" | "directory" | "symlink" | "other";

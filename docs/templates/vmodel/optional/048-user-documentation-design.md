@@ -5,8 +5,8 @@ source_id: [ZIP-DOC-048]
 source_entries:
   - zip_entry: "vmodel-docgen-clean/templates/48_ユーザードキュメント設計.yaml"
     sha256: "sha256:8615ce09ed2cdab899f49c132bc59de74b0c6a8c21da0652dbb4bc4831a387e6"
-disposition: "merge → docs/governance/document-system-map.md"
-port_index: docs/templates/vmodel/README.md
+disposition: "merge → dev/docs/governance/document-system-map.md"
+port_index: product/parts/templates/README.md
 issue: <Issue 番号>
 ---
 

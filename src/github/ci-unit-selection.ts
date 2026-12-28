@@ -111,8 +111,11 @@ const FORCE_ALL_PATHS: RegExp[] = [
   /^tsconfig[^/]*\.json$/,
   /^biome\.jsonc?$/,
   /^vitest[^/]*\.(ts|mts|js)$/,
+  /^dev\/vitest[^/]*\.(ts|mts|js)$/,
   /^scripts\//,
+  /^dev\/scripts\//,
   /^tests\/fixtures\/ci\//,
+  /^dev\/tests\/fixtures\/ci\//,
 ];
 
 /** §12.2: 一致の証跡が有効か。閾値が未設定なら無効 (fail-close)。 */

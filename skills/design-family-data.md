@@ -258,16 +258,16 @@ never a single place that said "here is the process for adding CD-0N."
 
 ## Boundaries with other skills
 
-- `skills/db.md` owns the *engineering* technique for schema changes
+- `product/parts/skills/db.md` owns the *engineering* technique for schema changes
   (migration file numbering, `harness.db` projection rules, pair-freeze
   checklist for a schema PLAN). This skill owns *what the DB design document
   must contain* as content; `db.md` owns how that content becomes a tracked
   migration in this repository's harness.
-- `skills/data-migration.md` owns ETL/strangler-fig *process* for moving data
+- `product/parts/skills/data-migration.md` owns ETL/strangler-fig *process* for moving data
   between shapes or stores. This skill owns the *target-state documents*
   (DB design, persistence mapping) that a migration's "after" state must
   match — it does not itself define migration phasing or rollback triggers.
-- `skills/api-contract.md` owns the *compatibility and consumer-obligation*
+- `product/parts/skills/api-contract.md` owns the *compatibility and consumer-obligation*
   layer of a wire contract (compatibility class, deprecation periods, consumer
   list). This skill's JSON/schema-design document owns the *type shape and
   cross-representation derivation* (rosetta mapping, per-boundary validation)

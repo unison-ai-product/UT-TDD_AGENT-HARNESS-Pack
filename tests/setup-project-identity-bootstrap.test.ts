@@ -78,7 +78,7 @@ function windowsShortPath(path: string): string {
 describe("project identity bootstrap", () => {
   it("candidate inventory is exact and duplicate-free", () => {
     const source = readFileSync(
-      join(snapshotRoot, "tests/setup-project-identity-bootstrap.test.ts"),
+      join(snapshotRoot, "dev/tests/setup-project-identity-bootstrap.test.ts"),
       "utf8",
     );
     const ids = [...source.matchAll(/it\("((?:CANDIDATE-U|CANDIDATE-P)-PROJID-\d{3}):/g)].map(

@@ -3,7 +3,10 @@ import { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { expect, it } from "vitest";
-import { deriveReleaseId, deriveReleaseRecordDigest } from "../../src/schema/release-manifest.ts";
+import {
+  deriveReleaseId,
+  deriveReleaseRecordDigest,
+} from "../../src/schema/release-manifest.ts";
 import type { ConsumerRuntimeRelease } from "../../src/setup/consumer-runtime-release.ts";
 import {
   copyRuntimeUpdateInstallerCase,

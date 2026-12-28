@@ -5,8 +5,8 @@ source_id: [ZIP-DOC-038]
 source_entries:
   - zip_entry: "vmodel-docgen-clean/templates/38_CI・CDパイプライン設計書.yaml"
     sha256: "sha256:6e129caf87cc0bf5f46e54d9a589e0f7ac8145baf0b1cff0f8ff3c618ab93a85"
-disposition: "merge → docs/process/gates.md"
-port_index: docs/templates/vmodel/README.md
+disposition: "merge → dev/docs/process/gates.md"
+port_index: product/parts/templates/README.md
 issue: <Issue 番号>
 ---
 

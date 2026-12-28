@@ -1,7 +1,7 @@
 /**
  * issue #2084 Red: ロードマップの正本 (FR-081 / AC-097)。
- * 契約: docs/design/harness/L6-function-design/roadmap-canonical.md
- * test-design: docs/test-design/harness/L7-roadmap-canonical-test-design.md の
+ * 契約: dev/docs/design/harness/L6-function-design/roadmap-canonical.md
+ * test-design: dev/docs/test-design/harness/L7-unit/L7-roadmap-canonical-test-design.md の
  * CANDIDATE-U-RMAP-001〜016。
  *
  * 実装 (Green) の PR で `it.fails` を `it` に戻す。実装 module が無い間は、各 oracle の最初の
@@ -58,12 +58,14 @@ describe("Issue #2084 Red: ロードマップの正本の静的検査と終了�
       "not_found",
       "unavailable",
     ]);
-    expect(catalog().fileExists("scripts/fixture-marker.mjs")).toBe(true);
+    expect(catalog().fileExists("dev/scripts/fixture-marker.mjs")).toBe(true);
     expect(catalog().fileExists("no-such.mjs")).toBe(false);
   });
 
   it("precondition: L7 に oracle 001〜016 が全て宣言されている", () => {
-    const l7 = snapshotFile("docs/test-design/harness/L7-roadmap-canonical-test-design.md");
+    const l7 = snapshotFile(
+      "dev/docs/test-design/harness/L7-unit/L7-roadmap-canonical-test-design.md",
+    );
     for (let n = 1; n <= 16; n++) {
       const id = `CANDIDATE-U-RMAP-${String(n).padStart(3, "0")}`;
       expect(l7).toContain(`| \`${id}\` |`);

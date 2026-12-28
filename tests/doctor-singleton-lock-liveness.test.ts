@@ -16,7 +16,7 @@ import {
 import { removeTestTree } from "./support/temp-tree.ts";
 
 // #1460: pid 生存 + 同一プロセスなら経過時間にかかわらず回収しない。
-// 契約: docs/design/harness/L6-function-design/doctor-singleton-lock.md
+// 契約: dev/docs/design/harness/L6-function-design/doctor-singleton-lock.md
 // Red は it.fails。Green PR で it に戻す。
 
 const NOW = Date.parse("2026-10-29T12:00:00+09:00");

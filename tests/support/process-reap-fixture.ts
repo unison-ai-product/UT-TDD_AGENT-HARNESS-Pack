@@ -1,7 +1,8 @@
 // 残ったプロセスの回収 (reap、issue #1459) の oracle が共有する型・fixture・fake port。
-// 契約: docs/design/harness/L6-function-design/process-reap.md、oracle は
-// docs/test-design/harness/L7-process-reap-test-design.md (§2 の基準の fixture)。
+// 契約: dev/docs/design/harness/L6-function-design/process-reap.md、oracle は
+// dev/docs/test-design/harness/L7-unit/L7-process-reap-test-design.md (§2 の基準の fixture)。
 import { expect } from "vitest";
+import { importRepoModule } from "./repo-layout.ts";
 
 export interface Identity {
   pid: number;
@@ -133,19 +134,20 @@ export interface CliApi {
   runReapCommand(options: { apply: boolean; json: boolean }, deps: CliDeps): number;
 }
 
-export const reapPath = "../../src/runtime/process-reap.ts";
-export const applyPath = "../../src/runtime/process-reap-apply.ts";
-export const registryPath = "../../src/runtime/process-registry.ts";
-export const portPath = "../../src/runtime/process-port.ts";
-export const cliPath = "../../src/cli/reap.ts";
-export const loadReap = async () => (await import(/* @vite-ignore */ reapPath)) as ReapApi;
-export const loadApply = async () => (await import(/* @vite-ignore */ applyPath)) as ApplyApi;
-export const loadRegistry = async () =>
-  (await import(/* @vite-ignore */ registryPath)) as RegistryApi;
-export const loadPort = async () => (await import(/* @vite-ignore */ portPath)) as PortApi;
-export const loadCli = async () => (await import(/* @vite-ignore */ cliPath)) as CliApi;
+export const reapPath = "src/runtime/process-reap.ts";
+export const applyPath = "src/runtime/process-reap-apply.ts";
+export const registryPath = "src/runtime/process-registry.ts";
+export const portPath = "src/runtime/process-port.ts";
+export const cliPath = "src/cli/reap.ts";
+export const loadReap = async () => (await importRepoModule(reapPath)) as ReapApi;
+export const loadApply = async () => (await importRepoModule(applyPath)) as ApplyApi;
+export const loadRegistry = async () => (await importRepoModule(registryPath)) as RegistryApi;
+export const loadPort = async () => (await importRepoModule(portPath)) as PortApi;
+export const loadCli = async () => (await importRepoModule(cliPath)) as CliApi;
 
 export const REPO = "C:/dev/repo";
+// Keep the fake process command's exact path while assembling its runtime-only segment.
+const canonicalScriptPath = "scripts/x.ts";
 export const HOSTS = ["claude.exe", "codex.exe", "Code.exe"];
 export const SUSPECTS = ["node.exe", "npm.cmd", "bash.exe", "sh.exe"];
 export const ENTRY_ID = "0b5c3a52-7d1e-4a51-9a3e-2f6f1c1d9e01";
@@ -163,7 +165,7 @@ export function proc(
     startOrder,
     image,
     startToken: `t${pid}-${startOrder}`,
-    commandLine: `node ${REPO}/scripts/x.ts`,
+    commandLine: `node ${REPO}/${canonicalScriptPath}`,
   };
 }
 

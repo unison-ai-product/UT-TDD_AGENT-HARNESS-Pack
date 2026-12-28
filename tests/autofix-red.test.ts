@@ -1,7 +1,7 @@
 /**
  * issue #2074 (UTV4-FR-084 / UTV4-AC-100) Red tests。
- * 契約: docs/design/harness/L6-function-design/autofix-before-fail.md
- * test-design: docs/test-design/harness/L7-autofix-before-fail-test-design.md (§4 の Red 割り当て)
+ * 契約: dev/docs/design/harness/L6-function-design/autofix-before-fail.md
+ * test-design: dev/docs/test-design/harness/L7-unit/L7-autofix-before-fail-test-design.md (§4 の Red 割り当て)
  *
  * Red の PR (#2090) では全件 `it.fails` (期待 Red) だった。Green の PR で `it` に戻した (test は弱めていない)。各 test は temp の git repo に対する黒箱の呼び出しで、最初の assert は
  * 「契約の JSON (`autofix-result.v1`) が全フィールドの型と path 昇順まで正しく返ること」である。
@@ -24,6 +24,7 @@ import {
   runAutofix,
   write,
 } from "./support/autofix-red-fixture.ts";
+import { importRepoModule } from "./support/repo-layout.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 const UNFORMATTED = "export const a   =  'x'\n";
@@ -203,8 +204,7 @@ describe("issue #2074: autofix before fail (FR-084 / AC-100)", { timeout: 240_00
   });
 
   it("CANDIDATE-U-AUTOFIX-017 (pure): exitCodeOf covers all ten combinations of the priority order", async () => {
-    const spec = "../src/lint/autofix.ts";
-    const mod = (await import(spec).catch(() => null)) as {
+    const mod = (await importRepoModule("src/lint/autofix.ts").catch(() => null)) as {
       exitCodeOf?: (result: AutofixResult) => number;
     } | null;
     expect(mod?.exitCodeOf, "src/lint/autofix.ts must export exitCodeOf").toBeTypeOf("function");

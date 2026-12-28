@@ -4,6 +4,7 @@ import {
   g8IntegrationWorkflowMessages,
   loadG8IntegrationWorkflowInput,
 } from "../src/lint/g8-integration-workflow.ts";
+import { registerCitedManifestOracles } from "./support/cited-manifest-oracles.ts";
 
 const workflowBlock = [
   "## G8-WORKFLOW",
@@ -196,6 +197,36 @@ describe("g8-integration-workflow lint", () => {
     expect(g8IntegrationWorkflowMessages(result)[0]).toContain("OK");
   });
 
+  it("uses the injected H_move evidence resolver for command and coverage paths", () => {
+    const base = {
+      repoRoot: process.cwd(),
+      l8TestDesign: `${workflowBlock}\n${itRows}`,
+      gatesMd: gateBlock,
+      evidenceManifests: [validManifest],
+    };
+    expect(analyzeG8IntegrationWorkflow({ ...base, evidencePathExists: () => true }).ok).toBe(true);
+    const denied = analyzeG8IntegrationWorkflow({ ...base, evidencePathExists: () => false });
+    expect(denied.ok).toBe(false);
+    expect(denied.violations.some((item) => item.includes("evidence_path missing"))).toBe(true);
+    expect(
+      denied.violations.some((item) => item.includes("coverage") && item.includes("path missing")),
+    ).toBe(true);
+    // Prefix validation remains independent of the resolver.
+    const badPrefix = {
+      ...validManifest,
+      commands: validManifest.commands.map((command) => ({
+        ...command,
+        evidence_path: "outside/evidence.json",
+      })),
+    };
+    const prefixResult = analyzeG8IntegrationWorkflow({
+      ...base,
+      evidenceManifests: [badPrefix],
+      evidencePathExists: () => true,
+    });
+    expect(prefixResult.violations.some((item) => item.includes("prefix not allowed"))).toBe(true);
+  });
+
   it("passes when required IT families are satisfied across split manifests", () => {
     const result = analyzeG8IntegrationWorkflow({
       repoRoot: process.cwd(),
@@ -228,5 +259,30 @@ describe("g8-integration-workflow lint", () => {
 
     expect(result.ok).toBe(true);
     expect(result.itCaseCount).toBeGreaterThanOrEqual(10);
+  });
+
+  registerCitedManifestOracles({
+    gate: "G8",
+    cited: [
+      ...new Set([
+        ...validManifest.commands.map((command) => command.evidence_path),
+        ...validManifest.coverage.flatMap((entry) => entry.evidence_paths),
+      ]),
+    ],
+    analyze: (repoRoot, commandPath) =>
+      analyzeG8IntegrationWorkflow({
+        repoRoot,
+        l8TestDesign: `${workflowBlock}\n${itRows}`,
+        gatesMd: gateBlock,
+        evidenceManifests: [
+          {
+            ...validManifest,
+            commands: validManifest.commands.map((command) => ({
+              ...command,
+              evidence_path: commandPath,
+            })),
+          },
+        ],
+      }),
   });
 });

@@ -23,7 +23,7 @@ function fixture(withRegistry = true): { root: string; commit: string } {
   const { registry, contract } = lrgOk();
   if (withRegistry) put("docs/process/vmodel-layer-registry.yaml", YAML.stringify(registry));
   put("docs/process/vmodel-contract.yaml", YAML.stringify(contract));
-  put("product/guide.md", "L8 結合テスト\n");
+  put("product/guide.md", "L8 結合テスト\n"); // v3.1 の語 (検査器への入力)
   put("product/parts/templates/design/L6-function-spec.md", "retained L6 template\n");
   put("product/opaque.bin", Buffer.from([0, 1, 2]));
   put("product/invalid-utf8.txt", Buffer.from([0xc3, 0x28]));
@@ -64,6 +64,17 @@ describe("AC-082 committed-tree and CLI behavior", () => {
       findings: [{ code: "ac082.legacy_references", actual: 1 }],
     });
   }, 90_000);
+
+  it("CANDIDATE-U-TPREG-022: excludes the real transitional placement paths from the commit audit", () => {
+    const { root } = fixture();
+    const path = "docs/design/harness/L10-ux/visual-design.md"; // v3.1 の番号のまま残す経過措置の path (O-08)
+    writeFileSync(join(root, "product/guide.md"), `See ${path}\n`);
+    execFileSync("git", ["commit", "-qam", "refer to a transitional path"], { cwd: root });
+    const commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" });
+    const report = analyzeAc082Commit(root, commit.trim());
+    expect(report.findings).toEqual([]);
+    expect(report.oldVocabulary?.allowed?.transitional_path).toBe(1);
+  });
 
   it("rejects a committed tree with a missing registry", () => {
     const { root, commit } = fixture(false);

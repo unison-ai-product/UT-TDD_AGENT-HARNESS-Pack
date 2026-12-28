@@ -18,7 +18,7 @@
 
 /** 検証 verb の判定規則。最初に一致したものを採る (順序 = 特異性の高い順)。 */
 const VERB_RULES: ReadonlyArray<readonly [RegExp, string]> = [
-  // 明示ツール名 (引数違いを跨いで同一 verb)。vitest は lint より先 (例: vitest run tests/lint-x)。
+  // 明示ツール名 (引数違いを跨いで同一 verb)。vitest は lint より先 (例: vitest run dev/tests/lint-x)。
   [/\bvitest\b/, "vitest"],
   [/\b(typecheck|tsc)\b/, "tsc"],
   [/\bdoctor\b/, "doctor"],

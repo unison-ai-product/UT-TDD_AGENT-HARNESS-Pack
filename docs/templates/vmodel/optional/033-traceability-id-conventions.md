@@ -5,8 +5,8 @@ source_id: [ZIP-DOC-033]
 source_entries:
   - zip_entry: "vmodel-docgen-clean/templates/33_トレーサビリティ・ID体系・紐づけ規約.yaml"
     sha256: "sha256:239ad79c91ac88bf7d72fa778e3f47d260b4c9b921f58a79852a9c17a316e653"
-disposition: "merge → docs/process/plan-asset-v2.md"
-port_index: docs/templates/vmodel/README.md
+disposition: "merge → dev/docs/process/plan-asset-v2.md"
+port_index: product/parts/templates/README.md
 issue: <Issue 番号>
 ---
 

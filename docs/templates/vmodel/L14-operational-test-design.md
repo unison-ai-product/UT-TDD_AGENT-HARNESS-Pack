@@ -8,8 +8,8 @@ source_entries:
     sha256: "sha256:79ae4da77c3e311bee78b87193cf0e5062a5cf3c6afede94548c9ed161a4334f"
   - zip_entry: "vmodel-docgen-clean/templates/34_保守・メンテナンス設計書.yaml"
     sha256: "sha256:5de3e042ee505633ca3775d8d71606beda0854e69af5fefc367459072ddd8fb5"
-disposition_target: "docs/test-design/harness/L14-operational-test-design.md"
-pair_artifact: docs/test-design/harness/L7-release-consumer-dev-start-test-design.md
+disposition_target: "dev/docs/test-design/harness/L14-operational/L14-operational-test-design.md"
+pair_artifact: dev/docs/test-design/harness/L7-unit/L7-release-consumer-dev-start-test-design.md
 issue: <Issue 番号>
 ---
 

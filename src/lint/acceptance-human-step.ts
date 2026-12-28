@@ -1,6 +1,6 @@
 /**
  * 受入文書の検査 `acceptance-human-step` (FR-085 / AC-101 (c))。
- * 契約: docs/design/harness/L6-function-design/human-free-acceptance.md §7
+ * 契約: dev/docs/design/harness/L6-function-design/human-free-acceptance.md §7
  *
  * L12 の受入文書に、人の操作を前提にする手順を書けないようにする。構造検査 (AT の行の各段が
  * 実行できる参照を持ち、機械の検証手段が解決でき、参照先が AT ID を引用する) を主とし、
@@ -8,8 +8,14 @@
  * 人の操作の記述を許し、各項目に `未検証` と理由を求める。
  * 散文から人の操作を完全に検出することはできないので、保証は構造検査の範囲までである (L6 §7.3)。
  */
+
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
+import { resolveVModelRoots } from "../shared/design-root.ts";
+import { listRootFiles } from "../shared/dual-root-docs.ts";
+import { toLogicalPath } from "../shared/logical-roots.ts";
+import { listScopeFiles } from "../shared/logical-scan.ts";
 import type { LintResult } from "./lint-result.ts";
 
 export interface AcceptanceDoc {
@@ -41,9 +47,11 @@ export interface VerifierResolver {
   fileCites(path: string, atId: string): boolean;
   /** oracle ID・AT ID を表の 1 列目で定義している行 (L7・L12 の文書)。参照しているだけの行は含めない。 */
   definitionLines(id: string): string[];
-  /** その AT ID を、tests/ か L7 の文書が引用しているか (command の対応付け)。 */
+  /** その AT ID を、dev/tests/ か L7 の文書が引用しているか (command の対応付け)。 */
   citedByTestsOrDesign(atId: string): boolean;
   jobExists(name: string): boolean;
+  /** 参照の path を、テスト file の形の判定に使う論理名にする。 */
+  logicalPath(path: string): string;
 }
 
 const EXCEPTION_HEADING = "## 未検証の確認";
@@ -59,6 +67,12 @@ const HUMAN_PHRASE = new RegExp(
     "押す|クリック|選択|入力|承認|開く",
   ].join("|"),
 );
+
+/** 人の操作を前提にする語を含むか。文書以外の入力 (実証シナリオの step) にも同じ語彙を使う (#2470)。 */
+export function hasHumanStepPhrase(text: string): boolean {
+  return HUMAN_PHRASE.test(text);
+}
+
 const COMMAND = /^(?:ut-tdd|claude -p|vitest|node)(?:\s|$)/;
 const FILE_PATH = /^[\w./-]+\.(?:ts|tsx|js|mjs|cjs)$/;
 const TEST_FILE = /^tests\/.+\.test\.[cm]?[jt]sx?$/;
@@ -133,7 +147,7 @@ interface RefOutcome {
 function resolveRef(ref: string, atId: string, resolver: VerifierResolver): RefOutcome {
   if (COMMAND.test(ref)) return { resolved: true, bound: resolver.citedByTestsOrDesign(atId) };
   if (FILE_PATH.test(ref)) {
-    const exists = TEST_FILE.test(ref) && resolver.fileExists(ref);
+    const exists = TEST_FILE.test(resolver.logicalPath(ref)) && resolver.fileExists(ref);
     return { resolved: exists, bound: exists && resolver.fileCites(ref, atId) };
   }
   if (ID_REF.test(ref)) {
@@ -263,11 +277,12 @@ function listDir(dir: string, pattern: RegExp): string[] {
     : [];
 }
 
+/** test-design root の下を再帰で読む。移動後は `L12-acceptance/` などの層 dir の下に入る (#2876)。 */
 function readDocs(repoRoot: string, pattern: RegExp): AcceptanceDoc[] {
-  const rel = "docs/test-design/harness";
-  return listDir(join(repoRoot, rel), pattern).map((name) => ({
-    path: `${rel}/${name}`,
-    text: readFileSync(join(repoRoot, rel, name), "utf8"),
+  const { testDesignRoot } = resolveVModelRoots(repoRoot);
+  return listRootFiles(repoRoot, testDesignRoot, pattern).map((path) => ({
+    path,
+    text: readFileSync(join(repoRoot, path), "utf8"),
   }));
 }
 
@@ -290,20 +305,10 @@ function firstCell(line: string): string {
   return isTableRow(line) ? (splitCells(line)[0] ?? "").replaceAll("`", "").trim() : "";
 }
 
-function collectTestFiles(dir: string, found: string[]): string[] {
-  if (!existsSync(dir)) return found;
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) collectTestFiles(full, found);
-    else if (/\.[cm]?[jt]sx?$/.test(entry.name)) found.push(full);
-  }
-  return found;
-}
-
 function citedAtIds(repoRoot: string, designLines: string[]): Set<string> {
   const ids = new Set<string>();
-  const texts = collectTestFiles(join(repoRoot, "tests"), []).map((file) =>
-    readFileSync(file, "utf8"),
+  const texts = listScopeFiles(repoRoot, "tests", /\.[cm]?[jt]sx?$/).map((file) =>
+    readFileSync(join(repoRoot, file), "utf8"),
   );
   for (const text of [...texts, designLines.join("\n")]) {
     for (const match of text.matchAll(/AT-[A-Za-z0-9-]+/g)) ids.add(match[0].replace(/-+$/, ""));
@@ -316,7 +321,9 @@ function buildResolver(repoRoot: string): VerifierResolver {
   const designLines = readDocs(repoRoot, /^L7-.*\.md$/).flatMap((doc) => doc.text.split("\n"));
   const jobs = ciJobs(repoRoot);
   let cited: Set<string> | undefined;
+  const harness = isHarnessSourceCheckout(repoRoot);
   return {
+    logicalPath: (path) => toLogicalPath(path, harness),
     fileExists: (path) => existsSync(join(repoRoot, path)),
     fileCites: (path, atId) => {
       const full = join(repoRoot, path);

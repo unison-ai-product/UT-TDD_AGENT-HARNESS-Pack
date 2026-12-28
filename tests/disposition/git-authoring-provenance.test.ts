@@ -5,7 +5,7 @@ import { verifyAuthoringProvenance } from "../../src/disposition/domain/authorin
 
 describe("Git authoring provenance adapter", () => {
   it("binds tracked working bytes to the Git index blob and HEAD", async () => {
-    const path = "docs/governance/vmodel-source-manifest.md";
+    const path = "dev/docs/governance/vmodel-source-manifest.md";
     const receipts = await new GitAuthoringProvenance(process.cwd()).receipts([path]);
     expect(verifyAuthoringProvenance({ [path]: readFileSync(path) }, receipts)).toMatchObject({
       ok: true,

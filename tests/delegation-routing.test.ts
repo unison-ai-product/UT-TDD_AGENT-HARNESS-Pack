@@ -31,7 +31,7 @@ describe("delegation routing (PLAN-L7-255)", () => {
       model: MODEL_IDS.codex.frontier,
       model_source: "review-lane",
       review_lane: "blind-review",
-      effort: "low", // sol の ladder base
+      effort: "middle", // sol の ladder base
     });
     const claude = resolveDelegationRouting({
       provider: "claude",
@@ -360,13 +360,13 @@ describe("delegation routing (PLAN-L7-255)", () => {
       role: "blind-reviewer",
       task: "review the diff",
     });
-    expect(reviewer).toMatchObject({ ok: true, effort: "low", effort_source: "ladder" });
+    expect(reviewer).toMatchObject({ ok: true, effort: "middle", effort_source: "ladder" });
 
     const worker = resolveDelegationRouting({
       provider: "codex",
       role: "se",
       task: "implement the parser module",
     });
-    expect(worker).toMatchObject({ ok: true, effort: "high", effort_source: "policy" });
+    expect(worker).toMatchObject({ ok: true, effort: "middle", effort_source: "policy" });
   });
 });

@@ -3,6 +3,12 @@ import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { loadProjectIdentityFromHead } from "../kernel/project-identity.ts";
 import { writeFileIfAbsentSync } from "../shared/fs.ts";
+import {
+  authorFamiliesOf,
+  isIndependentReviewer,
+  type ReviewFamily,
+  sameReviewAuthorship,
+} from "../shared/review-family.ts";
 import { FileProviderJudgmentEvidenceAdapter } from "./adapters/provider-judgment-evidence.ts";
 import type { ProviderJudgmentAttemptIdentity } from "./ports/provider-judgment-evidence.ts";
 import { type ProviderJudgmentResult, produceProviderJudgment } from "./provider-judgment.ts";
@@ -100,10 +106,6 @@ function exactKeys(value: object, expected: readonly string[]): boolean {
 
 function digest(bytes: Uint8Array): string {
   return createHash("sha256").update(bytes).digest("hex");
-}
-
-function opposite(family: "codex" | "claude"): "codex" | "claude" {
-  return family === "codex" ? "claude" : "codex";
 }
 
 function requestPath(repoRoot: string, requestDigest: string): string {
@@ -214,7 +216,7 @@ function mapProducerFailure(
 function writeEvidenceEnvelope(input: {
   path: string;
   identity: ProviderJudgmentAttemptIdentity;
-  provider: "codex" | "claude";
+  provider: ReviewFamily;
   model: string;
   receipt: ReviewReceipt;
   findings: readonly string[];
@@ -275,11 +277,10 @@ function verifyJudgmentArtifact(input: {
   artifactPath: string;
   produced: Extract<ProviderJudgmentResult, { ok: true }>;
   identity: ProviderJudgmentAttemptIdentity;
-  provider: "codex" | "claude";
+  provider: ReviewFamily;
   model: string;
-  expectedProvider: "codex" | "claude";
 }): boolean {
-  const { artifactPath, produced, identity, provider, model, expectedProvider } = input;
+  const { artifactPath, produced, identity, provider, model } = input;
   let artifactBytes: Buffer;
   try {
     artifactBytes = readFileSync(artifactPath);
@@ -303,8 +304,11 @@ function verifyJudgmentArtifact(input: {
     payload.request_digest === identity.requestDigest &&
     payload.review_revision === identity.reviewRevision &&
     payload.attempt === identity.attempt &&
-    payload.author_family === identity.authorFamily &&
-    payload.reviewer_family === expectedProvider &&
+    sameReviewAuthorship(
+      { authorFamily: payload.author_family, coAuthorFamilies: payload.co_author_families },
+      identity,
+    ) &&
+    payload.reviewer_family === provider &&
     payload.invocation_nonce === identity.invocationNonce &&
     payload.provider === provider &&
     payload.model === model
@@ -403,10 +407,10 @@ export async function composeProviderJudgment(
     return { ok: false, reason: "evidence_superseded" };
   if (digest(receiptBytes) !== event.receiptFileDigest)
     return { ok: false, reason: "receipt_mutated" };
-  const provider = event.provider as "codex" | "claude";
-  const expectedProvider = opposite(request.authorFamily);
-  if (provider === request.authorFamily) return { ok: false, reason: "same_family_reviewer" };
-  if (provider !== expectedProvider) return { ok: false, reason: "identity_mismatch" };
+  const provider = event.provider as ReviewFamily;
+  if (authorFamiliesOf(request).includes(provider))
+    return { ok: false, reason: "same_family_reviewer" };
+  if (!isIndependentReviewer(request, provider)) return { ok: false, reason: "identity_mismatch" };
   const identity: ProviderJudgmentAttemptIdentity = {
     repository: project.value.repositoryIdentity,
     prNumber: request.pr,
@@ -416,6 +420,7 @@ export async function composeProviderJudgment(
     reviewRevision: request.reviewRevision,
     attempt: input.attempt,
     authorFamily: request.authorFamily,
+    ...(request.coAuthorFamilies ? { coAuthorFamilies: request.coAuthorFamilies } : {}),
     invocationNonce: request.invocationNonce as string,
   };
   const evidence = evidencePath(input.repoRoot, input.requestDigest, input.attempt);
@@ -458,7 +463,6 @@ export async function composeProviderJudgment(
     identity,
     provider,
     model: event.model as string,
-    expectedProvider,
   });
   if (!verified) {
     rmSync(artifactPath, { force: true });

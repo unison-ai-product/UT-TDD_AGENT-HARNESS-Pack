@@ -16,7 +16,7 @@ function runCodemod(
   return spawnSync(
     process.execPath,
     [
-      `${process.cwd()}/scripts/codemod-restructure.mjs`,
+      resolve("dev/scripts/codemod-restructure.mjs"),
       "--base-commit",
       fixture.original,
       "--move-table",
@@ -38,7 +38,7 @@ function runInternal(
   effectiveTree: string | null,
   reportPath: string,
 ) {
-  const entry = resolve("scripts/codemod-restructure.mjs");
+  const entry = resolve("dev/scripts/codemod-restructure.mjs");
   const args = [
     "--base-commit",
     fixture.original,

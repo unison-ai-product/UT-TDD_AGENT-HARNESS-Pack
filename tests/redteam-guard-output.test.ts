@@ -1,8 +1,9 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { emitGuardWithRedTeam } from "../src/redteam/guard-output.ts";
+import { BASELINE_PATH } from "../src/redteam/repo-gate.ts";
 
 const okResult = { ok: true, findings: [] } as unknown as Parameters<
   typeof emitGuardWithRedTeam
@@ -63,8 +64,9 @@ describe("emitGuardWithRedTeam の適用範囲", () => {
 
   it("CANDIDATE-U-REDTEAM-027: source repo は baseline を残して登録簿だけ無くても gate を評価して失敗する", () => {
     const dir = repo({ utTdd: { artifactProfile: "source" } });
-    mkdirSync(join(dir, "docs", "governance"), { recursive: true });
-    writeFileSync(join(dir, "docs", "governance", "redteam-baseline.json"), "{}");
+    const baseline = join(dir, BASELINE_PATH);
+    mkdirSync(dirname(baseline), { recursive: true });
+    writeFileSync(baseline, "{}");
     const { code, out } = captureRun(dir, false);
     expect(code).toBe(1);
     expect(out).toContain("redteam-gate:");

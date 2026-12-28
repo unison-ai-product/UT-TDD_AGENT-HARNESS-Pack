@@ -4,6 +4,7 @@ import {
   g10UxWorkflowMessages,
   loadG10UxWorkflowInput,
 } from "../src/lint/g10-ux-workflow.ts";
+import { registerCitedManifestOracles } from "./support/cited-manifest-oracles.ts";
 
 const workflowBlock = [
   "## G10-WORKFLOW",
@@ -185,10 +186,64 @@ describe("g10-ux-workflow lint", () => {
     expect(g10UxWorkflowMessages(result)[0]).toContain("OK");
   });
 
+  it("uses the injected H_move evidence resolver without weakening prefix checks", () => {
+    const base = {
+      repoRoot: process.cwd(),
+      l10Design: `${workflowBlock}\n${uxvRows}`,
+      gatesMd: gateBlock,
+      evidenceManifests: [validManifest],
+    };
+    expect(analyzeG10UxWorkflow({ ...base, evidencePathExists: () => true }).ok).toBe(true);
+    const denied = analyzeG10UxWorkflow({ ...base, evidencePathExists: () => false });
+    expect(denied.ok).toBe(false);
+    expect(denied.violations.some((item) => item.includes("evidence_path missing"))).toBe(true);
+    expect(
+      denied.violations.some((item) => item.includes("coverage") && item.includes("path missing")),
+    ).toBe(true);
+    const badPrefix = {
+      ...validManifest,
+      commands: validManifest.commands.map((command) => ({
+        ...command,
+        evidence_path: "outside/evidence.json",
+      })),
+    };
+    const prefixResult = analyzeG10UxWorkflow({
+      ...base,
+      evidenceManifests: [badPrefix],
+      evidencePathExists: () => true,
+    });
+    expect(prefixResult.violations.some((item) => item.includes("prefix not allowed"))).toBe(true);
+  });
+
   it("live repo keeps the G10 workflow contract present", () => {
     const result = analyzeG10UxWorkflow(loadG10UxWorkflowInput());
 
     expect(result.ok).toBe(true);
     expect(result.uxvCaseCount).toBeGreaterThanOrEqual(5);
+  });
+
+  registerCitedManifestOracles({
+    gate: "G10",
+    cited: [
+      ...new Set([
+        ...validManifest.commands.map((command) => command.evidence_path),
+        ...validManifest.coverage.flatMap((entry) => entry.evidence_paths),
+      ]),
+    ],
+    analyze: (repoRoot, commandPath) =>
+      analyzeG10UxWorkflow({
+        repoRoot,
+        l10Design: `${workflowBlock}\n${uxvRows}`,
+        gatesMd: gateBlock,
+        evidenceManifests: [
+          {
+            ...validManifest,
+            commands: validManifest.commands.map((command) => ({
+              ...command,
+              evidence_path: commandPath,
+            })),
+          },
+        ],
+      }),
   });
 });

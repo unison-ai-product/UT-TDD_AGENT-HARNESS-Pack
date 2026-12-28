@@ -1,12 +1,12 @@
 ---
 status: confirmed
 layer: L6
-pair_artifact: docs/test-design/harness/L7-unit-test-design.md
+pair_artifact: dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md
 ---
 
 # DDD/TDD ルール SSoT
 
-本書は UT-TDD harness における DDD/TDD 厳格性の requirements-level SSoT である。`docs/governance/coding-rules.md` は TypeScript 実装形状を制約し、本書は domain boundary、invariant trace、TDD evidence、test oracle strength、integration-test granularity を制約する。
+本書は UT-TDD harness における DDD/TDD 厳格性の requirements-level SSoT である。`dev/docs/governance/coding-rules.md` は TypeScript 実装形状を制約し、本書は domain boundary、invariant trace、TDD evidence、test oracle strength、integration-test granularity を制約する。
 
 ## ルール
 
@@ -27,7 +27,7 @@ ddd_tdd_rules:
   - id: integration-gwt
     enforcement: hard
     owner: src/lint/ddd-tdd-rules.ts
-    intent: L8 IT-* row は Given/When/Then 粒度を持つ。
+    intent: L9 IT-* row は Given/When/Then 粒度を持つ。
   - id: unit-oracle-substance
     enforcement: hard
     owner: src/lint/ddd-tdd-rules.ts
@@ -62,7 +62,7 @@ boundary checks は意図的に保守的にする。2 領域をまたいで shar
 
 ## 機械チェック契約
 
-`src/lint/ddd-tdd-rules.ts` は本書、workflow docs、`src/**/*.ts`、`tests/**/*.ts`、L7/L8 test-design docs を読む。rule drift、workflow anchor drift、boundary drift、invariant oracle gap、弱い test oracle、GWT integration 粒度欠落を deterministic violation として返す。
+`src/lint/ddd-tdd-rules.ts` は本書、workflow docs、`src/**/*.ts`、`dev/tests/**/*.ts`、L7/L9 test-design docs を読む。rule drift、workflow anchor drift、boundary drift、invariant oracle gap、弱い test oracle、GWT integration 粒度欠落を deterministic violation として返す。
 
 ## baseline debt の扱い
 

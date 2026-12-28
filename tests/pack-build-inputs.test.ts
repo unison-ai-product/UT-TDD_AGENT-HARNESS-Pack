@@ -1,11 +1,15 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import { stringify } from "yaml";
+import { PRODUCTION_ROW_IDS, TARGET_PLACEMENT_ROWS } from "../src/schema/file-placement.ts";
 import {
   deriveArtifactInventoryDigest,
   deriveReleaseRecordDigest,
 } from "../src/schema/release-manifest.ts";
-import { selectPackBuildInputs } from "../src/setup/pack-build-inputs.ts";
+import {
+  resolvePackBuildInputMappings,
+  selectPackBuildInputs,
+} from "../src/setup/pack-build-inputs.ts";
 import {
   derivePackPublicationAssets,
   type SealedPublicationEntry,
@@ -15,24 +19,33 @@ import {
   buildPackPublicationStagingPlan,
   type PackPublicationCommitEntry,
 } from "../src/setup/pack-publication-staging.ts";
+import {
+  embeddedVModelTemplateAssets,
+  VMODEL_TEMPLATE_C1_NAMES,
+} from "../src/setup/vmodel-template-assets.ts";
 
 // Red (issue #1882): U-PKBIN-001..017 のうち 012 (L12 受入、control が実機で実施) を除く。
-// 契約は docs/design/harness/L6-function-design/pack-build-inputs.md、oracle は
-// docs/test-design/harness/L7-pack-build-inputs-test-design.md。
+// 契約は dev/docs/design/harness/L6-function-design/pack-build-inputs.md、oracle は
+// dev/docs/test-design/harness/L7-unit/L7-pack-build-inputs-test-design.md。
 
+const TRACE_C1_NAME = "docs/templates/vmodel/L11-trace-uat.md"; // v3.1 の番号の C1 名 (Pack の契約で固定)
 const FIXED = [
   "docs/governance/node-toolchain-provenance.json",
   "docs/governance/vmodel-document-catalog.md",
   "tsconfig.node.json",
 ] as const;
 const TPL_A = "docs/templates/vmodel/a-template.md";
-const TPL_B = "docs/templates/vmodel/sub/b-template.md";
+const TEMPLATE_C1_NAMES = VMODEL_TEMPLATE_C1_NAMES.filter(
+  (path) =>
+    path.startsWith("docs/templates/vmodel/") &&
+    path.endsWith(".md") &&
+    !path.startsWith("docs/templates/vmodel/review-examples/"),
+);
 
 function fullTree(): string[] {
   return [
     ...FIXED,
-    TPL_A,
-    TPL_B,
+    ...TEMPLATE_C1_NAMES,
     "docs/templates/vmodel/review-examples/example.md",
     "docs/templates/vmodel/notes.txt",
     "src/cli.ts",
@@ -40,10 +53,78 @@ function fullTree(): string[] {
   ];
 }
 
+function forwardPackName(c1Name: string): string {
+  const selected = new Set(PRODUCTION_ROW_IDS);
+  const matches = TARGET_PLACEMENT_ROWS.flatMap((row) => {
+    if (!selected.has(row.id)) return [];
+    if (row.form === "layer-files") {
+      if (!c1Name.startsWith(row.sourceDir)) return [];
+      const name = c1Name.slice(row.sourceDir.length);
+      const from = `L${row.fromLayer}-`;
+      return !name.includes("/") && name.startsWith(from)
+        ? [`${row.target}L${row.toLayer}-${name.slice(from.length)}`]
+        : [];
+    }
+    if (row.source === null || row.source === row.target) return [];
+    if (row.keep?.some((keep) => c1Name === keep.slice(0, -1) || c1Name.startsWith(keep)))
+      return [];
+    if (row.source.endsWith("/"))
+      return c1Name.startsWith(row.source)
+        ? [`${row.target}${c1Name.slice(row.source.length)}`]
+        : [];
+    return c1Name === row.source ? [row.target] : [];
+  });
+  expect(matches.length, `registry maps at most once: ${c1Name}`).toBeLessThanOrEqual(1);
+  return matches[0] ?? c1Name;
+}
+
 describe("U-PKBIN selectPackBuildInputs (pure)", () => {
-  it("U-PKBIN-001: 揃った tree から固定 3 件と対象テンプレートだけを昇順で選ぶ", () => {
+  it("U-PKBIN-001: legacy source tree から C1 名を昇順で選ぶ", () => {
     const result = selectPackBuildInputs([...fullTree()].reverse());
-    expect(result).toEqual({ ok: true, paths: [...FIXED, TPL_A, TPL_B].sort() });
+    expect(result).toEqual({
+      ok: true,
+      mappings: [...FIXED, ...TEMPLATE_C1_NAMES]
+        .sort()
+        .map((path) => ({ sourcePath: path, c1Name: path })),
+      paths: [...FIXED, ...TEMPLATE_C1_NAMES].sort(),
+    });
+  });
+
+  it("selects the same C1 names from a full target-placement source tree", () => {
+    const c1Names = [...FIXED, ...TEMPLATE_C1_NAMES];
+    const sourcePaths = c1Names.map(forwardPackName);
+    const result = selectPackBuildInputs(sourcePaths);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const sortedC1Names = [...c1Names].sort();
+    expect(result.paths).toEqual(sortedC1Names);
+    expect(result.mappings).toEqual(
+      sortedC1Names.map((c1Name) => ({ sourcePath: forwardPackName(c1Name), c1Name })),
+    );
+  });
+
+  it("selects additional tracked vmodel markdowns outside the static consumer set", () => {
+    const extra = "docs/templates/vmodel/additional-template.md";
+    const result = selectPackBuildInputs([...fullTree(), extra]);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.mappings).toContainEqual({ sourcePath: extra, c1Name: extra });
+  });
+
+  it("rejects a consumer C1 name when both the legacy and moved source exist", () => {
+    const c1Name = TRACE_C1_NAME;
+    const movedSource = forwardPackName(c1Name);
+    const rows = TARGET_PLACEMENT_ROWS.filter((row) => row.id === "TPR-071");
+    expect(
+      resolvePackBuildInputMappings({
+        c1Names: [c1Name],
+        treePaths: [c1Name, movedSource],
+        rows,
+      }),
+    ).toEqual({
+      ok: false,
+      reasons: [{ code: "pack_build_input_mapping_duplicate", path: c1Name }],
+    });
   });
 
   it.each(
@@ -90,6 +171,85 @@ describe("U-PKBIN selectPackBuildInputs (pure)", () => {
         { code: "pack_build_input_template_set_empty" },
       ],
     });
+  });
+
+  it("moved L12 sources resolve to their old L11/L12 C1 names", () => {
+    const c1Names = [TRACE_C1_NAME, "docs/templates/vmodel/L12-acceptance-test-design.md"];
+    const rows = TARGET_PLACEMENT_ROWS.filter((row) => ["TPR-071", "TPR-072"].includes(row.id));
+    const treePaths = [
+      "product/parts/templates/test-design/L12-trace-uat.md",
+      "product/parts/templates/test-design/L12-acceptance-test-design.md",
+    ];
+    const result = resolvePackBuildInputMappings({ c1Names, treePaths, rows });
+    expect(result).toEqual({
+      ok: true,
+      mappings: [
+        {
+          sourcePath: treePaths[0],
+          c1Name: c1Names[0],
+        },
+        {
+          sourcePath: treePaths[1],
+          c1Name: c1Names[1],
+        },
+      ],
+    });
+  });
+
+  it("U-PKBIN-021: moved consumer source absence is a mapping_missing reason", () => {
+    const c1Names = [TRACE_C1_NAME];
+    const rows = TARGET_PLACEMENT_ROWS.filter((row) => row.id === "TPR-071");
+    expect(resolvePackBuildInputMappings({ c1Names, treePaths: [], rows })).toEqual({
+      ok: false,
+      reasons: [
+        {
+          code: "pack_build_input_mapping_missing",
+          path: c1Names[0],
+        },
+      ],
+    });
+  });
+
+  it("U-PKBIN-022: two source paths for one C1 name fail as duplicate", () => {
+    const c1Name = "old/a.md";
+    const rows = [
+      { id: "A", placementClass: "dev", form: "path", source: "old/", target: "new-a/" },
+      { id: "B", placementClass: "dev", form: "path", source: "old/", target: "new-b/" },
+    ] as const;
+    expect(
+      resolvePackBuildInputMappings({
+        c1Names: [c1Name],
+        treePaths: ["new-a/a.md", "new-b/a.md"],
+        rows,
+        selectedIds: ["A", "B"],
+      }),
+    ).toEqual({
+      ok: false,
+      reasons: [{ code: "pack_build_input_mapping_duplicate", path: c1Name }],
+    });
+  });
+
+  it("U-PKBIN-023: one source path for two C1 names fails as duplicate", () => {
+    const rows = [
+      { id: "A", placementClass: "dev", form: "path", source: "old-a/", target: "new/" },
+      { id: "B", placementClass: "dev", form: "path", source: "old-b/", target: "new/" },
+    ] as const;
+    expect(
+      resolvePackBuildInputMappings({
+        c1Names: ["old-a/a.md", "old-b/a.md"],
+        treePaths: ["new/a.md"],
+        rows,
+        selectedIds: ["A", "B"],
+      }),
+    ).toEqual({
+      ok: false,
+      reasons: [{ code: "pack_build_input_mapping_duplicate", path: "new/a.md" }],
+    });
+  });
+
+  it("template C1 names remain available in source mode without loading bundle contents", () => {
+    expect(embeddedVModelTemplateAssets()).toEqual([]);
+    expect(TEMPLATE_C1_NAMES.length).toBeGreaterThan(0);
   });
 });
 

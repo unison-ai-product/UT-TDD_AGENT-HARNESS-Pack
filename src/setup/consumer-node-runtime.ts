@@ -56,6 +56,13 @@ import {
   removeRuntimeCandidate,
   samePointer,
 } from "./consumer-runtime-filesystem.ts";
+import {
+  acquireConsumerRuntimeLock,
+  clearInterruptedRuntimeOperation,
+  readLockedPointer,
+  releaseConsumerRuntimeLock,
+} from "./consumer-runtime-lock.ts";
+import type { ConsumerRuntimeRebuild } from "./consumer-runtime-recovery.ts";
 import { isConsumerRuntimeReleaseIdentity } from "./package-semver.ts";
 
 const DIGEST = /^sha256:[a-f0-9]{64}$/;
@@ -709,10 +716,14 @@ function assertPriorSnapshot(input: {
   readonly bundle: ConsumerNodeRuntimeBundle;
   readonly payloads: ConsumerNodeRuntimePayloads;
   readonly prior: PointerSnapshot;
+  readonly rebuild?: ConsumerRuntimeRebuild;
 }): string | undefined {
   if (input.bundle.history_sequence === 0) {
-    if (input.prior) throw new Error("consumer_runtime_identity_mismatch");
-    return undefined;
+    const { prior, rebuild } = input;
+    // 作り直しは、使えないと判定した pointer がそのまま残っているときだけ通す。
+    if (prior ? !rebuild?.pointerBytes.equals(prior.bytes) : rebuild)
+      throw new Error("consumer_runtime_identity_mismatch");
+    return rebuild?.generationId;
   }
   if (!input.prior) throw new Error("consumer_runtime_identity_mismatch");
   const suppliedPrior = priorPointerFromOperationState(input.payloads.operation_state);
@@ -902,6 +913,10 @@ export function createConsumerNodeRuntimeFilesystemPorts(
   const stage = stagingPathFor(identity);
   const pointerPath = join(identity.runtime_root, "activation", "active.json");
   const lockPath = join(identity.runtime_root, "locks", `${identity.product_id}.lock`);
+  const pointerTempPath = join(
+    dirnameOf(pointerPath),
+    `.active-${identity.operation_id}-${identity.attempt}.tmp`,
+  );
   const fault = (name: string) => options.fault?.(name);
   const state: {
     prior: PointerSnapshot;
@@ -968,31 +983,23 @@ export function createConsumerNodeRuntimeFilesystemPorts(
     },
     acquireConsumerLock: () => {
       ensureRealContained(identity.consumer_root, identity.runtime_root);
-      mkdirSync(join(identity.runtime_root, "locks"), { recursive: true });
-      mkdirSync(lockPath, { recursive: false });
+      acquireConsumerRuntimeLock(lockPath, () => fault("acquireConsumerLock"));
       state.locked = true;
-      try {
-        fault("acquireConsumerLock");
-      } catch (error) {
-        // The orchestrator can only mark its lock as acquired after this port
-        // resolves. If an injected/real failure occurs after mkdir, release
-        // the physical lock here so the failed admission cannot strand it.
-        try {
-          rmSync(lockPath, { recursive: true, force: false });
-        } catch (cleanupError) {
-          throw new AggregateError([error, cleanupError], "consumer_runtime_indeterminate");
-        }
-        state.locked = false;
-        throw error;
-      }
     },
     snapshotPriorActivePointer: () => {
-      state.prior = readPointer(pointerPath);
+      state.prior = readLockedPointer(pointerPath);
       state.priorGeneration = assertPriorSnapshot({
         identity,
         bundle,
         payloads,
         prior: state.prior,
+        rebuild: options.rebuild,
+      });
+      clearInterruptedRuntimeOperation({
+        ...{ identity, pointerPath, pointerTempPath },
+        stagePath: stage,
+        bundlePath: bundle.bundle_path,
+        ensureContained: ensureRealContained,
       });
       fault("snapshotPriorActivePointer");
     },
@@ -1072,7 +1079,7 @@ export function createConsumerNodeRuntimeFilesystemPorts(
       publishActivePointer(
         {
           pointerPath,
-          tempPath: join(activation, `.active-${identity.operation_id}-${identity.attempt}.tmp`),
+          tempPath: pointerTempPath,
           bytes: pointerBytes(candidate),
           prior: state.prior,
           beforeRename: () => fault("atomicRenameActivePointerCAS"),
@@ -1111,23 +1118,10 @@ export function createConsumerNodeRuntimeFilesystemPorts(
       return reconcileConsumerNodeRuntimeOnFilesystem({ identity, bundle, prior: state.prior });
     },
     releaseConsumerLock: () => {
-      let cleanupError: unknown;
-      if (state.locked) {
-        const removeLock =
-          options.removeLock ?? ((path: string) => rmSync(path, { recursive: true, force: false }));
-        for (let attempt = 0; attempt < 2 && existsSync(lockPath); attempt += 1) {
-          try {
-            removeLock(lockPath);
-          } catch (error) {
-            cleanupError = error;
-          }
-        }
-        if (!existsSync(lockPath)) cleanupError = undefined;
-        if (existsSync(lockPath) && cleanupError === undefined)
-          cleanupError = new Error("consumer_runtime_lock_cleanup_incomplete");
-      }
-      if (cleanupError !== undefined && existsSync(lockPath)) state.locked = true;
-      else state.locked = false;
+      const cleanupError = state.locked
+        ? releaseConsumerRuntimeLock(lockPath, options.removeLock)
+        : undefined;
+      state.locked = cleanupError !== undefined;
       let faultError: unknown;
       try {
         fault("releaseConsumerLock");
@@ -1159,6 +1153,7 @@ export async function installConsumerNodeRuntimeOnFilesystem(input: {
   readonly verifySealedAggregate?: () => void;
   readonly removeLock?: (path: string) => void;
   readonly recordSchema?: RecordSchemaConfig;
+  readonly rebuild?: ConsumerRuntimeRebuild;
   readonly platform?: NodeJS.Platform;
 }): Promise<ConsumerNodeRuntimeInstallResult> {
   return installConsumerNodeRuntime({

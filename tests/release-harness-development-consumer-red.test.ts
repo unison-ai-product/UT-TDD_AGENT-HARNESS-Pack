@@ -1,6 +1,6 @@
 /**
  * issue #2117 (UTV4-FR-071 / UTV4-AC-084、親 #2066 slice A) Red tests。
- * (動的 oracle と 005。静的は tests/release-harness-development-red.test.ts。500 行の上限で分割)
+ * (動的 oracle と 005。静的は dev/tests/release-harness-development-red.test.ts。500 行の上限で分割)
  *
  * 範囲外 (control 裁定、2026-12-01):
  *   - 実 asset が `distribution package` 由来でないこと: L6 §8 未決 2 (Issue #2131)。Green の fixture で差し替える。

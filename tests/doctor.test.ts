@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildDoctorCheckDefinitionGroups } from "../src/doctor/check-definition-groups.ts";
 import {
@@ -72,7 +72,7 @@ import {
 } from "../src/doctor/index.ts";
 import { checkGateRunCoverage } from "../src/doctor/process-quality.ts";
 import { buildDoctorResult } from "../src/doctor/result.ts";
-import { analyzeGateRunCoverage, gateRunCoverageMessages } from "../src/lint/gate-run-coverage.ts";
+import * as gateRunCoverage from "../src/lint/gate-run-coverage.ts";
 import { CODEX_GIT_ROOT_PREFIX } from "../src/lint/hook-invocation.ts";
 import type { AgentSlotsDeps, Slot } from "../src/runtime/agent-slots.ts";
 import { BUILTIN_GITHUB_TEMPLATES } from "../src/setup/templates.ts";
@@ -93,6 +93,14 @@ const pointerPath = join("/repo", ".ut-tdd", "handover", "CURRENT.json");
 const slotStatePath = join("/repo", ".ut-tdd", "state", "agent-slots.json");
 const currentPlanPath = join("/repo", ".ut-tdd", "state", "current-plan");
 const digestDir = join("/repo", ".ut-tdd", "logs", "plan");
+
+const TYPED_SPEC_DEFINITIONS = "dev/docs/governance/vmodel-typed-spec-definitions.md";
+
+/** 親 directory も同じ 1 つの path から作る (移動の書き換えが両方に掛かる)。 */
+function fixtureFile(root: string, path: string): string {
+  mkdirSync(dirname(join(root, path)), { recursive: true });
+  return join(root, path);
+}
 
 describe("buildDoctorResult", () => {
   it("preserves leading messages, prefixes check messages, and fails closed on any failed check", () => {
@@ -169,10 +177,10 @@ describe("design-detection doctor aggregate", () => {
         finding_id: "finding:design-pair-orphan:pair-missing:doc",
         kind: "design-pair-orphan:pair-missing",
         severity: "error",
-        subject_id: "docs/design/harness/L1-requirements/functional.md",
+        subject_id: "dev/docs/design/harness/L1-requirements/functional.md",
         source: "vmodel-pair-freeze",
         status: "open",
-        evidence_path: "docs/design/harness/L1-requirements/functional.md",
+        evidence_path: "dev/docs/design/harness/L1-requirements/functional.md",
       },
     ];
 
@@ -311,6 +319,9 @@ function writeVerificationBandAudit(repoRoot: string): void {
 }
 
 describe("gate-run-coverage doctor", () => {
+  const { analyzeGateRunCoverage, gateRunCoverageMessages } = gateRunCoverage;
+  const joined = { workflowPlansWithoutGateRun: 0, orphanGateRuns: 0, invalidEvidenceFindings: 0 };
+
   it("analyzer reports both reciprocal projection omissions", () => {
     const result = analyzeGateRunCoverage({
       gateRuns: 1,
@@ -348,9 +359,7 @@ describe("gate-run-coverage doctor", () => {
     const result = analyzeGateRunCoverage({
       gateRuns: 2,
       workflowRuns: 2,
-      workflowPlansWithoutGateRun: 0,
-      orphanGateRuns: 0,
-      invalidEvidenceFindings: 0,
+      ...joined,
     });
 
     expect(result.ok).toBe(true);
@@ -361,9 +370,7 @@ describe("gate-run-coverage doctor", () => {
     const result = analyzeGateRunCoverage({
       gateRuns: 1,
       workflowRuns: 1,
-      workflowPlansWithoutGateRun: 0,
-      orphanGateRuns: 0,
-      invalidEvidenceFindings: 0,
+      ...joined,
     });
 
     expect(result.ok).toBe(true);
@@ -1067,13 +1074,13 @@ function codexWrapperParityFiles(root: string, overrides: Record<string, string>
         "return { stdin: intent.task, plan_id: intent.planId };",
       ].join("\n"),
       "src/runtime/adapter-policy.ts": 'export const CODEX_STDIN_ARGS = ["exec", "-"] as const;',
-      "tests/runtime-hook-entrypoints.test.ts": [
+      "dev/tests/runtime-hook-entrypoints.test.ts": [
         "ut-tdd codex --execute records the same session lifecycle through the adapter wrapper",
         "ut-tdd codex --task-file feeds file content through the same adapter wrapper",
         "ut-tdd codex records wrapper lifecycle without resolving a current PLAN",
       ].join("\n"),
-      "tests/runtime-adapter.test.ts": "U-ADAPTER-007\nU-ADAPTER-008",
-      "docs/test-design/harness/L7-unit-test-design.md": "U-ADAPTER-009",
+      "dev/tests/runtime-adapter.test.ts": "U-ADAPTER-007\nU-ADAPTER-008",
+      "dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md": "U-ADAPTER-009",
       ...overrides,
     }).map(([relativePath, text]) => [file(relativePath), text]),
   );
@@ -1566,24 +1573,20 @@ describe("runDoctor", () => {
   it("fails design doc cross integrity when a typed spec is defined by multiple docs", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-doctor-design-cross-"));
     try {
-      mkdirSync(join(root, "docs", "governance"), { recursive: true });
-      mkdirSync(join(root, "docs", "design", "harness", "L4-basic-design"), {
-        recursive: true,
-      });
       writeFileSync(
-        join(root, "docs", "governance", "vmodel-document-catalog.md"),
+        fixtureFile(root, "dev/docs/governance/vmodel-document-catalog.md"),
         [
           "# V-model document catalog",
           "",
           "| doc_type_id | layer | sub_doc | category | requirement_class | applicability | default_status | source_doc_family | authoring_source_path | projection_table | profile_controlled | skip_reason_required |",
           "|---|---|---|---|---|---|---|---|---|---|---|---|",
-          "| DOC-A | L4 | data | basic-design | core | in_scope | required | fixture | docs/design/harness/L4-basic-design/data.md | spec_defs | false | false |",
-          "| DOC-B | L4 | function | basic-design | core | in_scope | required | fixture | docs/design/harness/L4-basic-design/function.md | spec_defs | false | false |",
+          "| DOC-A | L4 | data | basic-design | core | in_scope | required | fixture | dev/docs/design/harness/L4-basic-design/data.md | spec_defs | false | false |",
+          "| DOC-B | L4 | function | basic-design | core | in_scope | required | fixture | dev/docs/design/harness/L4-basic-design/function.md | spec_defs | false | false |",
         ].join("\n"),
         "utf8",
       );
       writeFileSync(
-        join(root, "docs", "design", "harness", "L4-basic-design", "data.md"),
+        fixtureFile(root, "dev/docs/design/harness/L4-basic-design/data.md"),
         [
           "# A",
           "",
@@ -1597,7 +1600,7 @@ describe("runDoctor", () => {
         "utf8",
       );
       writeFileSync(
-        join(root, "docs", "design", "harness", "L4-basic-design", "function.md"),
+        fixtureFile(root, "dev/docs/design/harness/L4-basic-design/function.md"),
         [
           "# B",
           "",
@@ -1623,9 +1626,8 @@ describe("runDoctor", () => {
   it("fails typed spec trace closure when bidirectional trace or test backlink is missing", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-doctor-typed-spec-closure-"));
     try {
-      mkdirSync(join(root, "docs", "governance"), { recursive: true });
       writeFileSync(
-        join(root, "docs", "governance", "vmodel-typed-spec-definitions.md"),
+        fixtureFile(root, TYPED_SPEC_DEFINITIONS),
         [
           "# Typed spec bad closure",
           "",
@@ -1670,9 +1672,8 @@ describe("runDoctor", () => {
   it("fails typed spec ledger/body sync when body, ledger, or phase direction is invalid", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-doctor-typed-spec-ledger-"));
     try {
-      mkdirSync(join(root, "docs", "governance"), { recursive: true });
       writeFileSync(
-        join(root, "docs", "governance", "vmodel-typed-spec-definitions.md"),
+        fixtureFile(root, TYPED_SPEC_DEFINITIONS),
         [
           "# Typed spec bad ledger",
           "",
@@ -1698,8 +1699,8 @@ describe("runDoctor", () => {
           "| --- | --- | --- |",
           "| VMS-401 | docs/plans/PLAN-L6-401.md | L6 |",
           "| VMS-402 | docs/plans/PLAN-L7-402.md | L7 |",
-          "| TVMS-401 | docs/test-design/harness/L7-unit-test-design.md | L7 |",
-          "| TVMS-999 | docs/test-design/harness/L7-unit-test-design.md | L7 |",
+          "| TVMS-401 | dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md | L7 |",
+          "| TVMS-999 | dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md | L7 |",
           "",
           "VMS-401 has body substance.",
           "VMS-402 has body substance.",
@@ -1734,9 +1735,8 @@ describe("runDoctor", () => {
   it("fails typed spec owned artifact dispersal when declarations remain outside ledger sources", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-doctor-typed-spec-owned-"));
     try {
-      mkdirSync(join(root, "docs", "governance"), { recursive: true });
       writeFileSync(
-        join(root, "docs", "governance", "vmodel-typed-spec-definitions.md"),
+        fixtureFile(root, TYPED_SPEC_DEFINITIONS),
         [
           "# Typed spec ownership bad fixture",
           "",
@@ -1779,9 +1779,8 @@ describe("runDoctor", () => {
   it("fails typed spec phase/layer alignment when owner frontmatter does not match v_phase", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-doctor-typed-spec-phase-layer-"));
     try {
-      mkdirSync(join(root, "docs", "governance"), { recursive: true });
       writeFileSync(
-        join(root, "docs", "governance", "vmodel-typed-spec-definitions.md"),
+        fixtureFile(root, TYPED_SPEC_DEFINITIONS),
         [
           "---",
           "title: Typed spec phase layer bad fixture",
@@ -1800,7 +1799,7 @@ describe("runDoctor", () => {
           "",
           "| spec_id | ledger_sources | v_phase |",
           "| --- | --- | --- |",
-          "| VMS-701 | docs/governance/vmodel-typed-spec-definitions.md | L6 |",
+          "| VMS-701 | dev/docs/governance/vmodel-typed-spec-definitions.md | L6 |",
           "",
           "VMS-701 has body substance.",
         ].join("\n"),
@@ -1844,10 +1843,10 @@ describe("runDoctor", () => {
           "```yaml",
           "agent_contracts:",
           "  - contract_id: VAGENT-301",
-          "    target_path: docs/governance/vmodel-typed-spec-definitions.md",
+          "    target_path: dev/docs/governance/vmodel-typed-spec-definitions.md",
           "    defines: [VMS-301]",
           "    read_first:",
-          "      - docs/governance/vmodel-upgrade-schedule.md",
+          "      - dev/docs/governance/vmodel-upgrade-schedule.md",
           "    done_when:",
           "      - doctor:no-such-gate",
           "```",
@@ -1997,7 +1996,7 @@ describe("runDoctor", () => {
         deps({
           repoRoot: root,
           files: codexWrapperParityFiles(root, {
-            "tests/runtime-hook-entrypoints.test.ts": "Claude settings only",
+            "dev/tests/runtime-hook-entrypoints.test.ts": "Claude settings only",
           }),
         }),
       );
@@ -2094,7 +2093,6 @@ describe("runDoctor", () => {
     const checkIds = definitions.map((definition) => definition.id);
     const groupCheckIds = flattenedGroupDefinitions.map((definition) => definition.id);
     const outputIds = [...FULL_DOCTOR_OUTPUT_IDS];
-    expect(indexSource).toContain("resolveDoctorRunProfile");
     expect(indexSource).toContain("const profile = resolveDoctorRunProfile(options)");
     expect(indexSource).toContain('if (profile.invocation === "setup-smoke")');
     expect(indexSource).toContain(
@@ -2127,6 +2125,7 @@ describe("runDoctor", () => {
       "completion-and-readability",
       "source-trace",
       "dependency-and-db",
+      "review-dispatch",
       "workflow-and-final",
     ]);
     const expectedHardGates = [

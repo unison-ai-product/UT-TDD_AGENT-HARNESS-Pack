@@ -2,13 +2,11 @@ import { createHash } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
-  mkdtempSync,
   readdirSync,
   readFileSync,
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import type { MemoryEntry } from "../src/memory/index.ts";
@@ -30,6 +28,10 @@ import {
 } from "../src/runtime/claude-wake-generation-upgrade.ts";
 import { resolveProjectMemoryRoot } from "../src/runtime/project-memory-root.ts";
 import {
+  createWakeGenerationFixture,
+  removeWakeGenerationFixture,
+} from "./support/claude-wake-generation-fixture.ts";
+import {
   admitHistoricalFixturePayload,
   type ClaudeWakeUpgradeFixtureIdentity,
   fixtureIdentityMatches,
@@ -40,12 +42,8 @@ import { removeTestTree } from "./support/temp-tree.ts";
 const workspaceId = "a".repeat(64);
 const runtimeSourceRevision = "1".repeat(40);
 
-function fixture(): string {
-  return mkdtempSync(join(tmpdir(), "ut-tdd-claude-generation-upgrade-"));
-}
-
 function gitFixture(): string {
-  const root = fixture();
+  const root = createWakeGenerationFixture();
   ensureTrackedProjectIdentity(root, "fixture/claude-wake-generation");
   return root;
 }
@@ -98,7 +96,7 @@ describe("Claude wake generation rolling upgrade", () => {
   });
 
   it("U-CHSCHEMA-004 U-CHSCHEMA-007 U-CHSCHEMA-010: legacy marker is preserved as typed handoff and one generation becomes active", () => {
-    const root = fixture();
+    const root = createWakeGenerationFixture();
     try {
       writeFileSync(join(root, "old.generation"), "8992:1787797435601\n", "utf8");
       const activated = activateClaudeWakeGeneration({
@@ -127,12 +125,12 @@ describe("Claude wake generation rolling upgrade", () => {
         authorityEpoch: 1,
       });
     } finally {
-      removeTestTree(root);
+      removeWakeGenerationFixture(root);
     }
   });
 
   it("U-CHSCHEMA-003 U-CHSCHEMA-006 U-CHSCHEMA-008: multiple or foreign active generations fail closed before mutation", () => {
-    const root = fixture();
+    const root = createWakeGenerationFixture();
     try {
       for (const id of ["one", "two"]) {
         writeFileSync(
@@ -154,7 +152,7 @@ describe("Claude wake generation rolling upgrade", () => {
       ).toEqual({ ok: false, reason: "multiple_active_generations" });
       expect(readdirSync(root).sort()).toEqual(before);
 
-      removeTestTree(root);
+      removeWakeGenerationFixture(root);
       mkdirSync(root, { recursive: true });
       writeFileSync(
         join(root, "foreign.generation"),
@@ -173,12 +171,12 @@ describe("Claude wake generation rolling upgrade", () => {
       ).toEqual({ ok: false, reason: "foreign_workspace_generation" });
       expect(readdirSync(root)).toEqual(["foreign.generation"]);
     } finally {
-      removeTestTree(root);
+      removeWakeGenerationFixture(root);
     }
   });
 
   it("U-CHSCHEMA-005 U-CHSCHEMA-011: policy compatibility and current epoch/token are an AND gate", () => {
-    const root = fixture();
+    const root = createWakeGenerationFixture();
     try {
       const first = activateClaudeWakeGeneration({
         root,
@@ -224,12 +222,12 @@ describe("Claude wake generation rolling upgrade", () => {
         reason: "capability_policy_mismatch",
       });
     } finally {
-      removeTestTree(root);
+      removeWakeGenerationFixture(root);
     }
   });
 
   it("U-CHSCHEMA-009: interrupted activation rolls back before replay", () => {
-    const root = fixture();
+    const root = createWakeGenerationFixture();
     try {
       const first = activateClaudeWakeGeneration({
         root,
@@ -308,7 +306,7 @@ describe("Claude wake generation rolling upgrade", () => {
         "active",
       ]);
     } finally {
-      removeTestTree(root);
+      removeWakeGenerationFixture(root);
     }
   });
 
@@ -367,7 +365,7 @@ describe("Claude wake generation rolling upgrade", () => {
   it("U-CHSCHEMA-012 U-CHSCHEMA-013 U-CHSCHEMA-015 U-CHSCHEMA-016: captured claims remain immutable and claimed replay creates no inbox", async () => {
     const captureRoot = join(
       process.cwd(),
-      "tests",
+      "dev/tests",
       "fixtures",
       "claude-hook-schema-rolling-upgrade",
     );
@@ -426,7 +424,7 @@ describe("Claude wake generation rolling upgrade", () => {
       expect(replayPath.endsWith(".claim")).toBe(true);
       expect(existsSync(inbox) ? readdirSync(inbox) : []).toEqual(before);
     } finally {
-      removeTestTree(root);
+      removeWakeGenerationFixture(root);
     }
   });
 
@@ -487,7 +485,7 @@ describe("Claude wake generation rolling upgrade", () => {
       expect(readdirSync(join(runtime, "inbox"))).toHaveLength(1);
     } finally {
       clock.mockRestore();
-      removeTestTree(root);
+      removeWakeGenerationFixture(root);
     }
   });
 
@@ -496,7 +494,7 @@ describe("Claude wake generation rolling upgrade", () => {
       readFileSync(
         join(
           process.cwd(),
-          "tests",
+          "dev/tests",
           "fixtures",
           "claude-hook-schema-rolling-upgrade",
           "fixture-unclaimed-request.json",

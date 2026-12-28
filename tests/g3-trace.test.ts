@@ -22,11 +22,14 @@ import {
 import { removeTestTree } from "./support/temp-tree.ts";
 
 const G3_FIXTURE_DOCS = [
-  ["l1Functional", "docs/design/harness/L1-requirements/functional-requirements.md"],
-  ["l3Functional", "docs/design/harness/L3-functional/functional-requirements.md"],
-  ["l3BusinessDetail", "docs/design/harness/L3-functional/business-detail.md"],
-  ["l3NfrGrade", "docs/design/harness/L3-functional/nfr-grade.md"],
-  ["l12AcceptanceTest", "docs/test-design/harness/L12-acceptance-test-design.md"],
+  ["l1Functional", "dev/docs/design/harness/L1-requirements/functional-requirements.md"],
+  ["l3Functional", "dev/docs/design/harness/L3-functional/functional-requirements.md"],
+  ["l3BusinessDetail", "dev/docs/design/harness/L3-functional/business-detail.md"],
+  ["l3NfrGrade", "dev/docs/design/harness/L3-functional/nfr-grade.md"],
+  [
+    "l12AcceptanceTest",
+    "dev/docs/test-design/harness/L12-acceptance/L12-acceptance-test-design.md",
+  ],
 ] as const;
 const temporaryRoots: string[] = [];
 

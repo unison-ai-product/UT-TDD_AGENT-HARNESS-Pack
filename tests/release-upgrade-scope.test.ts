@@ -1,7 +1,7 @@
 /**
  * #2321: CANDIDATE-U-CIUPG-009 — PR の文書だけの変更で release-upgrade を省く判定 (fail-close)。
- * 契約: docs/design/harness/L6-function-design/release-harness-development.md §5.3、
- * docs/test-design/harness/L7-release-harness-development-test-design.md §5。
+ * 契約: dev/docs/design/harness/L6-function-design/release-harness-development.md §5.3、
+ * dev/docs/test-design/harness/L7-unit/L7-release-harness-development-test-design.md §5。
  * 期待値は literal で持つ。
  */
 import { spawnSync } from "node:child_process";
@@ -11,8 +11,12 @@ import { dirname, join } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { buildCleanDistributionPlan } from "../src/setup/distribution.ts";
 import { selectPackBuildInputs } from "../src/setup/pack-build-inputs.ts";
-import { RELEASE_UPGRADE_SKIP_PREFIXES, releaseUpgradeScope } from "../src/shared/change-lane.ts";
+import {
+  RELEASE_UPGRADE_SKIP_PREFIXES,
+  releaseUpgradeScope,
+} from "../src/shared/change-lane.ts";
 import { describe, expect, it } from "./support/hook-bounds.ts";
+import { FIXTURE_PACK_BUILD_INPUT_C1_NAMES } from "./support/pack-build-inputs-wiring-oracle.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 const ROOT = headSnapshotRoot();
@@ -46,18 +50,22 @@ function runScope(
     git(dir, "commit", "-q", "-m", "head", "--allow-empty");
     const head = git(dir, "rev-parse", "HEAD");
     const output = join(dir, "..", `out-${base}.txt`);
-    const result = spawnSync(process.execPath, [join(ROOT, "scripts/release-upgrade-scope.mjs")], {
-      cwd: dir,
-      encoding: "utf8",
-      env: {
-        ...process.env,
-        GITHUB_OUTPUT: output,
-        GITHUB_STEP_SUMMARY: "",
-        SCOPE_EVENT_NAME: eventName,
-        SCOPE_BASE_SHA: base,
-        SCOPE_HEAD_SHA: head,
+    const result = spawnSync(
+      process.execPath,
+      [join(ROOT, "dev/scripts/release-upgrade-scope.mjs")],
+      {
+        cwd: dir,
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          GITHUB_OUTPUT: output,
+          GITHUB_STEP_SUMMARY: "",
+          SCOPE_EVENT_NAME: eventName,
+          SCOPE_BASE_SHA: base,
+          SCOPE_HEAD_SHA: head,
+        },
       },
-    });
+    );
     expect(result.status).toBe(0);
     const text = readFileSync(output, "utf8");
     rmSync(output, { force: true });
@@ -132,15 +140,19 @@ describe("CANDIDATE-U-CIUPG-009 wiring: successful diff reaches the job output",
 describe("CANDIDATE-U-CIUPG-009: release-upgrade scope (fail-close)", () => {
   it("(a)(b) skips a PR that only changes non-shipped doc trees", () => {
     expect(
-      pr(["docs/design/harness/L6-function-design/x.md", "docs/test-design/harness/y.md"]).run,
+      pr(["dev/docs/design/harness/L6-function-design/x.md", "docs/test-design/harness/y.md"]).run,
     ).toBe(false);
     expect(pr(["docs/plans/z.md", "docs/archive/w.md"]).run).toBe(false);
+    // 再編後の新配置も同じ文書の tree。再編の変換が書き換えないよう、断片の結合で作る。
+    for (const prefix of RELEASE_UPGRADE_SKIP_PREFIXES) {
+      expect(pr([["dev", `${prefix}moved.md`].join("/")]).run, prefix).toBe(false);
+    }
   });
 
   it("(c)-(g) runs when any path may reach the Pack, or the diff is empty or unknown", () => {
-    const base = "docs/design/harness/L6-function-design/x.md";
+    const base = "dev/docs/design/harness/L6-function-design/x.md";
     for (const other of [
-      "docs/governance/vmodel-document-catalog.md",
+      "dev/docs/governance/vmodel-document-catalog.md",
       "docs/reference/pack-release-runbook.md",
       "docs/templates/vmodel/x.md",
       "docs/skills/x.md",
@@ -170,21 +182,12 @@ describe("CANDIDATE-U-CIUPG-009: release-upgrade scope (fail-close)", () => {
     expect(plan.excludedPaths).toEqual([...samples].sort());
     const inputs = selectPackBuildInputs(samples);
     expect(inputs.ok).toBe(false);
-    const valid = selectPackBuildInputs([
-      ...samples,
-      "docs/governance/node-toolchain-provenance.json",
-      "tsconfig.node.json",
-      "docs/governance/vmodel-document-catalog.md",
-      "docs/templates/vmodel/x.md",
-    ]);
+    const dynamicTemplate = "docs/templates/vmodel/x.md";
+    const expectedBuildInputs = [...FIXTURE_PACK_BUILD_INPUT_C1_NAMES, dynamicTemplate].sort();
+    const valid = selectPackBuildInputs([...samples, ...expectedBuildInputs]);
     expect(valid.ok).toBe(true);
     const selected = valid.ok ? valid.paths : [];
-    expect(selected).toEqual([
-      "docs/governance/node-toolchain-provenance.json",
-      "docs/governance/vmodel-document-catalog.md",
-      "docs/templates/vmodel/x.md",
-      "tsconfig.node.json",
-    ]);
+    expect(selected).toEqual(expectedBuildInputs);
     expect(selected.filter((path) => samples.includes(path))).toEqual([]);
     expect(RELEASE_UPGRADE_SKIP_PREFIXES).toEqual([
       "docs/design/harness/",
@@ -201,7 +204,7 @@ describe("CANDIDATE-U-CIUPG-009: release-upgrade scope (fail-close)", () => {
       const output = join(dir, "out.txt");
       const result = spawnSync(
         process.execPath,
-        [join(ROOT, "scripts/release-upgrade-scope.mjs")],
+        [join(ROOT, "dev/scripts/release-upgrade-scope.mjs")],
         {
           cwd: dir,
           encoding: "utf8",
@@ -242,8 +245,8 @@ describe("CANDIDATE-U-CIUPG-009: workflow wiring (#2321, step-level gating)", ()
     expect(scopeJob?.outputs?.run).toBe(`${DOLLAR}{{ steps.scope.outputs.run }}`);
     const step = scopeJob?.steps.find((s) => s.id === "scope");
     expect(step?.env?.SCOPE_EVENT_NAME).toBe(`${DOLLAR}{{ github.event_name }}`);
-    expect(step?.run).toContain("-f scripts/release-upgrade-scope.mjs");
-    expect(step?.run).toContain("node scripts/release-upgrade-scope.mjs");
+    expect(step?.run).toContain("-f dev/scripts/release-upgrade-scope.mjs");
+    expect(step?.run).toContain("node dev/scripts/release-upgrade-scope.mjs");
     expect(step?.run).toContain('echo "run=true" >> "$GITHUB_OUTPUT"');
   });
 

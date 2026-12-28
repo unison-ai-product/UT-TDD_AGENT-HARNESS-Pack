@@ -21,6 +21,12 @@ const codexSourceArgs = (id: (typeof CLAUDE_REQUIRED)[number]["id"]): readonly s
   return required.sourceArgs.map((arg) => arg.replace(/^\$\{CLAUDE_PROJECT_DIR\}\//, ""));
 };
 
+/**
+ * subagent の起動を捕まえる matcher。GUI 同梱の engine は `collaborationspawn_agent` を渡す
+ * (実測は codex-gui-lane-model-currency.md §2.2)。repo の hooks.json・配布用テンプレート・本検査で共有する。
+ */
+export const CODEX_AGENT_MATCHER = "collaborationspawn_agent|spawn_agent|spawn_agents_on_csv";
+
 // wrapper 形式 (setup 生成 .codex/hooks.json の正規形) は Claude 側 project-hook の
 // wrapper argv を構築時に共有する (単一定義源、PLAN-RECOVERY-06)。文字列複製ではなく
 // import 参照なので Claude/Codex の wrapper 配線は定義上分岐できない。
@@ -28,7 +34,7 @@ export const CODEX_REQUIRED = [
   {
     id: "agent-guard",
     event: "PreToolUse",
-    matcher: "spawn_agent|spawn_agents_on_csv",
+    matcher: CODEX_AGENT_MATCHER,
     commandParts: [".claude/hooks/agent-guard.ts"],
     sourceArgs: codexSourceArgs("agent-guard"),
     wrapperArgs: wrapperHookArgs("agent-guard"),

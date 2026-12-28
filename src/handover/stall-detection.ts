@@ -1,6 +1,6 @@
 /**
  * 滞留の検出 (UTV4-FR-083 / UTV4-AC-099、Issue #2073)。
- * 契約は docs/design/harness/L6-function-design/stall-detection.md (§3〜§7)。
+ * 契約は dev/docs/design/harness/L6-function-design/stall-detection.md (§3〜§7)。
  *
  * `detectStalls` は純粋関数である。GitHub と repo の記録だけを入力にし、fs・network・時計を読まない
  * (現在時刻は `nowMs` で受け取る)。状態を持たず、毎回入力から導く。

@@ -55,9 +55,12 @@ describe("parseDesignDocFrontmatter (U-SDSI-001..003)", () => {
       "---",
       "# body",
     ].join("\n");
-    const fm = parseDesignDocFrontmatter("docs/design/harness/L6-function-design/x.md", content);
+    const fm = parseDesignDocFrontmatter(
+      "dev/docs/design/harness/L6-function-design/x.md",
+      content,
+    );
     expect(fm).toEqual({
-      path: "docs/design/harness/L6-function-design/x.md",
+      path: "dev/docs/design/harness/L6-function-design/x.md",
       layer: "L6",
       subDoc: "function-spec",
       docType: undefined,
@@ -93,7 +96,7 @@ describe("analyzeSubDocSchemaIntegrity — doc↔schema leg (U-SDSI-006..010)", 
       baseInput({
         docs: [
           {
-            path: "docs/design/harness/L6-function-design/a.md",
+            path: "dev/docs/design/harness/L6-function-design/a.md",
             layer: "L6",
             subDoc: "function-spec",
           },
@@ -107,7 +110,7 @@ describe("analyzeSubDocSchemaIntegrity — doc↔schema leg (U-SDSI-006..010)", 
   it("U-SDSI-007: sub_doc 未宣言 (agent-slots.md 型) は undeclared_sub_doc violation", () => {
     const r = analyzeSubDocSchemaIntegrity(
       baseInput({
-        docs: [{ path: "docs/design/harness/L6-function-design/agent-slots.md", layer: "L6" }],
+        docs: [{ path: "dev/docs/design/harness/L6-function-design/agent-slots.md", layer: "L6" }],
       }),
     );
     const v = r.violations.find((x) => x.kind === "undeclared_sub_doc");
@@ -120,7 +123,7 @@ describe("analyzeSubDocSchemaIntegrity — doc↔schema leg (U-SDSI-006..010)", 
       baseInput({
         docs: [
           {
-            path: "docs/design/harness/L6-function-design/skill-index.md",
+            path: "dev/docs/design/harness/L6-function-design/skill-index.md",
             layer: "L6",
             subDoc: "skill-index",
           },
@@ -136,9 +139,9 @@ describe("analyzeSubDocSchemaIntegrity — doc↔schema leg (U-SDSI-006..010)", 
     const r = analyzeSubDocSchemaIntegrity(
       baseInput({
         docs: [
-          { path: "docs/design/harness/L2-screen/README.md", layer: "L2", docType: "index" },
+          { path: "dev/docs/design/harness/L2-screen/README.md", layer: "L2", docType: "index" },
           {
-            path: "docs/design/harness/L3-functional/roadmap.md",
+            path: "dev/docs/design/harness/L3-functional/roadmap.md",
             layer: "L3",
             docType: "verification-roadmap",
           },
@@ -151,7 +154,7 @@ describe("analyzeSubDocSchemaIntegrity — doc↔schema leg (U-SDSI-006..010)", 
 
   it("U-SDSI-010: layer が VALID_SUB_DOCS 対象外 (L10 等) の doc は無視される", () => {
     const r = analyzeSubDocSchemaIntegrity(
-      baseInput({ docs: [{ path: "docs/design/harness/L10-ux/visual-design.md", layer: "L10" }] }),
+      baseInput({ docs: [{ path: "docs/design/harness/L10-ux/visual-design.md", layer: "L10" }] }), // v3.1 の番号のまま残す経過措置の path (O-08)
     );
     expect(r.checked).toBe(0);
     expect(r.violations).toEqual([]);
@@ -234,10 +237,10 @@ describe("loadSubDocSchemaIntegrityInput real repo (U-SDSI-017..019)", () => {
   it("U-SDSI-019: L6-function-design 配下の旧 bespoke sub_doc (skill-index 等) は現在 function-spec に統一されている", () => {
     const input = loadSubDocSchemaIntegrityInput(headSnapshotRoot());
     const targets = [
-      "docs/design/harness/L6-function-design/agent-slots.md",
-      "docs/design/harness/L6-function-design/skill-index.md",
-      "docs/design/harness/L6-function-design/governance-enforcement.md",
-      "docs/design/harness/L6-function-design/memory.md",
+      "dev/docs/design/harness/L6-function-design/agent-slots.md",
+      "dev/docs/design/harness/L6-function-design/skill-index.md",
+      "dev/docs/design/harness/L6-function-design/governance-enforcement.md",
+      "dev/docs/design/harness/L6-function-design/memory.md",
     ];
     for (const path of targets) {
       const doc = input.docs.find((d) => d.path === path);

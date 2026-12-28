@@ -1,6 +1,9 @@
 import { appendFileSync, existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { PolicyGateDecision } from "../github/policy-guard-review.ts";
+import { pickReviewAuthorship, type ReviewFamily } from "../shared/review-family.ts";
 import type { BaselinePreview } from "./baseline-preview.ts";
+import type { EvidenceTier } from "./merge-evidence-tier.ts";
 import {
   analyzeReviewDispatch,
   type ReviewDispatchEntry,
@@ -12,6 +15,7 @@ import { reviewInputRoots } from "./review-input-roots.ts";
 import {
   type AdmissionIdentity,
   createGhPrMergePorts,
+  draftConflictDenyReasons,
   type GhPrMergePorts,
   type MergeGateFacts,
 } from "./review-merge-github.ts";
@@ -23,7 +27,10 @@ export { createGhPrMergePorts };
 export interface AuthorizedReviewEntry {
   memoryId: string;
   reviewRevision: string;
-  reviewerFamily: "claude" | "codex";
+  reviewerFamily: ReviewFamily;
+  /** tier の導出に使う author の族 (Issue #2473)。欠ければ tier は導けず deny される。 */
+  authorFamily?: ReviewFamily;
+  coAuthorFamilies?: readonly ReviewFamily[];
 }
 
 export interface MergeGateDecision {
@@ -34,6 +41,8 @@ export interface MergeGateDecision {
   state: string | null;
   reasons: string[];
   authorizedEntry: AuthorizedReviewEntry | null;
+  /** current exact HEAD の全 review entry。Issue #1337 の gate が同じ集合を評価する。 */
+  entriesForHead: ReviewDispatchEntry[];
 }
 
 export interface MergeExecutionReceipt {
@@ -49,6 +58,8 @@ export interface MergeExecutionReceipt {
   admitter: string | null;
   /** author = admitter なら true (印)。author / admitter のどちらかが不明なら "unknown"。 */
   selfAdmission: boolean | "unknown";
+  /** 判定に使った review の evidence tier。導けなかった deny の receipt は null。 */
+  evidenceTier: EvidenceTier | null;
   preview?: MergeResultPreview;
 }
 
@@ -164,6 +175,8 @@ export function evaluateMergeGate(input: {
   receipts: ReviewReceipt[];
   facts: MergeGateFacts;
   now: string;
+  /** Harness Policy Guard 段 B (#2556) の判定。拒否理由を既存の列へ足す (L6 §7)。 */
+  policy?: PolicyGateDecision;
 }): MergeGateDecision {
   const headSha = input.facts.headSha;
   if (input.facts.pr !== input.pr) {
@@ -175,6 +188,7 @@ export function evaluateMergeGate(input: {
       state: null,
       reasons: ["pr_mismatch"],
       authorizedEntry: null,
+      entriesForHead: [],
     };
   }
   if (headSha !== input.facts.evaluatedHeadSha) {
@@ -186,6 +200,7 @@ export function evaluateMergeGate(input: {
       state: "breach",
       reasons: ["head_mismatch"],
       authorizedEntry: null,
+      entriesForHead: [],
     };
   }
 
@@ -211,6 +226,7 @@ export function evaluateMergeGate(input: {
           memoryId: candidate.memoryId,
           reviewRevision: candidate.reviewRevision,
           reviewerFamily: candidate.reviewerFamily,
+          ...pickReviewAuthorship(candidate),
         }
       : null;
   // D1 の result/diagnostics は監査用に全履歴を保持する。D2-B は exact current HEAD の
@@ -221,6 +237,8 @@ export function evaluateMergeGate(input: {
     (diagnostic) =>
       diagnostic.includes(receiptIdentity) || diagnostic.endsWith(observationIdentity),
   );
+  if (input.policy && !input.policy.ok) reasons.push(...input.policy.reasons);
+  reasons.push(...draftConflictDenyReasons(input.facts));
   if (entriesForHead.length === 0) {
     reasons.push("no_request_for_current_head");
     return {
@@ -231,6 +249,7 @@ export function evaluateMergeGate(input: {
       state: "breach",
       reasons,
       authorizedEntry: null,
+      entriesForHead,
     };
   }
   if (entriesForHead.some((candidate) => candidate.verdict == null)) {
@@ -257,6 +276,7 @@ export function evaluateMergeGate(input: {
       state: entry.state,
       reasons: [...new Set(reasons)].sort(),
       authorizedEntry,
+      entriesForHead,
     };
   }
   return {
@@ -267,6 +287,7 @@ export function evaluateMergeGate(input: {
     state: entry.state,
     reasons: [],
     authorizedEntry,
+    entriesForHead,
   };
 }
 
@@ -284,6 +305,7 @@ export function makeResult(input: {
   timestamp: string;
   authorizedEntry?: AuthorizedReviewEntry | null;
   admission?: AdmissionMark;
+  evidenceTier?: EvidenceTier | null;
   preview?: MergeResultPreview;
 }): PrMergeResult {
   const {
@@ -292,6 +314,7 @@ export function makeResult(input: {
     timestamp,
     authorizedEntry = null,
     admission = UNKNOWN_ADMISSION,
+    evidenceTier = null,
     preview,
   } = input;
   const receipt: MergeExecutionReceipt = {
@@ -305,6 +328,7 @@ export function makeResult(input: {
     authorizedEntry,
     admitter: admission.admitter,
     selfAdmission: admission.selfAdmission,
+    evidenceTier,
     ...(preview === undefined ? {} : { preview }),
   };
   try {

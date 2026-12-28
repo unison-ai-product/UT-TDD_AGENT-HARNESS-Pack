@@ -13,7 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { describe, expect, it, vi } from "vitest";
-import { checkDbProjectionIngestion, checkDesignDetection } from "../src/doctor/db-projection.ts";
+import * as dbProjection from "../src/doctor/db-projection.ts";
 import { checkGateRunCoverage } from "../src/doctor/process-quality.ts";
 import { analyzeDbCurrency, dbCurrencyMessages } from "../src/lint/db-currency.ts";
 import { defaultHarnessDbPath } from "../src/state-db/index.ts";
@@ -835,8 +835,7 @@ describe("db-currency lint", () => {
 
   it("U-TOKSTOP-001: Stop refresh does not scan runtime token sessions", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-stop-no-token-scan-"));
-    tokenScans.all.mockClear();
-    tokenScans.repoScoped.mockClear();
+    for (const scan of Object.values(tokenScans)) scan.mockClear();
     try {
       mkdirSync(join(root, "docs"));
       const result = refreshHarnessDbOnStop({ repoRoot: root, vacuum: () => ({ ran: false }) });
@@ -849,8 +848,8 @@ describe("db-currency lint", () => {
   });
 
   it("U-TOKSTOP-002: doctor rebuild paths do not scan runtime token sessions", () => {
-    tokenScans.all.mockClear();
-    tokenScans.repoScoped.mockClear();
+    for (const scan of Object.values(tokenScans)) scan.mockClear();
+    const { checkDbProjectionIngestion, checkDesignDetection } = dbProjection;
     for (const check of [checkDbProjectionIngestion, checkDesignDetection, checkGateRunCoverage]) {
       const root = mkdtempSync(join(tmpdir(), "ut-tdd-doctor-no-token-scan-"));
       try {

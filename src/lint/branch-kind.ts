@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
+import { logicalName } from "../shared/logical-scan.ts";
 import { loadChangedFiles } from "./change-impact.ts";
 import { normalizePath } from "./shared.ts";
 
@@ -97,7 +98,10 @@ export function analyzeBranchKind(input: BranchKindInput): BranchKindResult {
   const findings: BranchKindFinding[] = [];
 
   if (kind === "docs" || kind === "chore") {
-    const touchesSkillDocs = changedPaths.some((p) => /^(?:skills|docs\/skills)\/.+\.md$/.test(p));
+    const skillRoots = ["product/parts/skills/", "docs/skills/"].map(logicalName);
+    const touchesSkillDocs = changedPaths
+      .map(logicalName)
+      .some((p) => p.endsWith(".md") && skillRoots.some((root) => p.startsWith(root)));
     if (touchesSkillDocs && plans.length === 0) {
       findings.push({
         code: "skill_doc_plan_missing",

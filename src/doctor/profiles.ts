@@ -78,6 +78,8 @@ export const FULL_DOCTOR_OUTPUT_IDS = [
   "coding-rules",
   "design-language",
   "design-doc-owner",
+  "raci-table",
+  "dependency-registry",
   "ddd-tdd-rules",
   "runtime-portability",
   "import-specifier",
@@ -92,6 +94,7 @@ export const FULL_DOCTOR_OUTPUT_IDS = [
   "rule-automation-closure",
   "drive-model-passage",
   "db-currency",
+  "schema-inventory",
   "gate-run-coverage",
   "fr-roadmap-coverage",
   "telemetry-closure",
@@ -155,6 +158,7 @@ export const FULL_DOCTOR_OUTPUT_IDS = [
   "frontend-design-coverage",
   "handover-prose",
   "advisory-strict-gate-aging",
+  "review-dispatch-orphan",
 ] as const;
 
 export const TOOLCHAIN_DOCTOR_OUTPUT_IDS = ["toolchain-pin", "claude-version-floor"] as const;

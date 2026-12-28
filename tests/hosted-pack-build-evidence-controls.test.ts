@@ -17,14 +17,19 @@ describe("U-HPR-025 fixture and independent evidence controls", () => {
   });
   afterAll(() => disposeHostedBuildInputFixture(fixture));
 
-  it("uses real C1/C2 and verifies four committed blobs with the production checker", async () => {
+  it("uses real C1/C2 and verifies every selected committed blob with the production checker", async () => {
     expect(gitTextTrimmed(fixture.packRepository, ["rev-parse", `${fixture.packC2Sha}^`])).toBe(
       fixture.packC1Sha,
     );
-    expect(fixture.expected).toHaveLength(4);
+    expect(fixture.expected).toHaveLength(fixture.mappings.length);
     for (const row of fixture.expected) {
+      const mapping = fixture.mappings.find(({ c1Name }) => c1Name === row.path);
+      if (!mapping) throw new Error(`fixture mapping missing for ${row.path}`);
       expect(
-        gitTextTrimmed(fixture.sourceRepository, ["rev-parse", `${fixture.sourceSha}:${row.path}`]),
+        gitTextTrimmed(fixture.sourceRepository, [
+          "rev-parse",
+          `${fixture.sourceSha}:${mapping.sourcePath}`,
+        ]),
       ).toBe(row.sourceOid);
       expect(
         gitTextTrimmed(fixture.packRepository, ["rev-parse", `${fixture.packC1Sha}:${row.path}`]),
@@ -41,7 +46,7 @@ describe("U-HPR-025 fixture and independent evidence controls", () => {
       ok: true,
       sourceSha: fixture.sourceSha,
       packC1Sha: fixture.packC1Sha,
-      count: 4,
+      count: fixture.expected.length,
       paths: fixture.expected,
     });
   });

@@ -5,8 +5,8 @@ source_id: [ZIP-DOC-049]
 source_entries:
   - zip_entry: "vmodel-docgen-clean/templates/49_AI成果物検証設計.yaml"
     sha256: "sha256:526706f2fe6185a179ebf289982ee4059491339a0684a5ad7b53cacc6fa11fcf"
-disposition: "merge → docs/process/vmodel-contract.yaml"
-port_index: docs/templates/vmodel/README.md
+disposition: "merge → dev/docs/process/vmodel-contract.yaml"
+port_index: product/parts/templates/README.md
 issue: <Issue 番号>
 ---
 

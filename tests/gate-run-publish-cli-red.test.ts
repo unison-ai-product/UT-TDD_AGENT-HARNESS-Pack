@@ -17,7 +17,9 @@ type Entry =
 
 const snapshotRoot = process.cwd();
 const cliPath = join(snapshotRoot, "src", "cli.ts");
-const preloadUrl = pathToFileURL(join(snapshotRoot, "tests/support/gate-publish-preload.mjs")).href;
+const preloadUrl = pathToFileURL(
+  join(snapshotRoot, "dev/tests/support/gate-publish-preload.mjs"),
+).href;
 const warning = "gate run evidence write failed";
 
 function runGate(root: string, scenario: Scenario, approved: boolean, json: boolean) {

@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { parseCommitFileSubjects, parseGitLogSubjects } from "../src/github/guard-commit-range.ts";
+import {
+  parseCommitFileSubjects,
+  parseGitLogSubjects,
+} from "../src/github/guard-commit-range.ts";
 import {
   buildReleasePublicationPlan,
   evaluateGithubOpsGuard,

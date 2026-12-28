@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 import { detachLinksBeforeRemove } from "../runtime/safe-remove.ts";
@@ -29,6 +29,12 @@ export interface BaselinePreview {
 
 export interface PreviewGate {
   name: string;
+  /**
+   * gate が読む repo 相対 path (ディレクトリは末尾 `/`)。全 gate が宣言したときだけ、
+   * preview はその和集合だけを展開する (sparse)。1 つでも未宣言なら全展開に倒す。
+   * 宣言外の path は作業木に無いので、読む gate は読めない入力として fail-close する。
+   */
+  sparsePaths?: readonly string[];
   check: (repoRoot: string) => {
     ok: boolean;
     findings: readonly BaselinePreviewFinding[];
@@ -122,6 +128,53 @@ function isRegisteredWorktree(repoRoot: string, previewPath: string): boolean {
     .some((line) => resolve(line.slice("worktree ".length)).toLowerCase() === expected);
 }
 
+const SPARSE_UNSAFE = /[*?[\]!#\\\s]/;
+
+/** 全 gate が sparsePaths を宣言していれば、その和集合の sparse-checkout パターンを返す。 */
+export function previewSparsePatterns(gates: readonly PreviewGate[]): string[] | null {
+  if (gates.length === 0 || gates.some((gate) => gate.sparsePaths === undefined)) return null;
+  const patterns = new Set<string>();
+  for (const gate of gates) {
+    for (const path of gate.sparsePaths ?? []) {
+      if (path === "" || path.startsWith("/") || SPARSE_UNSAFE.test(path)) {
+        throw new Error("preview_sparse_path_invalid");
+      }
+      patterns.add(`/${path}`);
+    }
+  }
+  return [...patterns].sort();
+}
+
+/** 合成 commit を previewPath へ展開する。sparse なら gate が読む path だけを作業木に出す。 */
+function checkoutPreview(input: {
+  repoRoot: string;
+  previewPath: string;
+  commitSha: string;
+  patterns: readonly string[] | null;
+  onRegistered: () => void;
+}): void {
+  const { repoRoot, previewPath, commitSha, patterns, onRegistered } = input;
+  const addArgs = ["worktree", "add", "-q", "--detach"];
+  const limit = { step: "worktree_add", timeout: GIT_TIMEOUT_MS.worktreeAdd };
+  if (patterns === null) {
+    git(repoRoot, [...addArgs, previewPath, commitSha], limit);
+    onRegistered();
+    return;
+  }
+  git(repoRoot, [...addArgs, "--no-checkout", previewPath, commitSha], limit);
+  onRegistered();
+  // config を書き換えず、この worktree 専用の info/sparse-checkout と -c だけで絞る。
+  const listed = git(previewPath, ["rev-parse", "--git-path", "info/sparse-checkout"]).trim();
+  const file = resolve(previewPath, listed);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, `${patterns.join("\n")}\n`, "utf8");
+  git(
+    previewPath,
+    ["-c", "core.sparseCheckout=true", "-c", "core.sparseCheckoutCone=false", "checkout", "-q"],
+    { step: "preview_checkout", timeout: GIT_TIMEOUT_MS.local },
+  );
+}
+
 function normalizeFindings(value: unknown): BaselinePreviewFinding[] {
   if (!Array.isArray(value)) throw new Error("baseline_gate_findings_invalid");
   return value.map((finding) => {
@@ -197,7 +250,10 @@ export function cleanupPreviewWorktree(
   }
   if (safeToDelete) {
     try {
-      git(repoRoot, ["worktree", "remove", "--force", previewPath]);
+      git(repoRoot, ["worktree", "remove", "--force", previewPath], {
+        step: "worktree_remove",
+        timeout: GIT_TIMEOUT_MS.worktreeRemove,
+      });
     } catch (error) {
       // A failed add can leave an owned directory that was never registered.
       // In that case remove reports the expected absence; directory removal
@@ -289,11 +345,15 @@ function calculateBaselinePreview(
     state.candidatePreview = preview;
     state.previewPath = ownedPreviewPath(input.repoRoot, input.pr);
     emitMergeProgress("preview-checkout", state.previewPath);
-    git(input.repoRoot, ["worktree", "add", "-q", "--detach", state.previewPath, commitSha], {
-      step: "worktree_add",
-      timeout: GIT_TIMEOUT_MS.worktreeAdd,
+    checkoutPreview({
+      repoRoot: input.repoRoot,
+      previewPath: state.previewPath,
+      commitSha,
+      patterns: previewSparsePatterns(input.gates),
+      onRegistered: () => {
+        state.registered = true;
+      },
     });
-    state.registered = true;
     emitMergeProgress("gate-check", input.gates.map((gate) => gate.name).join(","));
     return { preview, reason: evaluatePreviewGates(state.previewPath, input.gates, preview) };
   } catch (error) {

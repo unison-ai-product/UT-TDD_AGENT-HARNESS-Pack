@@ -8,8 +8,8 @@ source_entries:
     sha256: "sha256:79ae4da77c3e311bee78b87193cf0e5062a5cf3c6afede94548c9ed161a4334f"
   - zip_entry: "vmodel-docgen-clean/templates/21_ログ・トレース設計書.yaml"
     sha256: "sha256:760f9e471cdb470727b0b6ad970cb539a0a9cfc1f130e2b8f608f7bf0083ac87"
-disposition_target: "docs/process/evidence/g13-post-deploy-verification-design.md"
-pair_artifact: docs/test-design/harness/L7-release-consumer-dev-start-test-design.md
+disposition_target: "dev/docs/process/evidence/g13-post-deploy-verification-design.md"
+pair_artifact: dev/docs/test-design/harness/L7-unit/L7-release-consumer-dev-start-test-design.md
 issue: <Issue 番号>
 ---
 

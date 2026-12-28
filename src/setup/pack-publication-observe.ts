@@ -1,6 +1,6 @@
 import type { PackPublicationObservation } from "./pack-publication-staging.ts";
 
-// Stub (issue #1894 Red): 契約は docs/design/harness/L6-function-design/pack-publication-audit-wiring.md §3.4。
+// Stub (issue #1894 Red): 契約は dev/docs/design/harness/L6-function-design/pack-publication-audit-wiring.md §3.4。
 // Green が git ls-tree / git cat-file --batch による観測を実装するまで、観測できないものとして fail-close する。
 
 export interface PackPublicationGitResult {

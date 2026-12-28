@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { Command } from "commander";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { registerDelegationCommands } from "../src/cli/delegation.ts";
@@ -18,16 +18,19 @@ import {
   type ReviewAttestationRequest,
 } from "../src/feedback/review-attestation.ts";
 import { runPrMerge } from "../src/feedback/review-merge-gate.ts";
-import { REVIEW_VERDICT_FILE_ENV } from "../src/feedback/review-verdict-contract.ts";
 import {
   beginReviewAttempt,
   readReviewCustodyAudit,
 } from "../src/feedback/review-verdict-custody.ts";
+import { noGuardFacts, openPrFacts } from "./fixtures/merge-ports.ts";
+import { LIST_A, memoryPorts, refreshedOutput } from "./support/codex-model-fixture.ts";
+import { passingReviewer, type SpawnCall, type SpawnResult } from "./support/passing-reviewer.ts";
+import { useFakeProviderBins, withReviewHome } from "./support/review-home-fixture.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 // issue #1600: review request は入口の検査をすべて終えてから custody へ書く。
-// 契約: docs/design/harness/L6-function-design/review-request-admission.md
-// oracle: docs/test-design/harness/L7-review-request-admission-test-design.md
+// 契約: dev/docs/design/harness/L6-function-design/review-request-admission.md
+// oracle: dev/docs/test-design/harness/L7-unit/L7-review-request-admission-test-design.md
 // Red は未実装の admitReviewRequest ではなく、既存の委譲 CLI の観測可能な挙動 (custody に残る
 // file と stderr の reason) で表す。module の import 失敗では Red にならない。
 
@@ -59,42 +62,6 @@ interface CliResult {
   spawnCalls: number;
 }
 
-type SpawnResult = { status: number | null; signal: null; error?: Error };
-interface SpawnCall {
-  args: readonly string[];
-  input?: unknown;
-  env?: NodeJS.ProcessEnv;
-}
-
-const ENVELOPE_KEYS = [
-  "schema_version",
-  "request_digest",
-  "attempt",
-  "pr",
-  "exact_head",
-  "review_revision",
-  "reviewer_provider",
-  "reviewer_model",
-  "invocation_nonce",
-];
-
-// 正しい reviewer の代役: 委譲された task に注入された custody envelope をそのまま verdict file の
-// 先頭へ書き写し、VERDICT: PASS を続ける。投影 (receipt の発行) は CLI 側の正規の手順が行う。
-const passingReviewer = (call: SpawnCall): SpawnResult => {
-  const text = [...call.args, String(call.input ?? "")].join("\n");
-  const lines: string[] = [];
-  for (const key of ENVELOPE_KEYS) {
-    const match = new RegExp(`^\\W*${key}:[ \\t]*(\\S+)`, "m").exec(text);
-    if (!match) return { status: 1, signal: null };
-    lines.push(`${key}: ${match[1]}`);
-  }
-  const verdictFile = call.env?.[REVIEW_VERDICT_FILE_ENV];
-  if (!verdictFile) return { status: 1, signal: null };
-  mkdirSync(dirname(verdictFile), { recursive: true });
-  writeFileSync(verdictFile, `${lines.join("\n")}\nVERDICT: PASS\n`, "utf8");
-  return { status: 0, signal: null };
-};
-
 const okSpawn = (): SpawnResult => ({ status: 0, signal: null });
 const failLaunch = (): SpawnResult => ({
   status: null,
@@ -108,6 +75,9 @@ beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), "ut-tdd-rvadm-"));
   // custody の audit は git common dir を通して読むため、tmp repo は git repo にする。
   execFileSync("git", ["init", "-q"], { cwd: root, windowsHide: true });
+  // strict review は private memory の保存先 (一時 home) と reviewer の解決先 (fake) を要する。実環境に依存させない。
+  withReviewHome(root);
+  useFakeProviderBins();
 });
 
 afterEach(() => {
@@ -132,6 +102,7 @@ function runCli(
     taskFileOptionDescription: "read task text from file",
     writeHandoverWarnings: () => {},
     now: () => NOW,
+    codexModelPorts: memoryPorts({ outputs: [refreshedOutput(LIST_A)] }),
     spawnSync: (_command, args, options) => {
       spawnCalls += 1;
       return spawn({
@@ -141,8 +112,7 @@ function runCli(
       });
     },
   });
-  const stderr: string[] = [];
-  const stdout: string[] = [];
+  const [stderr, stdout]: string[][] = [[], []];
   const cwd = vi.spyOn(process, "cwd").mockReturnValue(root);
   const errSpy = vi.spyOn(process.stderr, "write").mockImplementation((chunk) => {
     stderr.push(String(chunk));
@@ -219,14 +189,9 @@ function gate(head = HEAD) {
     now: () => "2026-11-11T02:00:00.000Z",
     ports: {
       readAdmission: () => ({ author: "alice", admitter: "bob" }),
-      readHoldFacts: () => ({ prLabels: [], issues: [], unreadable: [], labelsReadable: true }),
-      getPullRequest: () => ({
-        pr: PR,
-        headSha: head,
-        evaluatedHeadSha: head,
-        state: "OPEN",
-        checksGreen: true,
-      }),
+      ...noGuardFacts,
+      getPullRequestChanges: () => [],
+      getPullRequest: () => openPrFacts(PR, head),
       mergePullRequest: () => undefined,
       checkBaselineConflict: () => null,
     },

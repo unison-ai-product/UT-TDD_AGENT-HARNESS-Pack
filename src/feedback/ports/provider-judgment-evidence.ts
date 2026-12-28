@@ -1,4 +1,6 @@
-export type ProviderFamily = "claude" | "codex";
+import type { ReviewFamily } from "../../shared/review-family.ts";
+
+export type ProviderFamily = ReviewFamily;
 
 /** D3a custody が実 spawn から検証した invocation fact。 */
 export interface VerifiedProviderInvocation extends ProviderJudgmentAttemptIdentity {
@@ -15,6 +17,7 @@ export interface ProviderJudgmentAttemptIdentity {
   readonly reviewRevision: string;
   readonly attempt: number;
   readonly authorFamily: ProviderFamily;
+  readonly coAuthorFamilies?: readonly ProviderFamily[];
   readonly invocationNonce: string;
 }
 

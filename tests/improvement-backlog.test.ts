@@ -72,7 +72,7 @@ describe("improvement backlog (作業ログ → 機能化 pipeline)", () => {
   it("lower-layer Reverse backprop rows require machine-readable classification fields", () => {
     const md = [
       "## §1 backlog",
-      "| ID | 隕ｳ貂ｬ譌･ | 譁・ц | 荳榊ｙ繝ｻ謾ｹ蝟・| 閾ｪ蜍募喧蛟呵｣・| status | 邏蝉ｻ倥￠ |",
+      "| ID | \u9695\uff73\u8c82\uff6c\u8b4c\uff65 | \u8b41\u30fb\u0446 | \u8373\u698a\uff59\u7e5d\uff7b\u8b3e\uff79\u875f\u30fb| \u95be\uff6a\u870d\u52df\u55a7\u86df\u5475\uff63\u30fb| status | \u908f\u8749\uff7b\u5025\uffe0 |",
       "|---|---|---|---|---|---|---|",
       "| **IMP-201** | 2026-06-22 | A-123 lower-layer Reverse back-propagation | 下位 L で追加・改善起票を発見しても分類が無い。 | lint | observed | future lint |",
     ].join("\n");
@@ -106,7 +106,7 @@ describe("improvement backlog (作業ログ → 機能化 pipeline)", () => {
     ].join("");
     const md = [
       "## §1 backlog",
-      "| ID | 隕ｳ貂ｬ譌･ | 譁・ц | 荳榊ｙ繝ｻ謾ｹ蝟・| 閾ｪ蜍募喧蛟呵｣・| status | 邏蝉ｻ倥￠ |",
+      "| ID | \u9695\uff73\u8c82\uff6c\u8b4c\uff65 | \u8b41\u30fb\u0446 | \u8373\u698a\uff59\u7e5d\uff7b\u8b3e\uff79\u875f\u30fb| \u95be\uff6a\u870d\u52df\u55a7\u86df\u5475\uff63\u30fb| status | \u908f\u8749\uff7b\u5025\uffe0 |",
       "|---|---|---|---|---|---|---|",
       `| **IMP-202** | 2026-06-22 | A-123 lower-layer Reverse back-propagation | ${issue} | lint | observed | future lint |`,
     ].join("\n");

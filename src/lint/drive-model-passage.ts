@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { logicalDocPath } from "../shared/logical-scan.ts";
 
 export interface DriveModelPassageDoc {
   file: string;
@@ -136,7 +137,10 @@ export function analyzeDriveModelPassage(docs: DriveModelPassageDoc[]): DriveMod
 export function loadDriveModelPassageDocs(
   repoRoot: string = process.cwd(),
 ): DriveModelPassageDoc[] {
-  const file = "docs/design/harness/L3-functional/upstream-schedule-reconciliation.md";
+  const file = logicalDocPath(
+    repoRoot,
+    "dev/docs/design/harness/L3-functional/upstream-schedule-reconciliation.md",
+  );
   const target = join(repoRoot, ...file.split("/"));
   if (!existsSync(target)) return [];
   return [

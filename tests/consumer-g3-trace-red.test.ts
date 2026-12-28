@@ -5,8 +5,10 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { evaluateStaticGate } from "../src/gate/static.ts";
 import * as consumerTrace from "../src/lint/consumer-trace.ts";
 import { lintG3Trace } from "../src/lint/g3-trace.ts";
+import { logicalName } from "../src/shared/logical-scan.ts";
 import { writeFixtureDoc } from "./support/consumer-g1-screen-fixtures.ts";
 import { createTraceGateFixture } from "./support/g1-g3-trace-fixture.ts";
+import { placedRepoPath } from "./support/placed-repo-path.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
@@ -47,11 +49,11 @@ const TEMPLATE_SLOTS = [
   },
 ] as const;
 const HARNESS_PATHS = [
-  "docs/design/harness/L1-requirements/functional-requirements.md",
-  "docs/design/harness/L3-functional/functional-requirements.md",
-  "docs/design/harness/L3-functional/business-detail.md",
-  "docs/design/harness/L3-functional/nfr-grade.md",
-  "docs/test-design/harness/L12-acceptance-test-design.md",
+  "dev/docs/design/harness/L1-requirements/functional-requirements.md",
+  "dev/docs/design/harness/L3-functional/functional-requirements.md",
+  "dev/docs/design/harness/L3-functional/business-detail.md",
+  "dev/docs/design/harness/L3-functional/nfr-grade.md",
+  "dev/docs/test-design/harness/L12-acceptance/L12-acceptance-test-design.md",
 ] as const;
 const SUCCESS = {
   ok: true,
@@ -133,7 +135,10 @@ function readBase(): Map<string, string> {
     TEMPLATE_SLOTS.map(({ path, template, heading, rows }) => [
       path,
       addRows(
-        readFileSync(join(snapshot, "docs/templates/vmodel", template), "utf8"),
+        readFileSync(
+          join(snapshot, placedRepoPath(snapshot, `docs/templates/vmodel/${template}`)),
+          "utf8",
+        ),
         heading,
         rows,
       ),
@@ -277,14 +282,14 @@ describe("consumer G3-trace document absence (issue #972)", () => {
     expect(lintG3Trace(fixtureHarness(path))).toEqual({
       ok: false,
       messages: [
-        `g3-trace - violation: required docs could not be read (Error: required doc not created: ${path})`,
+        `g3-trace - violation: required docs could not be read (Error: required doc not created: ${logicalName(path)})`,
       ],
     });
   });
 
   it("U-CTRACE-050: harness G3 retains its success with and without L2", () => {
     const withL2 = fixtureHarness();
-    writeFixtureDoc(withL2, "docs/design/harness/L2-screen/screen-list.md", "optional L2\n");
+    writeFixtureDoc(withL2, "dev/docs/design/harness/L2-screen/screen-list.md", "optional L2\n");
     const withoutL2 = lintG3Trace(fixtureHarness());
     expect(withoutL2.ok).toBe(true);
     expect(lintG3Trace(withL2)).toEqual(withoutL2);

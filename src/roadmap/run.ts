@@ -42,6 +42,7 @@ export type StatusOutput = {
   stages: (StageMember & {
     lane: string;
     depends_on: string[];
+    start_after?: string[];
     entry: unknown[];
     exit: unknown[];
   })[];
@@ -57,6 +58,7 @@ function describeStages(roadmap: Roadmap, members: StageMember[] | null): Status
     closed: members?.[i]?.closed ?? null,
     lane: stage.lane,
     depends_on: stage.depends_on,
+    ...(stage.start_after === undefined ? {} : { start_after: stage.start_after }),
     entry: stage.entry,
     exit: stage.exit,
   }));

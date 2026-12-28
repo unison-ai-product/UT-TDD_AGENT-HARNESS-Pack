@@ -6,7 +6,7 @@
  * `route_mode` を持たない legacy PLAN は plan_id prefix → kind の順でフォールバックする。
  * plan_id prefix 4 分岐のみの旧導出 (Forward 落ち) はこの module で置換された。
  *
- * mode カタログの doc 正本は docs/process/modes/ (README 台帳 + 1 ファイル 1 mode)。
+ * mode カタログの doc 正本は dev/docs/process/modes/ (README 台帳 + 1 ファイル 1 mode)。
  * `MODE_CATALOG_DOC_FILES` はその機械側写像で、`unmappedModeCatalogDocs` が
  * 未登録の mode doc を返す。mode catalog のテストが実 repo の doc ↔ 写像の差分を検出する。
  */
@@ -29,7 +29,7 @@ export const ROUTE_MODE_DISPLAY: Record<string, string> = {
   research: "Research",
 };
 
-/** cutover / migration (PLAN-M-*) の工程検証 mode (docs/process/modes カタログ外)。 */
+/** cutover / migration (PLAN-M-*) の工程検証 mode (dev/docs/process/modes カタログ外)。 */
 export const VERIFICATION_MODE = "Verification";
 
 /** legacy (route_mode 無し) PLAN の kind フォールバック (modes README 台帳 §2 準拠)。 */
@@ -69,8 +69,8 @@ export function workflowModeForPlan(input: ModeDerivationInput): string {
 }
 
 /**
- * docs/process/modes/ の mode doc ファイル ↔ 表示 mode の写像 (Forward は
- * docs/process/forward/ 正本、Verification はカタログ外のため含まない)。
+ * dev/docs/process/modes/ の mode doc ファイル ↔ 表示 mode の写像 (Forward は
+ * dev/docs/process/forward/ 正本、Verification はカタログ外のため含まない)。
  */
 export const MODE_CATALOG_DOC_FILES: Record<string, string> = {
   "add-feature.md": "Add-feature",
@@ -98,7 +98,7 @@ export function unmappedModeCatalogDocs(docFileNames: string[]): string[] {
 
 /**
  * PLAN-RECOVERY-07: route-map の mode token のうち正本 doc を持たないもの
- * (SSoT 突合: route-map の mode 集合 ⊆ modes カタログ)。Forward は docs/process/forward/
+ * (SSoT 突合: route-map の mode 集合 ⊆ modes カタログ)。Forward は dev/docs/process/forward/
  * 正本のため除外。空でなければ「routing だけ存在し正本 doc が無い mode」= A-173 F-1 class。
  */
 export function routeModesWithoutCatalogDoc(routeModeTokens: string[]): string[] {

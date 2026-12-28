@@ -15,9 +15,9 @@ import {
 import { removeTestTree } from "./support/temp-tree.ts";
 import { headSnapshotRoot, workspaceRead } from "./support/workspace-roots.ts";
 
-const L8 = "docs/test-design/harness/L8-integration-test-design.md";
+const L8 = "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md";
 const MANIFEST = "docs/test-design/harness/resource-kernel-fixture-manifest.yaml";
-const L5_CANONICAL = "docs/design/harness/L5-detailed-design/resource-kernel-wire-custody.md";
+const L5_CANONICAL = "dev/docs/design/harness/L5-detailed-design/resource-kernel-wire-custody.md";
 const SOURCE_2_FIXTURE_IDS = [
   "fx-rgk-frame-split",
   "fx-rgk-predecode-corpus",
@@ -142,7 +142,7 @@ const baseEntry = {
   case: "IT-RGK-PHYS-001",
   lane: "mock",
   status: "planned",
-  path: "tests/fixtures/resource-kernel/frame-split",
+  path: "dev/tests/fixtures/resource-kernel/frame-split",
   contractRef: "§2",
   inputs: ["frame bytes"],
   generation: "split and write",
@@ -151,7 +151,7 @@ const baseEntry = {
 function manifestOf(entries: (typeof baseEntry)[]): FixtureManifest {
   return {
     contractDoc: L5_CANONICAL,
-    fixtureRoot: "tests/fixtures/resource-kernel",
+    fixtureRoot: "dev/tests/fixtures/resource-kernel",
     entries,
   };
 }
@@ -235,13 +235,15 @@ describe("Resource Kernel fixture manifest lint (U-RGKFIX, PLAN-L5-25 §7)", () 
     const rows = [{ case: "IT-RGK-PHYS-001", lane: "mock", fixtureId: "fx-rgk-frame-split" }];
     const r = analyzeFixtureManifest({
       rows,
-      manifest: manifestOf([{ ...baseEntry, status: "assumed-green", path: "tests/elsewhere/x" }]),
+      manifest: manifestOf([
+        { ...baseEntry, status: "assumed-green", path: "dev/tests/elsewhere/x" },
+      ]),
       contractSections: new Set(["2"]),
       pathExists: () => false,
     });
     expect(r.ok).toBe(false);
     expect(r.invalidStatus).toEqual(["fx-rgk-frame-split: assumed-green"]);
-    expect(r.pathOutsideRoot).toEqual(["fx-rgk-frame-split: tests/elsewhere/x"]);
+    expect(r.pathOutsideRoot).toEqual(["fx-rgk-frame-split: dev/tests/elsewhere/x"]);
   });
 
   it("U-RGKPAIR-PLANLESS-004 setup: 42件のmanifest属性とD.6 locator見出しを保持したplanless fixture", () => {

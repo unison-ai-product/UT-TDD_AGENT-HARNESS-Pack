@@ -1,0 +1,64 @@
+{
+  "schema_version": "g12-acceptance-evidence-v1",
+  "gate": "G12",
+  "profile": "consumer-acceptance-minimum",
+  "plan_id": "PLAN-CONSUMER-01",
+  "selected_at_ids": [
+    "AT-FR-01-01",
+    "AT-CONSUMER-02"
+  ],
+  "mandatory_at_ids": [
+    "AT-FR-01-01",
+    "AT-CONSUMER-02"
+  ],
+  "deferred_at_ids": [],
+  "commands": [
+    {
+      "command_id": "cmd-consumer-acceptance",
+      "command": "node tests/consumer-acceptance-check.mjs",
+      "runner": "node",
+      "scope": "consumer fixture",
+      "exit_code": 0,
+      "evidence_path": "tests/fixtures/g12-consumer/command-output.txt",
+      "output_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "at_ids": [
+        "AT-FR-01-01",
+        "AT-CONSUMER-02"
+      ]
+    }
+  ],
+  "coverage": [
+    {
+      "at_id": "AT-FR-01-01",
+      "status": "passed",
+      "evidence_paths": [
+        "tests/fixtures/g12-consumer/acceptance-results.txt"
+      ],
+      "command_ids": [
+        "cmd-consumer-acceptance"
+      ]
+    },
+    {
+      "at_id": "AT-CONSUMER-02",
+      "status": "passed",
+      "evidence_paths": [
+        "tests/fixtures/g12-consumer/acceptance-results.txt"
+      ],
+      "command_ids": [
+        "cmd-consumer-acceptance"
+      ]
+    }
+  ],
+  "defer": [],
+  "exit_criteria": {
+    "all_mandatory_passed": true,
+    "failed_mandatory_count": 0,
+    "stale_defer_count": 0,
+    "doctor_check": "g12-acceptance-workflow"
+  },
+  "artifacts": {
+    "deploy_receipt": ".ut-tdd/evidence/g12-acceptance/artifacts/deploy-receipt.json",
+    "acceptance_results": "tests/fixtures/g12-consumer/acceptance-results.txt",
+    "rollback_readiness": ".ut-tdd/evidence/g12-acceptance/artifacts/rollback-readiness.json"
+  }
+}

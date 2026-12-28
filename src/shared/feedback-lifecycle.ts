@@ -10,6 +10,7 @@ const TELEMETRY_SIGNAL_TYPES = new Set([
   "large-document-split",
   "memory_promotion_missed",
   "missing-test-oracle-id",
+  // Legacy quality_signal rows remain telemetry after their producers were retired.
   "skill_acceptance_rate",
   "skill_firing_rate",
   "trouble_event_rate",

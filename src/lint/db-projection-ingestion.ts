@@ -63,7 +63,7 @@ export const AUTOMATIC_DB_PROJECTION_REQUIREMENTS: DbProjectionIngestionRequirem
   { table: "document_export_triggers", reason: "document export triggers are built-in" },
   { table: "document_export_runs", reason: "canonical document dataset run is derived from docs" },
   { table: "document_export_datasets", reason: "canonical document dataset is derived from docs" },
-  { table: "test_cases", reason: "test case catalog is derived from tests/**/*.test.ts" },
+  { table: "test_cases", reason: "test case catalog is derived from dev/tests/**/*.test.ts" },
   { table: "test_artifact_edges", reason: "test artifact edges are derived from test imports" },
   {
     table: "artifact_progress",

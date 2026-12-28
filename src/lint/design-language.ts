@@ -1,5 +1,6 @@
 import { existsSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
+import { dualRootDirs } from "../shared/dual-root-docs.ts";
 import { readRegularFileSync } from "../shared/fs.ts";
 
 export interface DesignLanguageDoc {
@@ -20,10 +21,11 @@ export interface DesignLanguageResult {
   ok: boolean;
 }
 
+// docs/design・docs/governance は旧配置と #2237 の新配置 (dev/docs/...) の両 root を読む。docs/adr は移動しない。
 const DESIGN_LANGUAGE_ROOTS = [
-  join("docs", "adr"),
-  join("docs", "design"),
-  join("docs", "governance"),
+  "docs/adr",
+  ...dualRootDirs("docs/design"),
+  ...dualRootDirs("docs/governance"),
 ] as const;
 
 const JAPANESE_PATTERN = /[\u3040-\u30ff\u3400-\u9fff]/;

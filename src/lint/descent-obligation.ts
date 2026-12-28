@@ -1,6 +1,10 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { parse as parseYaml } from "yaml";
+import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
+import { resolveDesignRoot } from "../shared/design-root.ts";
+import { listDualRootDocPaths } from "../shared/dual-root-docs.ts";
+import { toLogicalPath } from "../shared/logical-roots.ts";
 import {
   type ArtifactRole,
   type ArtifactStatus,
@@ -186,11 +190,11 @@ function inferDocRole(path: string, layer: Layer): ArtifactRole {
   return "design";
 }
 
-function artifactRowsForFile(repoRoot: string, path: string): TraceKeyedArtifact[] {
+export function artifactRowsForFile(repoRoot: string, path: string): TraceKeyedArtifact[] {
   const content = readFileSync(path, "utf8");
   const metadata = frontmatter(content);
   const rel = normalizePath(relative(repoRoot, path));
-  const isTest = rel.startsWith("tests/");
+  const isTest = toLogicalPath(rel, isHarnessSourceCheckout(repoRoot)).startsWith("tests/");
   const isSource = rel.startsWith("src/");
   const layer = isTest || isSource ? "L7" : inferDocLayer(rel);
   if (!layer) return [];
@@ -258,31 +262,30 @@ export function loadDescentAdjacency(root = process.cwd()): DescentAdjacency {
   return DEFAULT_DESCENT_ADJACENCY;
 }
 
+/** design / test-design の .md を旧配置と #2237 の新配置の両 root から集め、絶対 path で返す。 */
+const DESIGN_DOC_ROOTS = ["docs/design", "docs/test-design"];
+const dualRootDesignDocs = (root: string): string[] =>
+  listDualRootDocPaths(root, DESIGN_DOC_ROOTS, /\.md$/).map((p) => join(root, p));
+
 export function loadTraceKeyedArtifacts(root = process.cwd()): TraceKeyedArtifact[] {
-  const docRoots = [join(root, "docs", "design"), join(root, "docs", "test-design")];
   const files = [
-    ...docRoots.flatMap((dir) => recursiveFiles(dir, (path) => path.endsWith(".md"))),
+    ...dualRootDesignDocs(root),
     ...recursiveFiles(join(root, "src"), (path) => path.endsWith(".ts")),
   ];
   return files.flatMap((path) => artifactRowsForFile(root, path));
 }
 
 export function loadDeferLedger(root = process.cwd()): DeferEntry[] {
-  const files = [
-    ...recursiveFiles(join(root, "docs", "design"), (path) => path.endsWith(".md")),
-    ...recursiveFiles(join(root, "docs", "test-design"), (path) => path.endsWith(".md")),
-  ];
-  return files.flatMap((path) => deferRowsForFile(root, path));
+  return dualRootDesignDocs(root).flatMap((path) => deferRowsForFile(root, path));
 }
 
 /**
- * fr-unit-coverage.md (L6 FR Unit Coverage Matrix) で U-FR oracle が定義された FR の集合を返す。
- * `l6-fr-coverage` ゲートが「全 FR registry 行が L6 spec + 契約 + U-FR oracle に解決する」ことを
- * enforce する正本なので、ここに含まれる FR は L7 redirect 被覆でも substance-verified とみなす。
- * 行形式: `| FR-L1-NN | <spec> | <contract> | U-FR-L1-MM |`。
+ * 設計 root (移動後の配置を先に選ぶ、#2876) の L6 fr-unit-coverage.md で U-FR oracle が定義された FR の集合。
+ * `l6-fr-coverage` ゲートが「全 FR registry 行が L6 spec + 契約 + U-FR oracle に解決する」ことを enforce
+ * する正本なので、ここの FR は L7 redirect 被覆でも substance-verified とみなす。行形式: `| FR-L1-NN | <spec> | <contract> | U-FR-L1-MM |`。
  */
 export function loadFrUnitCoverageOracles(root = process.cwd()): Set<string> {
-  const path = join(root, "docs", "design", "harness", "L6-function-design", "fr-unit-coverage.md");
+  const path = join(root, resolveDesignRoot(root), "L6-function-design", "fr-unit-coverage.md");
   const oracles = new Set<string>();
   if (!existsSync(path)) return oracles;
   const coverageText = readFileSync(path, "utf8");
@@ -468,14 +471,11 @@ export function analyzeDescentObligations(
     })
     .sort((a, b) => a.traceKey.localeCompare(b.traceKey));
 
-  // thin-coverage advisory (warn-first、ok に算入しない): L7 で satisfied と判定されたが、
-  // L7 unit-test-design 側の被覆が blanket FR レンジ展開のみ (focused oracle 不在) の trace key を
-  // 可視化する。descent-obligation 機構自身の false-confidence (coverage≠substance) を surface する。
-  // descent-obligation の scope は design⇔test-design pairing (loader は tests/ を走査しない —
-  // 実 test 引用の検査は oracle-test-trace の領分)。L7 で satisfied だが unit-test-design 側の被覆が
-  // blanket FR レンジ展開のみ由来 (focused oracle 行が無く、fr-unit-coverage.md への redirect に依存)
-  // の trace key を thin-coverage advisory として surface する。oracle 正本 (fr-unit-coverage.md)
-  // による substance 検証は `filterSubstanceVerifiedAdvisories` で後段合成する (3 引数を保つため)。
+  // thin-coverage advisory (warn-first、ok に算入しない): L7 で satisfied だが、L7 unit-test-design 側の
+  // 被覆が blanket FR レンジ展開のみ由来 (focused oracle 行が無く fr-unit-coverage.md への redirect に依存)
+  // の trace key を surface し、descent-obligation 機構自身の false-confidence (coverage≠substance) を示す。
+  // scope は design⇔test-design pairing (loader は dev/tests/ を走査しない — 実 test 引用は oracle-test-trace)。
+  // oracle 正本による substance 検証は `filterSubstanceVerifiedAdvisories` で後段合成する (3 引数を保つため)。
   const advisories: ThinCoverageAdvisory[] = [];
   const advisorySeen = new Set<string>();
   for (const obligation of graded) {

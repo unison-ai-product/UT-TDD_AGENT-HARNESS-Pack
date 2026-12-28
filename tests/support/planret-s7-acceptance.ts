@@ -9,13 +9,14 @@ import { type HarnessDb, openHarnessDb } from "../../src/state-db/index.ts";
 import { migrate } from "../../src/state-db/migration.ts";
 import { rebuildHarnessDb } from "../../src/state-db/projection-writer.ts";
 import { clearRebuildableProjectionTables } from "../../src/state-db/sqlite-projection-rebuild.ts";
-import { removeTestTree } from "../support/temp-tree.ts";
 import {
+  CATALOG_PATHS,
   cleanupPlanretS3MigrationFixtures,
   createIssueOnlyCatalogFixture,
   createLegacyDatabase,
   databaseState,
 } from "./plan-mechanism-retirement-s3-migration.ts";
+import { removeTestTree } from "./temp-tree.ts";
 
 /** L6 §3 の PLAN 用の表 9 件。 */
 export const PLAN_TABLES = [
@@ -51,7 +52,7 @@ export interface Source {
 }
 
 export function sources(root: string): Source[] {
-  const paths = execFileSync("git", ["ls-files", "src", "scripts", ".github"], {
+  const paths = execFileSync("git", ["ls-files", "src", "dev/scripts", ".github"], {
     cwd: root,
     encoding: "utf8",
   })
@@ -307,7 +308,7 @@ export function runScenarioG() {
   };
 }
 
-const SCALE_PROFILES_PATH = "docs/governance/vmodel-document-scale-profiles.md";
+const SCALE_PROFILES_PATH = CATALOG_PATHS[5];
 const table = (rows: readonly (readonly string[])[]) =>
   rows.map((cells) => `| ${cells.join(" | ")} |`).join("\n");
 

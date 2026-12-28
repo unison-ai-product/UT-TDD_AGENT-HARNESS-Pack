@@ -1,6 +1,6 @@
 /**
  * ゼロトラストダウンロード lint の I/O adapter (issue #1741) — Red 段の stub。
- * 契約: docs/design/harness/L6-function-design/zero-trust-download-lint.md §8
+ * 契約: dev/docs/design/harness/L6-function-design/zero-trust-download-lint.md §8
  */
 import type { ScanSource, ZeroTrustBaseline } from "./zero-trust-download.ts";
 

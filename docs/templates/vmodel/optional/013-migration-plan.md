@@ -5,8 +5,8 @@ source_id: [ZIP-DOC-013]
 source_entries:
   - zip_entry: "vmodel-docgen-clean/templates/13_移行設計・計画書.yaml"
     sha256: "sha256:e8f3b1f7cd8f575635d5b81e804705a0100b8d3dc18c140747263275fa48aa3b"
-disposition: "merge → docs/process/gates.md"
-port_index: docs/templates/vmodel/README.md
+disposition: "merge → dev/docs/process/gates.md"
+port_index: product/parts/templates/README.md
 issue: <Issue 番号>
 ---
 

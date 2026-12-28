@@ -186,7 +186,8 @@ export function registerConsumerRuntimeClaudeSettingsFailureOracle(input: {
           expect(runtimePointerIo.renameCalls).toHaveLength(1);
           expect(runtimePointerIo.pointerRenameCompleted).toBe(true);
           expect(runtimePointerIo.settingsRenameEpermRaised).toBe(true);
-          expect(runtimePointerIo.settingsRenameCalls).toHaveLength(2);
+          // The failed replay, then the retry: guards and recording hooks are two writes (#2266).
+          expect(runtimePointerIo.settingsRenameCalls).toHaveLength(3);
           expect(runtimePointerIo.directWrites).toEqual([]);
           expect(failureState).toBeDefined();
           expect(failureState?.error).toBe(error);

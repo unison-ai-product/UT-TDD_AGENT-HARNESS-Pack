@@ -10,7 +10,7 @@ import {
   renderPolicyDiff,
 } from "../src/github/repository-policy.ts";
 
-const POLICY_PATH = join(process.cwd(), "docs/governance/github-repository-policy.yaml");
+const POLICY_PATH = join(process.cwd(), "dev/docs/governance/github-repository-policy.yaml");
 
 function compliantRulesets(): unknown[] {
   return [
@@ -21,7 +21,13 @@ function compliantRulesets(): unknown[] {
       rules: [
         {
           type: "required_status_checks",
-          parameters: { required_status_checks: [{ context: "harness-check" }] },
+          parameters: {
+            required_status_checks: [
+              { context: "harness-check" },
+              { context: "ut-tdd/merge-readiness" },
+              { context: "merge-hold" },
+            ],
+          },
         },
         { type: "non_fast_forward" },
         { type: "deletion" },
@@ -35,7 +41,11 @@ describe("github repository policy audit (PLAN-L7-451 W6)", () => {
     const policy = parseRepositoryPolicy(readFileSync(POLICY_PATH, "utf8"));
     expect(policy.repository).toBe("unison-ai-product/UT-TDD_AGENT-HARNESS");
     expect(policy.branch).toBe("main");
-    expect(policy.requiredStatusChecks).toEqual(["harness-check"]);
+    expect(policy.requiredStatusChecks).toEqual([
+      "harness-check",
+      "ut-tdd/merge-readiness",
+      "merge-hold",
+    ]);
     expect(policy.blockForcePushes).toBe(true);
     expect(policy.blockDeletions).toBe(true);
     expect(policy.requireApprovals).toBe(false);
@@ -183,7 +193,7 @@ describe("github issue forms (PLAN-L7-451 W5)", () => {
 
   it("U-L7-451-W5-002: Issue 階層規則が正式 parent・単一 parent・親子 close 境界を固定する", () => {
     const policy = readFileSync(
-      join(process.cwd(), "docs/governance/github-issue-hierarchy.md"),
+      join(process.cwd(), "dev/docs/governance/github-issue-hierarchy.md"),
       "utf8",
     );
     expect(policy).toContain("GitHub の正式な親子関係");

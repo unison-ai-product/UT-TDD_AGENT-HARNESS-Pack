@@ -20,7 +20,6 @@ import {
   REVIEW_VERDICT_FILE_ENV,
   type ReviewAttestation,
   type ReviewAttestationRequest,
-  resolveReviewAuthorFamily,
 } from "../src/feedback/review-attestation.ts";
 import { analyzeReviewDispatch } from "../src/feedback/review-dispatch.ts";
 import { REVIEW_OUTPUT_CONTRACT } from "../src/feedback/review-verdict-contract.ts";
@@ -28,6 +27,8 @@ import {
   beginReviewAttempt,
   REVIEW_VERDICT_SCHEMA_VERSION,
 } from "../src/feedback/review-verdict-custody.ts";
+import { resolveReviewAuthorship as author } from "../src/shared/review-family.ts";
+import { okAttestation } from "./support/review-attestation-namespaces.ts";
 
 const head = "a".repeat(40);
 const otherHead = "b".repeat(40);
@@ -83,14 +84,13 @@ function request(): ReviewAttestationRequest {
 function attestation(overrides: Partial<ReviewAttestation> = {}): ReviewAttestation {
   return {
     provider: "codex",
-    role: "blind-reviewer",
     model: "gpt-6.1-sol",
     pr: 731,
     head,
     reviewRevision: "review-rvatt-1",
     startedAt: "2026-07-31T01:00:00.000Z",
     completedAt: "2026-07-31T01:05:00.000Z",
-    exitCode: 0,
+    ...okAttestation(),
     ...overrides,
   };
 }
@@ -377,7 +377,7 @@ describe("review attestation (U-RVATT)", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-rvatt-echo-"));
     const verdictFile = join(root, "reviewer.verdict");
     try {
-      writeFileSync(verdictFile, `${REVIEW_OUTPUT_CONTRACT}\n\nVERDICT: PASS\n`, "utf8");
+      writeFileSync(verdictFile, `${REVIEW_OUTPUT_CONTRACT}\n\nATTACK: x\nVERDICT: PASS\n`, "utf8");
       const result = projectReviewVerdict({
         repoRoot: root,
         request: request(),
@@ -484,13 +484,12 @@ describe("review attestation (U-RVATT)", () => {
   // `receipt.reviewerFamily === request.authorFamily` が恒偽になり、
   // 「Claude の成果物を Claude がレビューした」を永久に検出できない fail-open になる。
   it("U-RVATT-013: 著者族の解決は provider を参照せず、判別不能なら null を返す", () => {
-    expect(resolveReviewAuthorFamily({ currentRuntime: "codex" })).toBe("codex");
-    expect(resolveReviewAuthorFamily({ currentRuntime: "claude" })).toBe("claude");
-    expect(resolveReviewAuthorFamily({ currentRuntime: null })).toBe(null);
-    expect(resolveReviewAuthorFamily({ explicit: "codex", currentRuntime: "claude" })).toBe(
-      "codex",
-    );
-    expect(resolveReviewAuthorFamily({ explicit: "bogus", currentRuntime: "claude" })).toBe(null);
+    expect(author({ currentRuntime: "codex" })).toEqual({ authorFamily: "codex" });
+    expect(author({ currentRuntime: "claude" })).toEqual({ authorFamily: "claude" });
+    expect(author({ currentRuntime: null })).toBe(null);
+    const explicit = (value: string) => author({ explicit: value, currentRuntime: "claude" });
+    expect(explicit("codex")).toEqual({ authorFamily: "codex" });
+    expect(explicit("bogus")).toBe(null);
   });
 
   it("U-RVATT-014 (UTV4-AC-022): 同族 (claude 著者 / claude レビュアー) は merge_ready にならない", () => {
@@ -515,7 +514,7 @@ describe("review attestation (U-RVATT)", () => {
         prs: [{ pr: 731, headSha: head, state: "OPEN", checksGreen: true }],
         now: "2026-07-31T01:10:00.000Z",
       });
-      expect(dispatch.entries[0].state).not.toBe("merge_ready");
+      expect(dispatch.entries[0].reasons).toContain("same_family_reviewer");
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -766,7 +765,7 @@ describe("review attestation (U-RVATT)", () => {
       // ここで確かめたいのは「注入された path 文字列を reader がそのまま受理する」ことなので、
       // 同じ path を作り直して読み戻す。
       mkdirSync(dirname(verdictFile), { recursive: true });
-      writeFileSync(verdictFile, "VERDICT: PASS\n", "utf8");
+      writeFileSync(verdictFile, "ATTACK: 境界を試した\nVERDICT: PASS\n", "utf8");
       const result = projectReviewVerdict({
         repoRoot: root,
         request: request(),
@@ -782,8 +781,8 @@ describe("review attestation (U-RVATT)", () => {
   });
 });
 
-describe("refactor judgement receipt projection candidates", () => {
-  it.fails("CANDIDATE-U-REFACTORGATE-056: verdict の REFACTOR を receipt に写す", () => {
+describe("refactor judgement receipt projection oracles", () => {
+  it("U-REFACTORGATE-056: verdict の REFACTOR を receipt に写す", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-rvatt-refactor-"));
     try {
       const fixture = strictRefactorVerdictFixture(root, "VERDICT: PASS\nREFACTOR: none-ok\n");
@@ -797,7 +796,7 @@ describe("refactor judgement receipt projection candidates", () => {
     }
   });
 
-  it("CANDIDATE-U-REFACTORGATE-057: 判定欄なしの receipt は key 自体を持たない", () => {
+  it("U-REFACTORGATE-057: 判定欄なしの receipt は key 自体を持たない", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-rvatt-refactor-absent-"));
     try {
       const fixture = strictRefactorVerdictFixture(root, "VERDICT: PASS\n");
@@ -813,7 +812,7 @@ describe("refactor judgement receipt projection candidates", () => {
     }
   });
 
-  it.fails("CANDIDATE-U-REFACTORGATE-058: unknown 判定欄は receipt を発行しない", () => {
+  it("U-REFACTORGATE-058: unknown 判定欄は receipt を発行しない", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-rvatt-refactor-invalid-"));
     try {
       const fixture = strictRefactorVerdictFixture(root, "VERDICT: PASS\nREFACTOR: maybe\n");

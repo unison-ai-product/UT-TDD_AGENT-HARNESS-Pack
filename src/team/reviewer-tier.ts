@@ -1,11 +1,13 @@
+import { modelTierKey } from "./canonical-model-id.ts";
 import { isReviewFloorModel, MODEL_CAPABILITY_RANK, MODEL_IDS } from "./model-policy.ts";
 
 type Family = "codex" | "claude";
 
 /** 継承キー ("toString" / "__proto__") を rank として扱わない: own property かつ数値だけを通す。 */
 function rankOf(model: string): number | undefined {
-  if (!Object.hasOwn(MODEL_CAPABILITY_RANK, model)) return undefined;
-  const rank = MODEL_CAPABILITY_RANK[model];
+  const id = modelTierKey(model);
+  if (!Object.hasOwn(MODEL_CAPABILITY_RANK, id)) return undefined;
+  const rank = MODEL_CAPABILITY_RANK[id];
   return typeof rank === "number" ? rank : undefined;
 }
 

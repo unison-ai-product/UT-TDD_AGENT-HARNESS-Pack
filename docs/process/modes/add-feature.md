@@ -1,4 +1,4 @@
-> **正本化済** (PLAN-REVERSE-01 で DISCOVERY-04 dogfood 実績から正本化、2026-06-04)。docs/process は forward/modes/gates の運用正本。規範変更は concept/requirements (上位正本) 先行 → 本 dir へ反映する。
+> **正本化済** (PLAN-REVERSE-01 で DISCOVERY-04 dogfood 実績から正本化、2026-06-04)。dev/docs/process は forward/modes/gates の運用正本。規範変更は concept/requirements (上位正本) 先行 → 本 dir へ反映する。
 
 # Add-feature 駆動モデル
 
@@ -52,7 +52,7 @@
 | 2. 要件追補 (A) / 後送 (B) | A=先に L1/L3 追補。**B=ここでは飛ばし Step 6 の Reverse で back-fill** | L1/L3 差分 (A のみ) |
 | 3. add-design | 機能設計 (L6) 中心 (B) / L4-L6 (A)。`dependencies.parent` に親 PLAN 必須 | add-design PLAN + ① |
 | 4. add-impl | L7 実装。`dependencies.parent` に親 add-design PLAN 必須 | add-impl PLAN + ②④ |
-| 5. 既存テスト確認 + 追加テスト | L8/L9 で既存テスト影響確認、追加テスト起票 | ③ + ④ 差分 |
+| 5. 既存テスト確認 + 追加テスト | L9/L10 で既存テスト影響確認、追加テスト起票 | ③ + ④ 差分 |
 | 6. V-model 整合 | **B: Reverse (R0-R4, fullback, forward_routing=L3) で L3 要件を back-fill → G3 凍結**。A: 追補を該当工程ファイルへ反映 | trace 更新 / L3 要件復元 |
 
 ---
@@ -63,7 +63,7 @@
 |------|---------|
 | 追補が該当工程ファイルに反映済 | docs/design/ + docs/test-design/ の差分確認 |
 | 双方向 trace 更新完了 | G7 8 directed edge に孤児が無いこと |
-| 既存テスト緑維持 | L8/L9 CI pass |
+| 既存テスト緑維持 | L9/L10 CI pass |
 | `dependencies.parent` 設定済 | validator (§1.10 E) が fail-close 検証 |
 
 ---
@@ -73,7 +73,7 @@
 - **既存 L1-L14 を維持しつつ L3/L7 差分を追補**。削除・上書きでなく追加記述。
 - **最頻 (経路 B)**: L6/L7 を先に作り、**後段 Reverse (fullback, forward_routing=L3) で L3 要件を back-fill** → G3 で ①⇔③ 凍結。要件は後追い正本化。
 - 影響範囲に応じて L1 / L3 / L4-L7 に直接接続 (経路 A)。
-- L8/L9 で既存テストへの影響を確認する。
+- L9/L10 で既存テストへの影響を確認する。
 - L12 受入 (UAT) フィードバックの巻き取りは **add-design** で起票 (既存 doc を直接変更しない)。
 
 ---
@@ -109,7 +109,7 @@
   (A-178 G-14)。違反は plan lint `route_mode_kind_mismatch` で fail-close する。
 - draft 段階の add-impl と Reverse pairing は、REVERSE plan 側の `dependencies.parent` に
   add-impl PLAN を指定して成立させる (`requires` は requires_not_ready のため landed 後に張る)。
-- 2026-07-02 以前の既存違反 37 本 (landed 5 + draft 32)は `docs/governance/route-mode-kind-debt-audit-2026-07-02.md`
+- 2026-07-02 以前の既存違反 37 本 (landed 5 + draft 32)は `dev/docs/governance/route-mode-kind-debt-audit-2026-07-02.md`
   に台帳固定。draft debt は**着手 (status が draft 以外へ遷移) 前に add-impl + Reverse pairing へ
   昇格**しないと lint が fail する。
 
@@ -117,13 +117,13 @@
 
 Coding-rule documentation is part of Add-feature, not only CI.
 
-- SSoT: `docs/governance/coding-rules.md`.
+- SSoT: `dev/docs/governance/coding-rules.md`.
 - Step 3 `add-design`: record coding-rule impact as `unchanged` or update the SSoT with the delta.
 - Step 4 `add-impl`: start only after coding-rule impact is resolved and U-CODE tests cover any new rule behavior.
 - Machine gate: `ut-tdd doctor` runs `checkCodingRules`; missing workflow placement or missing SSoT reference is a hard failure.
 ## DDD-TDD-WORKFLOW
 
-- SSoT: `docs/governance/ddd-tdd-rules.md`
+- SSoT: `dev/docs/governance/ddd-tdd-rules.md`
 - `add-design` must record DDD boundary/invariant impact or explicit no-impact.
 - `add-impl` must preserve Red-first TDD evidence when `tdd_red_required: true` is present.
 - Critical Add-feature decisions bundle quantitative evidence (`tests_green_at`) with qualitative reviewer evidence before confirmation.

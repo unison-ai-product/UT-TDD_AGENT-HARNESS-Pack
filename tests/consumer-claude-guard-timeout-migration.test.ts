@@ -15,6 +15,8 @@ import canary10Fixture from "./fixtures/consumer-claude-settings-canary10-real.j
 import canary11Fixture from "./fixtures/consumer-claude-settings-canary11-real.json" with {
   type: "json",
 };
+import { canary7SettingsRaw } from "./support/canary7-claude-settings.ts";
+import { canary7UpgradedSettingsRaw } from "./support/canary7-upgraded-claude-settings.ts";
 
 const roots: string[] = [];
 afterEach(() => {
@@ -213,15 +215,57 @@ it("CANDIDATE-U-GUARDTIMEOUT-006: the legacy canary.7 argv shape with the canary
   expect(readFileSync(path, "utf8")).toBe(raw);
 });
 
-it("CANDIDATE-U-GUARDTIMEOUT-010: the canary.7 agent-guard message on the previous bootstrap at 60 is not a published form and is kept", () => {
-  const mixed = JSON.parse(canary11Settings) as RealSettingsFull;
-  const [agentHook] = guardHooks(mixed);
-  agentHook.statusMessage = "agent-guard: subagent allowlist/model enforcement";
-  const text = `${JSON.stringify(mixed, null, 2)}
+const canary7AgentMessage = "agent-guard: subagent allowlist/model enforcement";
+
+function canary11WithCanary7Message(agentTimeout: number): string {
+  const settings = JSON.parse(canary11Settings) as RealSettingsFull;
+  const [agentHook] = guardHooks(settings);
+  agentHook.statusMessage = canary7AgentMessage;
+  agentHook.timeout = agentTimeout;
+  return `${JSON.stringify(settings, null, 2)}
 `;
+}
+
+it("CANDIDATE-U-GUARDTIMEOUT-010: the canary.7 agent-guard message on the previous bootstrap at 60, which the canary.11 migration wrote, moves and keeps its message", () => {
+  const text = canary11WithCanary7Message(60);
+  expectMigratesToCurrent(text, 60);
+  const { root, path } = writeSettings(text);
+  migrateCanary7ClaudeGuards(root);
+  const [agentAfter] = guardHooks(JSON.parse(readFileSync(path, "utf8")));
+  expect(agentAfter.statusMessage).toBe(canary7AgentMessage);
+});
+
+it("CANDIDATE-U-GUARDTIMEOUT-011: canary.7 settings upgraded through canary.11 and canary.14 move to the current registration and setup-smoke accepts them", () => {
+  expect(claudeHookFindings(canary7UpgradedSettingsRaw).length).toBeGreaterThan(0);
+  expectMigratesToCurrent(canary7UpgradedSettingsRaw, 60);
+  const { root, path } = writeSettings(canary7UpgradedSettingsRaw);
+  migrateCanary7ClaudeGuards(root);
+  const migrated = readFileSync(path, "utf8");
+  expect(claudeHookFindings(migrated)).toEqual([]);
+  const afterGuards = (text: string) => text.slice(text.indexOf('\n    ],\n    "SessionStart"'));
+  expect(afterGuards(migrated)).toBe(afterGuards(canary7UpgradedSettingsRaw));
+  expect(migrateCanary7ClaudeGuards(root)).toBe(false);
+  expect(readFileSync(path, "utf8")).toBe(migrated);
+});
+
+it("CANDIDATE-U-GUARDTIMEOUT-012: a user-set timeout on the canary.7 message form is kept while the other stock guard moves", () => {
+  const text = canary11WithCanary7Message(17);
   const { root, path } = writeSettings(text);
   expect(migrateCanary7ClaudeGuards(root)).toBe(true);
-  const [agentAfter, workAfter] = guardHooks(JSON.parse(readFileSync(path, "utf8")));
-  expect(agentAfter).toEqual(agentHook);
-  expect(workAfter.args).toEqual([...guardBootstrapHookArgs("work-guard")]);
+  const agentEntry = (value: string) =>
+    value.slice(value.indexOf('"PreToolUse"'), value.indexOf('"matcher": "Edit|Write|MultiEdit"'));
+  const after = readFileSync(path, "utf8");
+  expect(agentEntry(after)).toBe(agentEntry(text));
+  expect(guardHooks(JSON.parse(after))[1].args).toEqual([...guardBootstrapHookArgs("work-guard")]);
+});
+
+it("CANDIDATE-U-GUARDTIMEOUT-013: the legacy canary.7 argv shape at 60 is not a published form, is kept, and stays reported by setup-smoke", () => {
+  const settings = JSON.parse(canary7SettingsRaw) as RealSettingsFull;
+  for (const hook of guardHooks(settings)) hook.timeout = 60;
+  const text = `${JSON.stringify(settings, null, 2)}
+`;
+  const { root, path } = writeSettings(text);
+  expect(migrateCanary7ClaudeGuards(root)).toBe(false);
+  expect(readFileSync(path, "utf8")).toBe(text);
+  expect(claudeHookFindings(text).length).toBeGreaterThan(0);
 });

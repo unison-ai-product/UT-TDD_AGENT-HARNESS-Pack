@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -12,7 +12,10 @@ import {
   fixturePin,
   loadGate,
 } from "./support/design-protection-restructure-fixture.ts";
-import { makeMoveFixture } from "./support/design-protection-restructure-move-fixture.ts";
+import {
+  fixturePinFrom,
+  makeMoveFixture,
+} from "./support/design-protection-restructure-move-fixture.ts";
 import { makeAdvancedBaseScenario } from "./support/design-protection-restructure-scenarios.ts";
 import { gitTextRaw as git } from "./support/git.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
@@ -181,7 +184,7 @@ function legacyTreeWithoutOverlay(fixture: ReturnType<typeof makeMoveFixture>): 
   const result = spawnSync(
     process.execPath,
     [
-      resolve("scripts/codemod-restructure.mjs"),
+      resolve("dev/scripts/codemod-restructure.mjs"),
       "--base-commit",
       fixture.original,
       "--move-table",
@@ -275,6 +278,21 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
     const requests: unknown[] = [];
     try {
       assertOverlayFixture(fixture);
+      expect(git(fixture.root, "show", `${fixture.base}:package-lock.json`)).toBe(
+        readFileSync(join(process.cwd(), "package-lock.json"), "utf8"),
+      );
+      expect(existsSync(join(fixture.root, "node_modules"))).toBe(false);
+      const objectsBefore = git(
+        fixture.root,
+        "cat-file",
+        "--batch-all-objects",
+        "--batch-check=%(objectname)",
+      )
+        .trim()
+        .split("\n")
+        .sort();
+      const refsBefore = git(fixture.root, "for-each-ref", "--format=%(refname) %(objectname)");
+      const statusBefore = git(fixture.root, "status", "--porcelain", "--untracked-files=all");
 
       const gitPort = new SystemGitCommandPort(fixture.root);
       const systemPort = createSystemCodemodPort(gitPort);
@@ -333,8 +351,68 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
           git(fixture.root, "rev-parse", `${fixture.base}:${path}`).trim(),
         );
       }
+      const objectsAfter = git(
+        fixture.root,
+        "cat-file",
+        "--batch-all-objects",
+        "--batch-check=%(objectname)",
+      )
+        .trim()
+        .split("\n")
+        .sort();
+      expect(objectsAfter).toEqual(objectsBefore);
+      expect(git(fixture.root, "for-each-ref", "--format=%(refname) %(objectname)")).toBe(
+        refsBefore,
+      );
+      expect(git(fixture.root, "status", "--porcelain", "--untracked-files=all")).toBe(
+        statusBefore,
+      );
     } finally {
       removeTestTree(fixture.root);
+    }
+  }, 120_000);
+
+  it("CANDIDATE-U-RCODEMOD-091: dependency preflight stops before the production entry runs", async () => {
+    const markerRoot = mkdtempSync(join(tmpdir(), "ut-tdd-pinned-gate-marker-"));
+    const markerPath = join(markerRoot, "child-launched");
+    const fixture = makeMoveFixture({
+      protectedMove: true,
+      includeProductionCodemod: true,
+      modifyPackageLock: true,
+      productionEntrySource: `import { writeFileSync } from "node:fs"; writeFileSync(${JSON.stringify(markerPath)}, "launched");\nexport function runCodemodWithEffectiveTree() { throw new Error("child should not run"); }\n`,
+    });
+    try {
+      const gate = await loadGate();
+      const gitPort = new SystemGitCommandPort(fixture.root);
+      const systemPort = createSystemCodemodPort(gitPort);
+      let portResult: ReturnType<typeof systemPort.buildExpectedTree> | undefined;
+      const result = await gate.checkDesignProtection({
+        baseRef: fixture.base,
+        headRef: fixture.head,
+        git: gitPort,
+        pin: fixturePinFrom(fixture),
+        codemod: {
+          buildExpectedTree: (request) => {
+            portResult = systemPort.buildExpectedTree(request);
+            return portResult;
+          },
+        },
+      });
+      expect(result.ok).toBe(false);
+      expect(portResult).toMatchObject({
+        ok: false,
+        exitCode: 2,
+        stopReasons: [
+          expect.stringContaining("codemod dependency resolution stopped before execution:"),
+        ],
+      });
+      expect(JSON.stringify(result)).toContain(
+        "codemod dependency resolution stopped before execution:",
+      );
+      expect(existsSync(markerPath)).toBe(false);
+    } finally {
+      removeTestTree(fixture.root);
+      rmSync(markerRoot, { recursive: true, force: true });
     }
   }, 120_000);
 
@@ -358,7 +436,7 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
           expect.arrayContaining([
             expect.objectContaining({
               code: "restructure-hand-edit-unused",
-              path: "tests/t.test.ts",
+              path: "dev/tests/t.test.ts",
             }),
           ]),
         );
@@ -402,7 +480,7 @@ describe("issue #2344 bookkeeping overlay Red oracles", () => {
         expect.arrayContaining([
           expect.objectContaining({
             code: "restructure-hand-edit-unused",
-            path: "tests/t.test.ts",
+            path: "dev/tests/t.test.ts",
           }),
         ]),
       );

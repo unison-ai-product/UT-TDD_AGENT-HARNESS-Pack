@@ -37,7 +37,6 @@ import {
   deriveReleaseId,
   deriveReleaseRecordDigest,
 } from "../src/schema/release-manifest.ts";
-import { projectTrackedTeamBlob } from "../src/setup/authoring-template-inventory.ts";
 import {
   type ConsumerRuntimeRelease,
   ConsumerRuntimeReleaseValidationError,
@@ -815,16 +814,6 @@ describe("Pack consumer runtime release producer byte and fail-close oracles", (
             `U-PACKRT-013 unsupported public source mode: ${source.mode}:${sourcePath}`,
           );
         let bytes = Buffer.from(source.bytes);
-        if (sourcePath === ".ut-tdd/teams/example-review-team.yaml") {
-          const projection = projectTrackedTeamBlob({
-            blobs: [{ path: source.path, mode: source.mode as "100644", bytes: source.bytes }],
-          });
-          expect(projection.ok).toBe(true);
-          if (!projection.ok)
-            throw new Error(`U-PACKRT-013 team projection failed: ${projection.error}`);
-          bytes = Buffer.from(projection.bytes);
-          expect(bytes).toEqual(source.bytes);
-        }
         if (artifactPath === "package.json") {
           bytes = Buffer.from(
             transformCleanDistributionArtifact(artifactPath, source.bytes.toString("utf8")),
@@ -1609,11 +1598,10 @@ describe("Pack consumer runtime release installer", () => {
 
       const copiedConsumer = join(testCase.root, "copied-consumer");
       cpSync(testCase.consumerRoot, copiedConsumer, { recursive: true });
-      const beforeCopyRun = consumerTreeSnapshot(copiedConsumer);
       const copied = runInstallerIn(fixture, testCase.releaseDir, copiedConsumer, fixture.anchor);
-      expect(copied.status, copied.stderr).not.toBe(0);
-      expect(`${copied.stdout}\n${copied.stderr}`).toContain("consumer_runtime_receipt_mismatch");
-      expect(consumerTreeSnapshot(copiedConsumer)).toEqual(beforeCopyRun);
+      expectUnboundRepositorySetup(copied);
+      expect(consumerActivePointer(copiedConsumer).bundlePath).not.toBe(pointer.bundlePath);
+      expect(consumerTreeSnapshot(testCase.consumerRoot)).toEqual(beforeRerun);
     } finally {
       const aliasRoot = join(testCase.root, "consumer-alias");
       if (existsSync(aliasRoot)) unlinkSync(aliasRoot);
@@ -1621,7 +1609,7 @@ describe("Pack consumer runtime release installer", () => {
     }
   });
 
-  it("U-PACKRT-009: refuses to repair a changed active pointer or missing committed bundle payload", () => {
+  it("U-PACKRT-009: rebuilds a changed active pointer or missing committed bundle payload", () => {
     const pointerCase = copyInstallerCase(fixture);
     try {
       const installed = runInstallerIn(
@@ -1639,16 +1627,14 @@ describe("Pack consumer runtime release installer", () => {
       chmodSync(pointer.path, pointerMode | 0o200);
       writeFileSync(pointer.path, `${JSON.stringify(value)}\n`);
       chmodSync(pointer.path, pointerMode);
-      const before = consumerTreeSnapshot(pointerCase.consumerRoot);
       const run = runInstallerIn(
         fixture,
         pointerCase.releaseDir,
         pointerCase.consumerRoot,
         fixture.anchor,
       );
-      expect(run.status, run.stderr).not.toBe(0);
-      expect(`${run.stdout}\n${run.stderr}`).toContain("consumer_runtime_identity_mismatch");
-      expect(consumerTreeSnapshot(pointerCase.consumerRoot)).toEqual(before);
+      expectUnboundRepositorySetup(run);
+      expect(consumerActivePointer(pointerCase.consumerRoot).bundlePath).toContain("attempt-2-");
     } finally {
       removeInstallerFixtureTree(pointerCase.root);
     }
@@ -1669,16 +1655,15 @@ describe("Pack consumer runtime release installer", () => {
       chmodSync(payload, Number(statSync(payload, { bigint: true }).mode & 0o777n) | 0o200);
       rmSync(payload);
       chmodSync(pointer.bundlePath, bundleMode);
-      const before = consumerTreeSnapshot(missingBundle.consumerRoot);
       const run = runInstallerIn(
         fixture,
         missingBundle.releaseDir,
         missingBundle.consumerRoot,
         fixture.anchor,
       );
-      expect(run.status, run.stderr).not.toBe(0);
-      expect(`${run.stdout}\n${run.stderr}`).toContain("consumer_runtime_identity_mismatch");
-      expect(consumerTreeSnapshot(missingBundle.consumerRoot)).toEqual(before);
+      expectUnboundRepositorySetup(run);
+      expect(consumerActivePointer(missingBundle.consumerRoot).bundlePath).toContain("attempt-2-");
+      expect(existsSync(payload)).toBe(false);
     } finally {
       removeInstallerFixtureTree(missingBundle.root);
     }

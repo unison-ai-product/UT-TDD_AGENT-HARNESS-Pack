@@ -20,11 +20,41 @@ import {
   ISSUE_URL,
   isTargetTableDrop,
   nonTargetState,
+  SOURCE_EDGE_TABLE,
   tableRows,
   withDbExec,
 } from "./support/plan-mechanism-retirement-s3-migration.ts";
 
 afterEach(cleanupPlanretS3MigrationFixtures);
+
+function seedSourceTargetRow(db: ReturnType<typeof createLegacyDatabase>["db"]): void {
+  db.prepare(
+    `INSERT INTO vmodel_sources
+      (source_id, ordinal, source_title, disposition, target_ref, reason, row_digest, manifest_digest)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+  ).run(
+    "SOURCE-PLANRET-019",
+    1,
+    "migration fixture source",
+    "reference",
+    "docs/retained.md",
+    "fixture",
+    "digest-source",
+    "digest-manifest",
+  );
+  db.prepare(
+    `INSERT INTO ${SOURCE_EDGE_TABLE}
+      (edge_id, source_id, disposition, target_type, target_ref, row_digest)
+      VALUES (?, ?, ?, ?, ?, ?)`,
+  ).run(
+    "SOURCE-EDGE-PLANRET-019",
+    "SOURCE-PLANRET-019",
+    "reference",
+    "artifact_path",
+    "docs/retained.md",
+    "digest-source-edge",
+  );
+}
 
 describe("CANDIDATE-U-PLANRET-019 frozen v29 migration", () => {
   it("precondition: frozen v29 fixture and seed contain the exact legacy state", () => {
@@ -287,9 +317,34 @@ describe("CANDIDATE-U-PLANRET-019 frozen v29 migration", () => {
   it("(5): successful migrate changes only target rows and preserves unrelated state", () => {
     const { db } = createLegacyDatabase();
     try {
+      seedSourceTargetRow(db);
       const before = databaseState(db);
+      const beforeSourceEdgeSql = String(
+        before.objects.find(
+          (object) => object.type === "table" && object.name === SOURCE_EDGE_TABLE,
+        )?.sql ?? "",
+      );
+      const beforeSourceIndexes = before.objects.filter(
+        (object) => object.type === "index" && object.tbl_name === SOURCE_EDGE_TABLE,
+      );
       const result = migrate(db);
       const after = databaseState(db);
+      const afterSourceEdgeSql = String(
+        after.objects.find((object) => object.type === "table" && object.name === SOURCE_EDGE_TABLE)
+          ?.sql ?? "",
+      );
+      const afterSourceIndexes = after.objects.filter(
+        (object) => object.type === "index" && object.tbl_name === SOURCE_EDGE_TABLE,
+      );
+      const expectedSourceEdgeSql = beforeSourceEdgeSql
+        .replace(
+          /^CREATE TABLE "?vmodel_source_target_edges"?/,
+          'CREATE TABLE "vmodel_source_target_edges"',
+        )
+        .replace(
+          "IN ('plan_alias', 'artifact_family', 'artifact_path', 'target_slot')",
+          "IN ('artifact_family', 'artifact_path', 'target_slot')",
+        );
       // v31 の対象表でも、取り除く CHECK 以外の定義・索引・行を引き続き照合する。
       const expectedObjects = nonTargetState(before).objects.map((object) => {
         if (object.name !== "document_scale_profile_entries" || typeof object.sql !== "string") {
@@ -307,6 +362,14 @@ describe("CANDIDATE-U-PLANRET-019 frozen v29 migration", () => {
         applied: result.applied,
         toVersion: result.toVersion,
         oldRowsRemoved: tableRows(db, EDGE_TABLE).length === 0,
+        sourceEdgeCheckRetired:
+          beforeSourceEdgeSql.includes("'plan_alias'") &&
+          afterSourceEdgeSql === expectedSourceEdgeSql,
+        sourceEdgeRowsUnchanged:
+          JSON.stringify(before.rows[SOURCE_EDGE_TABLE]) ===
+          JSON.stringify(after.rows[SOURCE_EDGE_TABLE]),
+        sourceEdgeIndexesUnchanged:
+          JSON.stringify(beforeSourceIndexes) === JSON.stringify(afterSourceIndexes),
         unrelatedObjectsUnchanged:
           JSON.stringify(nonTargetState(after).objects) === JSON.stringify(expectedObjects),
         unrelatedRowsUnchanged:
@@ -317,9 +380,16 @@ describe("CANDIDATE-U-PLANRET-019 frozen v29 migration", () => {
         applied: true,
         toVersion: expect.any(Number),
         oldRowsRemoved: true,
+        sourceEdgeCheckRetired: true,
+        sourceEdgeRowsUnchanged: true,
+        sourceEdgeIndexesUnchanged: true,
         unrelatedObjectsUnchanged: true,
         unrelatedRowsUnchanged: true,
       });
+      const beforeRemigrate = databaseState(db);
+      const remigrate = migrate(db);
+      expect(remigrate.applied).toBe(false);
+      expect(databaseState(db)).toEqual(beforeRemigrate);
       expect(observation.toVersion).toBeGreaterThan(29);
     } finally {
       db.close();

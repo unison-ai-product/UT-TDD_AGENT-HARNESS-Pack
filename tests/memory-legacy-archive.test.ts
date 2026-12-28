@@ -311,7 +311,7 @@ describe("memory clean-cut PR-2: legacy corpus archive (U-MEMCUT-017..021, P-MEM
     expect(readability.violations).toEqual([]);
     const secrets = analyzeSecretScan(artifacts);
     expect(secrets.violations).toEqual([]);
-    const mojibake = Buffer.from("---\ntitle: 縺ｯ縺ｾ\n---\n", "utf8");
+    const mojibake = Buffer.from("---\ntitle: \u7e3a\uff6f\u7e3a\uff7e\n---\n", "utf8");
     expect(
       analyzeArtifacts([
         {

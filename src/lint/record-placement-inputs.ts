@@ -1,10 +1,11 @@
 /**
  * 機械記録の置き場 lint の I/O adapter (issue #2476)。
- * 契約: docs/design/harness/L6-function-design/machine-record-placement.md §4。
+ * 契約: dev/docs/design/harness/L6-function-design/machine-record-placement.md §4。
  * 読めない対象は空の成功にせず、読めなかった path として返す。
  */
 import { type Dirent, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { dualRootDirs } from "../shared/dual-root-docs.ts";
 import {
   checkRecordPlacement,
   comparePlacementFinding,
@@ -15,11 +16,12 @@ import {
 export type ReadText = (absolutePath: string) => string;
 const readUtf8: ReadText = (absolutePath) => readFileSync(absolutePath, "utf8");
 
+// docs 側は旧配置と #2237 の新配置 (dev/docs/...) の両 root を読む (無い root は ENOENT で空)。
 const SCAN_ROOTS = [
   ".ut-tdd/review/requests",
   ".ut-tdd/review/receipts",
-  "docs/design",
-  "docs/test-design",
+  ...dualRootDirs("docs/design"),
+  ...dualRootDirs("docs/test-design"),
 ];
 
 function listFiles(repoRoot: string, relative: string, unreadable: string[]): string[] {

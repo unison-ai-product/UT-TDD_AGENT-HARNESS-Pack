@@ -26,6 +26,11 @@ export interface NodeGenerationCiExpectedBinding {
   run_attempt: number;
 }
 
+export interface NodeGenerationSelectedAttempts {
+  linux: number;
+  windows: number;
+}
+
 export type NodeGenerationAggregateAdmission =
   | {
       ok: true;
@@ -112,6 +117,7 @@ const reject = (
 export function admitNodeGenerationAggregate(input: {
   evidence: readonly unknown[];
   expected: NodeGenerationCiExpectedBinding;
+  selectedAttempts?: NodeGenerationSelectedAttempts;
 }): NodeGenerationAggregateAdmission {
   if (input.evidence.length !== NODE_GENERATION_CI_LANES.length)
     return reject("evidence-count-mismatch");
@@ -136,7 +142,20 @@ export function admitNodeGenerationAggregate(input: {
     input.expected.run_attempt < 1
   )
     return reject("evidence-binding-mismatch");
-  if (entries.some((item) => item.run_attempt !== input.expected.run_attempt))
+  const selectedAttempts = input.selectedAttempts ?? {
+    linux: input.expected.run_attempt,
+    windows: input.expected.run_attempt,
+  };
+  if (
+    !Number.isSafeInteger(selectedAttempts.linux) ||
+    selectedAttempts.linux < 1 ||
+    selectedAttempts.linux > input.expected.run_attempt ||
+    !Number.isSafeInteger(selectedAttempts.windows) ||
+    selectedAttempts.windows < 1 ||
+    selectedAttempts.windows > input.expected.run_attempt
+  )
+    return reject("attempt_binding_mismatch");
+  if (entries.some((item) => item.run_attempt !== selectedAttempts[item.lane]))
     return reject("attempt_binding_mismatch");
   if (
     entries.some(
@@ -160,6 +179,6 @@ export function admitNodeGenerationAggregate(input: {
     subject_revision: first.subject_revision,
     workflow_revision: first.workflow_revision,
     run_id: first.run_id,
-    run_attempt: first.run_attempt,
+    run_attempt: input.expected.run_attempt,
   };
 }

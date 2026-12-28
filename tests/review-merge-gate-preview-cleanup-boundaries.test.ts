@@ -2,8 +2,8 @@ import { execFileSync as realExecFileSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, rmSync as realRmSync } from "node:fs";
 import { basename, dirname, parse, resolve } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { BASELINE_GATES } from "../src/feedback/baseline-conflict.ts";
 import { CODE_SIZE_BASELINE_PATH } from "../src/lint/code-size.ts";
+import * as codeSizeModule from "../src/lint/code-size-inputs.ts";
 import {
   buildFixture,
   cleanFixture,
@@ -277,9 +277,10 @@ describe.sequential("review merge gate preview cleanup boundaries (U-RVMG-052)",
   });
 
   it("cleanup failure leaves an already denied decision denied and records preview diagnostics", () => {
-    const codeSizeGate = BASELINE_GATES.find((gate) => gate.name === "code-size");
-    if (!codeSizeGate) throw new Error("code-size gate prerequisite missing");
-    vi.spyOn(codeSizeGate, "check").mockReturnValue({
+    // merge は呼び出しごとに baselineGates(repoRoot) で gate を作るため、gate 実体ではなく
+    // gate が束ねる check 関数 (code-size 本体) を差し替える。
+    vi.spyOn(codeSizeModule, "checkCodeSize").mockReturnValue({
+      messages: [`${TARGET}:code-size-required:injected_denial`],
       ok: false,
       findings: [{ path: TARGET, kind: "code-size-required", reason: "injected_denial" }],
     });

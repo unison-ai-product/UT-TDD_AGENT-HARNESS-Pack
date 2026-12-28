@@ -7,7 +7,7 @@ describe("global setup fence", () => {
     // PLAN-L7-462 step 2: runner 実発火 oracle は node 直 spawn (bun/.cmd shell 経由なし)。
     const result = spawnSync(
       resolveNodeBinary(),
-      ["scripts/run-vitest-snapshot.ts", "tests/fixtures/reference-fence-trip.test.ts"],
+      ["dev/scripts/run-vitest-snapshot.ts", "dev/tests/fixtures/reference-fence-trip.test.ts"],
       {
         cwd: process.cwd(),
         encoding: "utf8",

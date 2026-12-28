@@ -1,6 +1,5 @@
 import { spawnSync } from "node:child_process";
 import {
-  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -14,6 +13,8 @@ import { delimiter, join } from "node:path";
 import { Worker } from "node:worker_threads";
 import { describe, expect, it, vi } from "vitest";
 import { BUILTIN_GITHUB_TEMPLATES } from "../src/setup/templates.ts";
+import { codexModelListStub } from "./support/codex-model-list-stub.ts";
+import { writeFakeCodex } from "./support/fake-codex-recorder.ts";
 import {
   registerPlanret014LifecycleOracle,
   writeFakeClaude,
@@ -36,12 +37,10 @@ vi.mock("../src/shared/embedded-skills.ts", async (importOriginal) => {
     },
   };
 });
-
 const repoRoot = process.cwd(),
   cliPath = join(repoRoot, "src", "cli.ts");
 const legacyEnvPrefix = ["HE", "LIX"].join("");
 const claudeProjectDir = `$${"{CLAUDE_PROJECT_DIR}"}`;
-
 function runCli(cwd: string, args: string[], input?: unknown, env?: NodeJS.ProcessEnv) {
   const stdin = input === undefined ? undefined : JSON.stringify(input);
   // PLAN-L7-462 PR-C (AC-1): hooks は node 直起動が正式経路。実発火 oracle も node で固定し、
@@ -54,7 +53,6 @@ function runCli(cwd: string, args: string[], input?: unknown, env?: NodeJS.Proce
     windowsHide: true,
   });
 }
-
 function readSessionStartEvents(root: string, sessionId: string): Array<Record<string, unknown>> {
   const path = join(root, ".ut-tdd", "logs", "session", `${sessionId}.jsonl`);
   if (!existsSync(path)) return [];
@@ -168,26 +166,6 @@ async function runCapturedSessionStart(
   }
 }
 
-function writeFakeCodex(binDir: string): string {
-  mkdirSync(binDir, { recursive: true });
-  const rawEnv = [legacyEnvPrefix, "ALLOW", "RAW", "CODEX"].join("_");
-  const reasonEnv = [legacyEnvPrefix, "RAW", "CODEX", "REASON"].join("_");
-  if (process.platform === "win32") {
-    const path = join(binDir, "codex.cmd");
-    writeFileSync(
-      path,
-      `@echo off\r\necho %* > codex-called.txt\r\nfindstr "^" > codex-stdin.txt\r\n(echo raw=%${rawEnv}%)> codex-env.txt\r\n(echo reason=%${reasonEnv}%)>> codex-env.txt\r\nexit /b 0\r\n`,
-    );
-    return path;
-  }
-  const path = join(binDir, "codex");
-  writeFileSync(
-    path,
-    `#!/bin/sh\necho "$@" > codex-called.txt\ncat > codex-stdin.txt\nprintf "raw=%s\\nreason=%s\\n" "$${rawEnv}" "$${reasonEnv}" > codex-env.txt\nexit 0\n`,
-  );
-  chmodSync(path, 0o755);
-  return path;
-}
 describe("runtime hook entrypoints", () => {
   registerPlanret014LifecycleOracle({ runCli, readSessionStartEvents });
   describe("U-SLOG-011: source開発repo自身のPostToolUseとStopが同期CLIを使う", () => {
@@ -561,6 +539,7 @@ describe("runtime hook entrypoints", () => {
       const env = {
         PATH: `${binDir}${delimiter}${process.env.PATH ?? ""}`,
         UT_TDD_CODEX_BIN: fakeCodex,
+        ...codexModelListStub(binDir).env,
       };
 
       const run = runCli(
@@ -591,6 +570,7 @@ describe("runtime hook entrypoints", () => {
       const env = {
         PATH: `${binDir}${delimiter}${process.env.PATH ?? ""}`,
         UT_TDD_CODEX_BIN: fakeCodex,
+        ...codexModelListStub(binDir).env,
       };
 
       const run = runCli(
@@ -624,6 +604,7 @@ describe("runtime hook entrypoints", () => {
       const env = {
         PATH: `${binDir}${delimiter}${process.env.PATH ?? ""}`,
         UT_TDD_CODEX_BIN: fakeCodex,
+        ...codexModelListStub(binDir).env,
       };
 
       const run = runCli(
@@ -696,66 +677,4 @@ describe("runtime hook entrypoints", () => {
       rmSync(cwd, { recursive: true, force: true });
     }
   });
-
-  it("ut-tdd team run --execute records lifecycle for each provider member", () => {
-    const cwd = mkdtempSync(join(tmpdir(), "ut-tdd-team-wrapper-"));
-    const binDir = join(cwd, "bin");
-    try {
-      const fakeCodex = writeFakeCodex(binDir);
-      const fakeClaude = writeFakeClaude(binDir, legacyEnvPrefix);
-      mkdirSync(join(cwd, ".ut-tdd", "teams"), { recursive: true });
-      writeFileSync(
-        join(cwd, ".ut-tdd", "teams", "speed.yaml"),
-        [
-          "name: speed",
-          "strategy: sequential",
-          "max_parallel: 2",
-          "members:",
-          "  - role: se",
-          "    engine: codex-se",
-          "    task: implement team lifecycle",
-          "  - role: tl",
-          "    engine: pmo-sonnet",
-          "    task: review team lifecycle",
-        ].join("\n"),
-      );
-      const env = {
-        PATH: `${binDir}${delimiter}${process.env.PATH ?? ""}`,
-        UT_TDD_CODEX_BIN: fakeCodex,
-        UT_TDD_CLAUDE_BIN: fakeClaude,
-      };
-
-      const run = runCli(
-        cwd,
-        [
-          "team",
-          "run",
-          "--definition",
-          ".ut-tdd/teams/speed.yaml",
-          "--mode",
-          "hybrid",
-          "--execute",
-          "--json",
-        ],
-        undefined,
-        env,
-      );
-      expect(run.status).toBe(0);
-
-      expect(
-        existsSync(join(cwd, ".ut-tdd", "logs", "plan", "PLAN-L4-79-team-wrapper.digest.json")),
-      ).toBe(false);
-      const sessionFiles = readdirSync(join(cwd, ".ut-tdd", "logs", "session")).filter((name) =>
-        name.includes("-team-"),
-      );
-      expect(sessionFiles).toHaveLength(2);
-      for (const sessionFile of sessionFiles) {
-        expectPlanFreeLifecycle(cwd, sessionFile.replace(/\.jsonl$/u, ""));
-      }
-      expect(readFileSync(join(cwd, "codex-called.txt"), "utf8")).toContain("exec");
-      expect(readFileSync(join(cwd, "claude-called.txt"), "utf8")).toContain("--print");
-    } finally {
-      rmSync(cwd, { recursive: true, force: true });
-    }
-  }, 20_000);
 });

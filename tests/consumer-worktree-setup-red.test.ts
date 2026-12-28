@@ -41,6 +41,15 @@ function snapshotOptionalPath(path: string): string | null {
   }
 }
 
+// #2583: 15MB 超の Buffer を toEqual に渡すと 1 要素ずつの比較で heap を使い切る。
+// 全 byte の一致は Buffer.equals で判定し、不一致のときだけ長さと最初の相違位置を返す。
+function byteDifference(actual: Buffer, expected: Buffer) {
+  if (actual.equals(expected)) return null;
+  let offset = 0;
+  while (offset < actual.length && actual[offset] === expected[offset]) offset += 1;
+  return { offset, actualLength: actual.length, expectedLength: expected.length };
+}
+
 describe("consumer worktree runtime setup entry Red (#1525)", () => {
   heavyBeforeAll(["git", 300_000], async () => {
     fixture = await createConsumerWorktreeRuntimeFixture();
@@ -78,7 +87,7 @@ describe("consumer worktree runtime setup entry Red (#1525)", () => {
     expect(attestationBytesA.length).toBeLessThan(100);
     expect(attestationBytesB.length).toBeLessThan(100);
     expect(compiledEsmBytes.length).toBeGreaterThan(attestationBytesA.length);
-    expect(compiledEsmBytes).toEqual(readFileSync(executingModulePath));
+    expect(byteDifference(compiledEsmBytes, readFileSync(executingModulePath))).toBeNull();
     for (const release of [releaseA, releaseB]) {
       const aggregateInput = release.admission_input.aggregate_input;
       const attestation = aggregateInput.attestation;

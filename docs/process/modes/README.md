@@ -1,4 +1,4 @@
-> **正本化済** (PLAN-REVERSE-01 で DISCOVERY-04 dogfood 実績から正本化、2026-06-04)。docs/process は forward/modes/gates の運用正本。規範変更は concept/requirements (上位正本) 先行 → 本 dir へ反映する。
+> **正本化済** (PLAN-REVERSE-01 で DISCOVERY-04 dogfood 実績から正本化、2026-06-04)。dev/docs/process は forward/modes/gates の運用正本。規範変更は concept/requirements (上位正本) 先行 → 本 dir へ反映する。
 
 # 駆動モデル (mode) 定義 — index + 正本台帳
 
@@ -30,7 +30,7 @@ Forward (本体) は `../forward/` に定義する。本 dir は **Forward 以�
 | **Design-bottomup** | [design-bottomup.md](design-bottomup.md) | `poc` | 専門職継承 (多くは `fe` / `fullstack`) | `cross` | **S0-S4** (Discovery 合成) | aim + uiux | — | backend-derived FE 要件 → L1 screen / L2 画面設計 |
 | **Recovery** | [recovery.md](recovery.md) | `recovery` | 専門職継承 (復旧対象、例 fullstack) | `cross` | **禁止** (phase なし) | tl + po | tl (再開点) + po (スコープ) | 収束後 → 中断工程 / 再発防止 → L14 |
 | **Incident** | [incident.md](incident.md) | `troubleshoot` + `recovery` (内包) | 専門職継承 (障害対象) | `L7` (troubleshoot) / `cross` (recovery) | 禁止 | オンコール + tl + pm | オンコール + tl + pm の三者 | 収束後 → L12/L13 / 恒久対策 → L1-L6 / postmortem → L14 |
-| **Refactor** | [refactor.md](refactor.md) | `refactor` | `be/fe/fullstack/db/agent` | `L7` | 禁止 | se + tl | — | L7 内部改善のみ (L8/L9 を保護網に流用) |
+| **Refactor** | [refactor.md](refactor.md) | `refactor` | `be/fe/fullstack/db/agent` | `L7` | 禁止 | se + tl | — | L7 内部改善のみ (L9/L10 を保護網に流用) |
 | **Retrofit** | [retrofit.md](retrofit.md) | `retrofit` | `be/fe/fullstack/db/agent` | `L7` | 禁止 | se + tl | config_drift は tl 単独 | upgrade 後 → L4 / 影響範囲 L4-L7 / 要件変更 → L1/L3 |
 | **Add-feature** | [add-feature.md](add-feature.md) | `add-design` + `add-impl` (内包) | 親 PLAN と一致 | `L3-L7` | 禁止 | aim + tl | — | 既存維持 + L3/L7 差分 (影響範囲へ直接接続) |
 | **version-up** | [version-up.md](version-up.md) | 親 kind 維持 + `version_target` (新 kind なし) | 対象 work 継承 | 対象実 layer | 禁止 | aim + tl + po | po (将来版活性化) | 将来版活性化時 → add-feature で L2/L3→L7 合流 |
@@ -54,7 +54,7 @@ concept §2.5 の **9-mode** は legacy framing として **Forward + 上表 8 m
 | v3.1 新規 | Refactor / Retrofit |
 | 前段調査 | Research (§2.5 9-mode 外。kind/branch として正本) |
 | 9-mode 後の追加 | Design-bottomup / version-up / Verify |
-| **工程専門** (mode でない) | screen-design (Forward L2 内) / frontend-design (Forward L10 内) — concept §2.5、独立経路にせず Forward 設計文脈の工程専門として運用 |
+| **工程専門** (mode でない) | screen-design (Forward L2 内) / frontend-design (Forward L11 内) — concept §2.5、独立経路にせず Forward 設計文脈の工程専門として運用 |
 
 ---
 
@@ -83,8 +83,8 @@ concept §2.5 の **9-mode** は legacy framing として **Forward + 上表 8 m
 - **出口 = Forward 合流**: どの mode も最終的に L0-L14 へ戻る。mode 固有で設計・テスト・検証を完結させない。
 - **承認境界**: Recovery / prod Incident / config_drift Retrofit は人間サインオフ必須 (§2.6.3、承認者は本台帳列)。
 - **execution mode 参照**: cross-agent review が self-review に化けないよう判断ゲートは `ut-tdd status` の execution mode を参照する (§2.6.4 / §2.1.2.1)。
-- **doc 記載コマンドの実在保証 (PLAN-L7-238)**: docs/process が backtick 引用する `ut-tdd <sub>` の
-  subcommand は CLI に実在しなければならない (`tests/cited-command-existence.test.ts` が CI fail-close)。
+- **doc 記載コマンドの実在保証 (PLAN-L7-238)**: dev/docs/process が backtick 引用する `ut-tdd <sub>` の
+  subcommand は CLI に実在しなければならない (`dev/tests/cited-command-existence.test.ts` が CI fail-close)。
   未実装コマンドを意図的に引用する行は「実装予定」または「未実装」を同一行に明記する。
 - **mode 連鎖**: Discovery 終点 → Reverse 昇華 / Scrum increment → Reverse fullback / Incident・Add-feature の前段に Discovery (要件未確定時) or Reverse (既存逆引き時) / Retrofit の影響評価前段に Reverse (`upgrade`) / Research で「作れるか不明」→ Discovery 切替 / **Add-feature (最頻) の bottom-up build (L6/L7) → 後段 Reverse fullback で L3 要件 back-fill (常態、add-feature.md §1.1 経路 B)**。
 
@@ -162,13 +162,13 @@ This applies to Add-feature bottom-up work, Recovery/Incident regressions, Retro
 
 All modes use the coding-rule SSoT as a workflow artifact.
 
-- SSoT: `docs/governance/coding-rules.md`.
+- SSoT: `dev/docs/governance/coding-rules.md`.
 - Issue -> PLAN -> branch -> PR+CI must preserve coding-rule impact: `unchanged`, `updated`, or `not_applicable`.
 - Any mode that changes TypeScript/Node implementation style, lint tooling, naming, typing, error-handling, or generated-code boundaries updates the SSoT before implementation freeze.
 - Machine gate: `ut-tdd doctor` runs `checkCodingRules`; missing workflow placement or missing SSoT reference is a hard failure.
 ## DDD-TDD-WORKFLOW
 
-- SSoT: `docs/governance/ddd-tdd-rules.md`
+- SSoT: `dev/docs/governance/ddd-tdd-rules.md`
 - Mode-specific changes still inherit domain-boundary, invariant trace, Red-first evidence, oracle-strength, and integration GWT checks.
 - Quantitative checks and qualitative review are separate steps, but freeze-significant decisions require both.
 ## TDD-STYLE-DRIVE-FIRING

@@ -64,7 +64,7 @@ describe("module-drift lint (U-MDRIFT)", () => {
 
   it("moduleDriftMessages: 追加先ファイルと表行の雛形を出す (#2286)", () => {
     const msg = moduleDriftMessages(analyzeModuleDrift(docs(["cli"], ["cli", "placement"])))[0];
-    expect(msg).toContain("docs/design/harness/L4-basic-design/architecture.md");
+    expect(msg).toContain("dev/docs/design/harness/L4-basic-design/architecture.md");
     expect(msg).toContain("| **placement** |");
   });
 

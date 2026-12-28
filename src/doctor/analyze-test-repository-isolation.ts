@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import type { LintResult } from "../lint/lint-result.ts";
 import {
@@ -69,7 +69,9 @@ export function analyzeTestRepositoryIsolation(input: {
 }
 
 function testFiles(root: string): Array<{ path: string; source: string }> {
-  const testsRoot = join(root, "tests");
+  // #2237: 新配置の dev/tests を優先し、無ければ旧配置の tests を走査する。
+  const movedRoot = join(root, "dev", "tests");
+  const testsRoot = existsSync(movedRoot) ? movedRoot : join(root, "tests");
   const pending = [testsRoot];
   const files: Array<{ path: string; source: string }> = [];
   while (pending.length > 0) {

@@ -84,7 +84,9 @@ export function createPairRetirementGitFixture(
     }
 
     // Fixture repositories contain only generated docs. Reset that tree before writing the head.
+    // #2237 の新配置 (dev/docs/...) も同じく消す。残すと head で削除した文書が head に残る。
     removeTestTree(join(root, "docs"));
+    removeTestTree(join(root, "dev", "docs"));
     writeTree(head);
     const headCommit = commitTree("synthetic comparison head");
     const materializedBase = new Map(

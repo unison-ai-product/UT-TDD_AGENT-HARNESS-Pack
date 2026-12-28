@@ -1,6 +1,6 @@
 /**
  * 落とす前の自動修正 (UTV4-FR-084 / AC-100) の純関数。
- * 契約: docs/design/harness/L6-function-design/autofix-before-fail.md (§3 境界、§5 結果と終了コード)。
+ * 契約: dev/docs/design/harness/L6-function-design/autofix-before-fail.md (§3 境界、§5 結果と終了コード)。
  * I/O (git、Biome、file 書き込み) は autofix-io.ts が持ち、ここは入力から結果を決めるだけ。
  */
 import ts from "typescript";

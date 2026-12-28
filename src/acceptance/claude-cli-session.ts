@@ -1,6 +1,6 @@
 /**
  * 実 Claude CLI を直接起動して、版の切り替えをまたぐ session の判定を確かめる手元 gate (FR-085 / AC-101 (a))。
- * 契約: docs/design/harness/L6-function-design/human-free-acceptance.md §5、§8、§9
+ * 契約: dev/docs/design/harness/L6-function-design/human-free-acceptance.md §5、§8、§9
  *
  * 人の入力 (TTY・trust の対話・prompt の手入力) を使わず、`claude -p` を stream-json で起動する。
  * `UT_TDD_REAL_CLAUDE=1` が無いときは、起動せずに `unverified` を記録し、合格にしない (API の課金と

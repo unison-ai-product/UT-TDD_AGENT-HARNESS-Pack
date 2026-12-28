@@ -33,7 +33,7 @@ decision_points:
     choose: "treat the small complete Issue as correct and the large vague Issue as a governance violation"
     over: "treating Issue size itself as something to minimize or optimize"
     because: "the file states size is not a metric to optimise, it is a gate input — vagueness, not size, is the actual defect being screened for."
-  - when: "An Issue spans more than one V-model layer pair (e.g. L4 design + L7 implementation) in a single Issue."
+  - when: "An Issue spans more than one V-model layer pair (e.g. L4 design + L7 code) in a single Issue."
     choose: "require an explicit justification for the grouping in the Issue summary"
     over: "allowing the multi-layer grouping without comment, since one Issue per layer-pair crossing is the default"
     because: "the scoping rules state one Issue per layer-pair crossing is the default; deviating without justification hides which layer boundary the Issue is actually accountable for."
@@ -62,9 +62,9 @@ The W-model (UT-TDD W) applies when the target system includes an AI agent
 layer. It runs the V-model twice:
 
 - **Phase 1 (general system V):** design and verify the outer system as if agents
-  were not involved (L0-L9 standard V). Output: L9 system-test design.
+  were not involved (L0-L10 standard V). Output: L10 system-test design.
 - **Phase 2 (agent system V):** using Phase 1 output as the foundation, design
-  the agent orchestration, guardrails, and merge surface (L10 agent-merge).
+  the agent orchestration, guardrails, and merge surface (L11 agent-merge).
 
 For harness-internal development (no outward-facing agent layer), a single V is
 correct. Do not apply the W-model to harness self-development.
@@ -86,7 +86,7 @@ At L4 basic design, record a sizing section with:
 ## Scoping rules
 
 - An Issue that spans more than one V-model layer pair (e.g., L4 design + L7
-  implementation in one Issue) must justify the grouping in the Issue summary. The default is one Issue per layer-pair crossing.
+  code in one Issue) must justify the grouping in the Issue summary. The default is one Issue per layer-pair crossing.
 - Complexity that exceeds a two-sprint estimate at L4 is a signal to split the
   Issue and re-size each child. Record the split rationale in the L4 doc.
 - Size is not a metric to optimise — it is a gate input. A small Issue that is

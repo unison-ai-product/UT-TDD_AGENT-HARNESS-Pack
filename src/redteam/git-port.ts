@@ -3,6 +3,7 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { type GitCommandPort, SystemGitCommandPort } from "../github/git-diff.ts";
+import { pathAtCommit } from "../shared/path-at-commit.ts";
 import type { RepoGatePort } from "./repo-gate.ts";
 
 const decode = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
@@ -29,8 +30,8 @@ export function createGitRepoGatePort(
     commitExists: (ref) => ok(["cat-file", "-e", `${ref}^{commit}`]),
     showAtRef(ref, path) {
       git(["rev-parse", "--verify", `${ref}^{commit}`]);
-      if (!ok(["cat-file", "-e", `${ref}:${path}`])) return undefined;
-      return git(["show", `${ref}:${path}`]);
+      const found = pathAtCommit((args) => git([...args]), ref, path);
+      return found === null ? undefined : git(["show", `${ref}:${found}`]);
     },
     listAtRef(ref, path) {
       git(["rev-parse", "--verify", `${ref}^{commit}`]);

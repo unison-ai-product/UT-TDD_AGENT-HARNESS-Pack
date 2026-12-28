@@ -10,8 +10,8 @@ applies_to:
     - L5
     - L6
     - L7
-    - L8
-    - L10
+    - L9
+    - L11
     - L12
   drive_models:
     - Forward
@@ -38,7 +38,7 @@ decision_points:
     because: "running review on a partial diff is a named anti-pattern that can miss regressions in already-touched files"
   - when: "an L6 test-design doc is missing for a new function but L7 code already exists"
     choose: "record it as an open obligation in review_evidence"
-    over: "treating the working L7 implementation as sufficient evidence of coverage"
+    over: "treating the working code at L7 as sufficient evidence of coverage"
     because: "absent layer artifacts must be surfaced even when downstream code exists, per the trace-completeness check"
   - when: "a gate has no recorded review_evidence entry"
     choose: "treat the gate as not cleared"

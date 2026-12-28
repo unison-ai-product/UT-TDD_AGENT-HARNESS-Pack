@@ -1,3 +1,6 @@
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   analyzePropagation,
@@ -5,6 +8,7 @@ import {
   loadPropagationDocs,
   propagationMessages,
 } from "../src/lint/propagation.ts";
+import { removeTestTree } from "./support/temp-tree.ts";
 
 const CONCEPT = `
 ## §2.6 signal routing
@@ -89,5 +93,33 @@ describe("U-PROP-004 実 repo の L0⇔L3 signal 伝播 (回帰ガード)", () =
       conceptOnly: [],
       requirementsOnly: [],
     });
+  });
+});
+
+describe("#2876 governance の dual-root 読み込み", () => {
+  it("CANDIDATE-U-PROP-DUALROOT-001: 移動前後のどちらの配置でも concept / requirements を読む", () => {
+    const names = [
+      "ut-tdd-agent-harness-concept_v3.1.md",
+      "ut-tdd-agent-harness-requirements_v1.2.md",
+    ];
+    const layouts = [
+      ["docs", "governance"],
+      ["dev", "docs", "governance"],
+    ];
+    for (const segs of layouts) {
+      const root = mkdtempSync(join(tmpdir(), "ut-tdd-prop-dualroot-"));
+      try {
+        // 移動後も旧 root の dir は残る。file だけが新 root にある状態を作る。
+        mkdirSync(join(root, "docs", "governance"), { recursive: true });
+        mkdirSync(join(root, ...segs), { recursive: true });
+        writeFileSync(join(root, ...segs, names[0]), CONCEPT, "utf8");
+        writeFileSync(join(root, ...segs, names[1]), "requirements", "utf8");
+        const d = loadPropagationDocs(root);
+        expect(d.conceptText).toBe(CONCEPT);
+        expect(d.requirementsText).toBe("requirements");
+      } finally {
+        removeTestTree(root);
+      }
+    }
   });
 });

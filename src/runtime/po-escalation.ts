@@ -1,8 +1,8 @@
 /**
  * po-escalation — advisor を経ない PO への判断依頼を Stop 境界で検出する純関数群 (#1554)。
  *
- * 設計: docs/design/harness/L6-function-design/po-escalation-stop-detector.md
- * テスト設計: docs/test-design/harness/L7-po-escalation-stop-detector-test-design.md
+ * 設計: dev/docs/design/harness/L6-function-design/po-escalation-stop-detector.md
+ * テスト設計: dev/docs/test-design/harness/L7-unit/L7-po-escalation-stop-detector-test-design.md
  * 決定的 (LLM・ネットワーク・時刻に依存しない)。副作用は po-escalation-stop.ts が持つ。
  */
 import { createHash } from "node:crypto";

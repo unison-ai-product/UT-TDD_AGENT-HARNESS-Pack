@@ -9,16 +9,19 @@ import {
 
 describe("design-pair retirement", () => {
   const shared = "docs/test-design/harness/L7-pair/shared.md";
-  const designA = "docs/design/harness/L1-requirements/a.md";
-  const designB = "docs/design/harness/L2-screen/b.md";
-  const designC = "docs/design/harness/L3-functional/c.md";
+  const designA = "dev/docs/design/harness/L1-requirements/a.md";
+  const designB = "dev/docs/design/harness/L2-screen/b.md";
+  const designC = "dev/docs/design/harness/L3-functional/c.md";
   const testC = "docs/test-design/harness/L7-pair/c.md";
+  // 設計の root は designA から導く。再編の変換が designA を書き換えても fixture が 1 つの配置に揃う。
+  const designRoot = designA.slice(0, designA.indexOf("L1-requirements"));
+  const replacement = `${designRoot}L4-architecture/replacement.md`;
 
   function sharedPairFiles() {
     return {
       [designA]: designDoc("L1", shared),
       [designB]: designDoc("L2", shared),
-      [shared]: testDesignDoc(`docs/design/harness/`),
+      [shared]: testDesignDoc(designRoot),
     };
   }
 
@@ -60,17 +63,15 @@ describe("design-pair retirement", () => {
     const headFiles: Record<string, string | undefined> = {
       ...baseFiles,
       [designA]: undefined,
-      "docs/design/harness/L4-architecture/replacement.md": designDoc("L4", shared),
+      [replacement]: designDoc("L4", shared),
     };
     const fixture = createPairRetirementGitFixture(baseFiles, headFiles);
     try {
       expect(fixture.baseCommit).not.toBe(fixture.headCommit);
       expect(fixture.readAt(fixture.baseCommit, designA)).toContain(shared);
       expect(fixture.readAt(fixture.headCommit, designA)).toBeNull();
-      expect(
-        fixture.readAt(fixture.headCommit, "docs/design/harness/L4-architecture/replacement.md"),
-      ).toContain(shared);
-      expect(fixture.readAt(fixture.baseCommit, shared)).toContain("docs/design/harness/");
+      expect(fixture.readAt(fixture.headCommit, replacement)).toContain(shared);
+      expect(fixture.readAt(fixture.baseCommit, shared)).toContain(designRoot);
 
       const baseRoot = fixture.materialize(fixture.baseCommit);
       const headRoot = fixture.materialize(fixture.headCommit);
@@ -87,7 +88,7 @@ describe("design-pair retirement", () => {
     const fixture = createPairRetirementGitFixture(sharedPairFiles(), {
       ...sharedPairFiles(),
       [designC]: designDoc("L3", testC),
-      [testC]: testDesignDoc("docs/design/harness/L3-functional/"),
+      [testC]: testDesignDoc("dev/docs/design/harness/L3-functional/"),
     });
     try {
       const result = await observePairRetirement(
@@ -106,7 +107,7 @@ describe("design-pair retirement", () => {
     const headFiles = {
       ...baseFiles,
       [designA]: undefined,
-      "docs/design/harness/L4-architecture/replacement.md": designDoc("L4", shared),
+      [replacement]: designDoc("L4", shared),
     };
     const fixture = createPairRetirementGitFixture(baseFiles, headFiles);
     try {
@@ -128,7 +129,7 @@ describe("design-pair retirement", () => {
 
   it("U-GSPAIR-003 keys shared test designs by the complete design/test pair", async () => {
     const baseFiles = sharedPairFiles();
-    const declaration = "docs/governance/design-pair-retirements/issue-1073.json";
+    const declaration = "dev/docs/governance/design-pair-retirements/issue-1073.json";
     const fixture = createPairRetirementGitFixture(baseFiles, {
       ...baseFiles,
       [designA]: undefined,
@@ -165,8 +166,8 @@ describe("design-pair retirement", () => {
 
   it("U-GSPAIR-004 rejects reused, duplicate, extra, and malformed retirement declarations", async () => {
     const baseFiles = sharedPairFiles();
-    const declaration = "docs/governance/design-pair-retirements/issue-1073.json";
-    const priorDeclaration = "docs/governance/design-pair-retirements/issue-1000.json";
+    const declaration = "dev/docs/governance/design-pair-retirements/issue-1073.json";
+    const priorDeclaration = "dev/docs/governance/design-pair-retirements/issue-1000.json";
     const cases = [
       {
         base: {
@@ -217,15 +218,15 @@ describe("design-pair retirement", () => {
   });
 
   it("U-GSPAIR-005 compares merge-base to the event head, not the advanced base tip", async () => {
-    const baseOnly = "docs/design/harness/L5-detailed-design/base-only.md";
-    const headOnly = "docs/design/harness/L6-function-design/head-only.md";
+    const baseOnly = "dev/docs/design/harness/L5-detailed-design/base-only.md";
+    const headOnly = "dev/docs/design/harness/L6-function-design/head-only.md";
     const common = sharedPairFiles();
     const fixture = createPairRetirementGitFixture(
       common,
       {
         ...sharedPairFiles(),
         [headOnly]: designDoc("L6", testC),
-        [testC]: testDesignDoc("docs/design/harness/L6-function-design/"),
+        [testC]: testDesignDoc("dev/docs/design/harness/L6-function-design/"),
       },
       {
         [baseOnly]: designDoc("L5", shared),
@@ -306,7 +307,7 @@ describe("design-pair retirement", () => {
     const base = sharedPairFiles();
     const fixture = createPairRetirementGitFixture(base, base, {
       [designC]: designDoc("L3", testC),
-      [testC]: testDesignDoc("docs/design/harness/L3-functional/"),
+      [testC]: testDesignDoc("dev/docs/design/harness/L3-functional/"),
     });
     try {
       const valid = {

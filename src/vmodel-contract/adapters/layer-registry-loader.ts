@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import YAML from "yaml";
+import { logicalDocPath } from "../../shared/logical-scan.ts";
 
-export const LAYER_REGISTRY_PATH = "docs/process/vmodel-layer-registry.yaml";
-export const LAYER_REGISTRY_CONTRACT_PATH = "docs/process/vmodel-contract.yaml";
+export const LAYER_REGISTRY_PATH = "dev/docs/process/vmodel-layer-registry.yaml";
+export const LAYER_REGISTRY_CONTRACT_PATH = "dev/docs/process/vmodel-contract.yaml";
 
 export class LayerRegistryUnreadable extends Error {
   constructor(message: string) {
@@ -19,8 +20,15 @@ export function loadLayerRegistryInputs(repoRoot: string): {
 } {
   try {
     return {
-      registry: YAML.parse(readFileSync(resolve(repoRoot, LAYER_REGISTRY_PATH), "utf8")),
-      contract: YAML.parse(readFileSync(resolve(repoRoot, LAYER_REGISTRY_CONTRACT_PATH), "utf8")),
+      registry: YAML.parse(
+        readFileSync(resolve(repoRoot, logicalDocPath(repoRoot, LAYER_REGISTRY_PATH)), "utf8"),
+      ),
+      contract: YAML.parse(
+        readFileSync(
+          resolve(repoRoot, logicalDocPath(repoRoot, LAYER_REGISTRY_CONTRACT_PATH)),
+          "utf8",
+        ),
+      ),
     };
   } catch (error) {
     throw new LayerRegistryUnreadable(error instanceof Error ? error.message : String(error));

@@ -4,7 +4,6 @@
 
 import {
   chmodSync,
-  cpSync,
   existsSync,
   lstatSync,
   mkdirSync,
@@ -13,14 +12,17 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   analyzeImplPlanTrace,
   IMPL_PLAN_TRACE_BASELINE,
   loadImplPlanTraceInput,
 } from "../src/lint/impl-plan-trace.ts";
+import { resolveDesignRoot } from "../src/shared/design-root.ts";
+import { dualRootDirs, listDualRootFiles } from "../src/shared/dual-root-docs.ts";
 import { heavyAfterAll, heavyBeforeAll } from "./support/hook-bounds.ts";
+import { copyDesignRootsAndResolveL6 } from "./support/placed-repo-path.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
@@ -48,6 +50,9 @@ function makeOwnerWritableTree(root: string): void {
   visit(root);
 }
 
+// 書く先と存在確認を同じ文字列から作る。再編の変換が書き換えても配置が食い違わない。
+const FIXTURE_DESIGN_PATH = "dev/docs/design/harness/L6-function-design/fixture.md";
+
 function makeImplPlanTraceFixture(options: {
   sourcePaths: string[];
   includePlan?: boolean;
@@ -56,9 +61,7 @@ function makeImplPlanTraceFixture(options: {
 }): string {
   const root = mkdtempSync(join(tmpdir(), "impl-plan-trace-"));
   if (options.includePlan !== false) mkdirSync(join(root, "docs", "plans"), { recursive: true });
-  mkdirSync(join(root, "docs", "design", "harness", "L6-function-design"), {
-    recursive: true,
-  });
+  mkdirSync(join(root, dirname(FIXTURE_DESIGN_PATH)), { recursive: true });
   for (const sourcePath of options.sourcePaths) {
     const absolutePath = join(root, sourcePath);
     mkdirSync(join(absolutePath, ".."), { recursive: true });
@@ -71,11 +74,7 @@ function makeImplPlanTraceFixture(options: {
       "utf8",
     );
   }
-  writeFileSync(
-    join(root, "docs", "design", "harness", "L6-function-design", "fixture.md"),
-    (options.designPaths ?? []).join("\n"),
-    "utf8",
-  );
+  writeFileSync(join(root, FIXTURE_DESIGN_PATH), (options.designPaths ?? []).join("\n"), "utf8");
   return root;
 }
 
@@ -129,7 +128,7 @@ describe("U-IPT-006: loadImplPlanTraceInput design-source trace", () => {
     expect(existsSync(join(root, "src/runtime/windows-hide.ts"))).toBe(true);
     expect(existsSync(join(root, "src/doctor/windows-hide.ts"))).toBe(true);
     expect(existsSync(join(root, "docs/plans/PLAN-fixture.md"))).toBe(true);
-    expect(existsSync(join(root, "docs/design/harness/L6-function-design/fixture.md"))).toBe(true);
+    expect(existsSync(join(root, FIXTURE_DESIGN_PATH))).toBe(true);
   });
 
   afterAll(() => removeTestTree(root));
@@ -197,9 +196,7 @@ describe("Impl-Plan-Trace module ownership candidates (U-IPT-007..011)", () => {
     for (const root of [moduleOwnerRoot, unownedModuleRoot, planOnlyRoot, topLevelRoot]) {
       expect(existsSync(join(root, "src"))).toBe(true);
       expect(existsSync(join(root, "docs/plans/PLAN-fixture.md"))).toBe(root === planOnlyRoot);
-      expect(existsSync(join(root, "docs/design/harness/L6-function-design/fixture.md"))).toBe(
-        true,
-      );
+      expect(existsSync(join(root, FIXTURE_DESIGN_PATH))).toBe(true);
     }
     expect(existsSync(join(moduleOwnerRoot, "src/foo/a.ts"))).toBe(true);
     expect(existsSync(join(moduleOwnerRoot, "src/glob/b.ts"))).toBe(true);
@@ -210,7 +207,13 @@ describe("Impl-Plan-Trace module ownership candidates (U-IPT-007..011)", () => {
     const snapshotRoot = headSnapshotRoot();
     detachedRepoInput = loadImplPlanTraceInput(snapshotRoot);
     expect(detachedRepoInput.srcFiles.length).toBeGreaterThan(0);
-    expect(existsSync(join(snapshotRoot, "docs/design"))).toBe(true);
+    // 設計文書は旧配置と移動後の両 root を読む。解決した design root の下に実文書が在ることを確かめる (#2876)。
+    const designRoot = resolveDesignRoot(snapshotRoot);
+    expect(
+      listDualRootFiles(snapshotRoot, "docs/design", /\.md$/).filter((path) =>
+        path.startsWith(`${designRoot}/`),
+      ).length,
+    ).toBeGreaterThan(0);
     expect(detachedRepoInput.tracedPaths.size).toBeGreaterThan(0);
 
     mutationRoot = mkdtempSync(join(tmpdir(), "impl-plan-trace-module-mutation-"));
@@ -222,11 +225,9 @@ describe("Impl-Plan-Trace module ownership candidates (U-IPT-007..011)", () => {
     const mutationSource = join(mutationRoot, "src", mutationModule, "probe.ts");
     mkdirSync(join(mutationSource, ".."), { recursive: true });
     writeFileSync(mutationSource, "export {};\n", "utf8");
-    cpSync(join(snapshotRoot, "docs", "design"), join(mutationRoot, "docs", "design"), {
-      recursive: true,
-    });
+    // 設計文書は両 root ごと写し、module-drift.md は写した先で解決した design root の下で確かめる (#2876)。
     expect(
-      existsSync(join(mutationRoot, "docs/design/harness/L6-function-design/module-drift.md")),
+      existsSync(copyDesignRootsAndResolveL6(snapshotRoot, mutationRoot, "module-drift.md")),
     ).toBe(true);
     mutationInput = loadImplPlanTraceInput(mutationRoot);
     expect(mutationInput.srcFiles).toContain(`src/${mutationModule}/probe.ts`);
@@ -239,7 +240,8 @@ describe("Impl-Plan-Trace module ownership candidates (U-IPT-007..011)", () => {
       removeTestTree(root);
     }
     if (mutationRoot) {
-      makeOwnerWritableTree(join(mutationRoot, "docs", "design"));
+      // 写した先は旧・新どちらの root にもなり得る。無い root は makeOwnerWritableTree が飛ばす (#2868)。
+      for (const dir of dualRootDirs("docs/design")) makeOwnerWritableTree(join(mutationRoot, dir));
       removeTestTree(mutationRoot);
     }
   });

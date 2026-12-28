@@ -26,6 +26,8 @@ export interface ReviewChecklist {
 export interface GateReviewInput {
   gate: string;
   mode: ExecutionMode;
+  /** 実行環境から検出した mode。CLI は `--mode` 宣言時だけ渡す (AC-034 (b) の格下げ検査用)。 */
+  detectedMode?: ExecutionMode;
   reviewKind?: ReviewKind | string;
   workerModel?: string;
   reviewerModel?: string;
@@ -39,6 +41,8 @@ export interface GateReviewResult {
   passed: boolean;
   review_kind: ReviewKind | null;
   cross_agent_review: "available" | "unavailable" | "not-required";
+  deny_reason?: "provider_stop_record_missing";
+  detected_mode?: ExecutionMode;
   messages: string[];
 }
 
@@ -84,6 +88,25 @@ export function evaluateGateReview(input: GateReviewInput): GateReviewResult {
       review_kind: null,
       cross_agent_review: input.mode === "hybrid" ? "available" : "unavailable",
       messages: ["naive self-review is not valid judgment-gate evidence"],
+    };
+  }
+
+  if (
+    input.detectedMode === "hybrid" &&
+    (input.mode === "claude-only" || input.mode === "codex-only")
+  ) {
+    // 1.0.0 には認証済みの利用上限停止 record を作る主体が無いので、常に deny (AC-034 (b))。
+    return {
+      gate: input.gate,
+      mode: input.mode,
+      passed: false,
+      review_kind: null,
+      cross_agent_review: "available",
+      deny_reason: "provider_stop_record_missing",
+      detected_mode: "hybrid",
+      messages: [
+        "provider_stop_record_missing: hybrid から宣言 mode への fallback には利用上限停止の record が必要だが、1.0.0 では record を作れない。上限解除後に cross_agent review を取り直すこと",
+      ],
     };
   }
 

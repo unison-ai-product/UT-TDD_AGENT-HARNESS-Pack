@@ -24,7 +24,7 @@ const sc = (
   surface,
   threatIds,
   defenseRef: ref,
-  regressionTest: `tests/x-${id}.test.ts`,
+  regressionTest: `dev/tests/x-${id}.test.ts`,
 });
 const S: Scenario[] = [
   sc("S1", "guard", ["T1"]),
@@ -105,10 +105,12 @@ describe("CANDIDATE-U-REDTEAM-004 回帰 test の欠落と変更", () => {
   it("missing / removed", () => {
     const miss = lint({ testPaths: new Set([...paths()].filter((p) => !p.includes("S1"))) });
     expect(rules(miss)).toEqual(["regression_test_missing:S1"]);
-    const moved = S.map((s) => (s.id === "S1" ? { ...s, regressionTest: "tests/new.test.ts" } : s));
+    const moved = S.map((s) =>
+      s.id === "S1" ? { ...s, regressionTest: "dev/tests/new.test.ts" } : s,
+    );
     const removed = lint({ scenarios: moved, testPaths: paths(moved) });
     expect(removed.findings).toEqual([
-      { rule: "regression_test_removed", subject: "S1", detail: "tests/x-S1.test.ts" },
+      { rule: "regression_test_removed", subject: "S1", detail: "dev/tests/x-S1.test.ts" },
     ]);
   });
 });
@@ -167,6 +169,21 @@ describe("CANDIDATE-U-REDTEAM-006 族分離", () => {
     expect(d("claude", "claude")).toBe("same_family_attacker_denied");
     expect(d("codex", "codex")).toBe("same_family_attacker_denied");
     expect(d("claude", "codex")).toBeUndefined();
+    expect(d("gemini", "claude")).toBeUndefined();
+    expect(d("gemini", "gemini")).toBe("same_family_attacker_denied");
+    expect(d("claude", "mistral")).toBe("invalid_family");
+  });
+  // AC-093 (b): 製品への攻撃役 (targetKind = product_staging) でも同族は直接拒否する。
+  it("製品 staging でも同族は拒否、別族は受理 (AC-093 b)", () => {
+    const d = (a: string, b: string) =>
+      attackRecordAdmissionDenial({
+        attackerFamily: a,
+        authorFamily: b,
+        targetKind: "product_staging",
+      });
+    expect(d("claude", "claude")).toBe("same_family_attacker_denied");
+    expect(d("codex", "codex")).toBe("same_family_attacker_denied");
+    expect(d("claude", "codex")).toBeUndefined();
   });
 });
 describe("CANDIDATE-U-REDTEAM-007 不正な family", () => {
@@ -174,7 +191,7 @@ describe("CANDIDATE-U-REDTEAM-007 不正な family", () => {
     expect(
       attackRecordAdmissionDenial({
         attackerFamily: "",
-        authorFamily: "gemini",
+        authorFamily: "mistral",
         targetKind: "harness_self",
       }),
     ).toBe("invalid_family");
@@ -270,7 +287,7 @@ describe("CANDIDATE-U-REDTEAM-014 未解決の成功", () => {
         scenarioId: "S1",
         successRevision: revA,
         mechanismRef: "src/m.ts",
-        regressionTest: "tests/x-S1.test.ts",
+        regressionTest: "dev/tests/x-S1.test.ts",
       },
     ];
     const records = [gr("S1", "succeeded", revA), gr("S1", "succeeded", revB), ...rest];
@@ -288,12 +305,12 @@ describe("CANDIDATE-U-REDTEAM-015 機構なしの解決", () => {
     const denied = (mechanismRef: string, regressionTest: string) =>
       gate({ records, resolutions: res(mechanismRef, regressionTest) }).reasons;
     const want = [{ rule: "resolution_without_mechanism", subject: `S1@${rev}` }];
-    expect(denied("", "tests/x-S1.test.ts")).toEqual(want);
+    expect(denied("", "dev/tests/x-S1.test.ts")).toEqual(want);
     expect(denied("src/m.ts", "")).toEqual(want);
-    expect(denied("src/m.ts", "tests/none.test.ts")).toEqual(want);
-    expect(gate({ records, resolutions: res("src/m.ts", "tests/x-S1.test.ts") }).ok).toBe(true);
+    expect(denied("src/m.ts", "dev/tests/none.test.ts")).toEqual(want);
+    expect(gate({ records, resolutions: res("src/m.ts", "dev/tests/x-S1.test.ts") }).ok).toBe(true);
     expect(
-      gate({ records, resolutions: res("src/m.ts", "tests/x-S1.test.ts", revB) }).reasons,
+      gate({ records, resolutions: res("src/m.ts", "dev/tests/x-S1.test.ts", revB) }).reasons,
     ).toEqual([{ rule: "unresolved_success", subject: `S1@${rev}` }]);
   });
   it("型が崩れた記録は record_invalid で、例外を投げない", () => {
@@ -350,12 +367,12 @@ describe("CANDIDATE-U-REDTEAM-018 L7 の攻撃検証の欄", () => {
 });
 describe("CANDIDATE-U-REDTEAM-019 実 repo の template と登録簿", () => {
   it("template と登録簿が検査を通る", () => {
-    const tpl = readFileSync("docs/templates/vmodel/L7-unit-test-design.md", "utf8");
+    const tpl = readFileSync("product/parts/templates/test-design/L7-unit-test-design.md", "utf8");
     expect(lintAttackVerificationSection(tpl)).toEqual({ ok: true, missing: [] });
     const testPaths = new Set(SCENARIOS.map((s) => s.regressionTest));
     for (const p of testPaths) expect(() => readFileSync(p, "utf8")).not.toThrow();
     const trustedBaseline = JSON.parse(
-      readFileSync("docs/governance/redteam-baseline.json", "utf8"),
+      readFileSync("dev/docs/governance/redteam-baseline.json", "utf8"),
     );
     expect(
       lintThreatScenarioMap({

@@ -3,7 +3,7 @@ import { parse } from "yaml";
 import { gitTextRaw, gitTextTrimmed } from "./git.ts";
 
 const template = "docs/templates/github/common/pack-release-acceptance.yml";
-const entry = "scripts/hosted-pack-build.mjs";
+export const entry = "dev/scripts/hosted-pack-build.mjs";
 type Mapping = Record<string, unknown>;
 type Topology = { kind: "ready"; buildJob: string; publishJob: string };
 type Diagnostic = {

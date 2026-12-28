@@ -2,10 +2,12 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 import {
   type HooksPathReader,
+  pointsAtLegacyHooks,
   pointsAtTrackedHooks,
   readCoreHooksPath,
-  TRACKED_HOOKS_PATH,
+  trackedHooksPath,
 } from "../git/hooks-path.ts";
+import { hasHookCompatPair } from "../git/logical-root-placement.ts";
 import {
   analyzeCodexHookAdapter,
   codexHookAdapterMessages,
@@ -30,23 +32,39 @@ export interface RuntimeSurfaceDeps {
 }
 
 /**
- * FR-084: tracked hook (`scripts/git-hooks`) が有効かの advisory。未設定でも CI (fresh checkout) を
+ * FR-084: tracked hook (`dev/scripts/git-hooks`) が有効かの advisory。未設定でも CI (fresh checkout) を
  * 落とさないよう ok は常に true とし、設定漏れは message で知らせる。
  */
 export function checkGitHooksPath(
   repoRoot: string,
   read: HooksPathReader = readCoreHooksPath,
 ): { messages: string[]; ok: boolean } {
-  if (!existsSync(join(repoRoot, TRACKED_HOOKS_PATH))) {
-    return { messages: [`git-hooks-path - OK (${TRACKED_HOOKS_PATH} なし、対象外)`], ok: true };
+  const path = trackedHooksPath(repoRoot);
+  if (!existsSync(join(repoRoot, path))) {
+    return { messages: [`git-hooks-path - OK (${path} なし、対象外)`], ok: true };
   }
   const configured = read(repoRoot);
   if (pointsAtTrackedHooks(configured, repoRoot)) {
     return { messages: [`git-hooks-path - OK (core.hooksPath=${configured})`], ok: true };
   }
+  // 移動前の値のままでも、旧 path の入口がそろっていれば hook は動く (Issue #2868)。設定は worktree 間で
+  // 共有され、変えると移動前の配置の worktree の hook が止まるので、変更の手順は案内しない。
+  if (pointsAtLegacyHooks(configured, repoRoot) && hasHookCompatPair(repoRoot)) {
+    return {
+      messages: [
+        `git-hooks-path - OK (core.hooksPath=${configured}、互換の入口で動きます。この設定のまま使えます)`,
+      ],
+      ok: true,
+    };
+  }
+  // setup は既存の値を上書きしないので、値があるときは git config を案内する。
+  const enable =
+    configured === null
+      ? "ut-tdd setup --enable-git-hooks (harness source の checkout では ut-tdd setup だけでも設定されます)"
+      : `git config --local core.hooksPath ${path} (ut-tdd setup は既存の値を上書きしません)`;
   return {
     messages: [
-      `git-hooks-path - advisory: core.hooksPath=${configured ?? "(未設定)"} は ${TRACKED_HOOKS_PATH} を指していません (tracked の commit-msg と pre-push autofix が動きません)。有効化の手順: ut-tdd setup --enable-git-hooks (harness source の checkout では ut-tdd setup だけでも設定されます)`,
+      `git-hooks-path - advisory: core.hooksPath=${configured ?? "(未設定)"} は ${path} を指していません (tracked の commit-msg と pre-push autofix が動きません)。有効化の手順: ${enable}`,
     ],
     ok: true,
   };
@@ -118,9 +136,17 @@ export function checkCodexWrapperParity(deps: RuntimeSurfaceDeps): {
     join(deps.repoRoot, ".claude", "settings.json"),
     join(deps.repoRoot, "src", "runtime", "adapter.ts"),
     join(deps.repoRoot, "src", "runtime", "adapter-policy.ts"),
-    join(deps.repoRoot, "tests", "runtime-hook-entrypoints.test.ts"),
-    join(deps.repoRoot, "tests", "runtime-adapter.test.ts"),
-    join(deps.repoRoot, "docs", "test-design", "harness", "L7-unit-test-design.md"),
+    join(deps.repoRoot, "dev/tests", "runtime-hook-entrypoints.test.ts"),
+    join(deps.repoRoot, "dev/tests", "runtime-adapter.test.ts"),
+    join(
+      deps.repoRoot,
+      "dev",
+      "docs",
+      "test-design",
+      "harness",
+      "L7-unit",
+      "L7-unit-test-design.md",
+    ),
   ];
   const reads = new Map(requiredFiles.map((path) => [path, deps.readText(path)]));
   const missing = requiredFiles.filter((path) => reads.get(path) === null);

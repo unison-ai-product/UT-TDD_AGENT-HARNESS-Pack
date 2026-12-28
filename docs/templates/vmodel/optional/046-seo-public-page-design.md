@@ -6,7 +6,7 @@ source_entries:
   - zip_entry: "vmodel-docgen-clean/templates/46_SEO・公開ページ設計.yaml"
     sha256: "sha256:33b7789a147fc71718f55dd584221d5683b78ab71236a29fa820d0e2c1b5b3a2"
 disposition: "reference → DOC-L4-UI-STANDARD"
-port_index: docs/templates/vmodel/README.md
+port_index: product/parts/templates/README.md
 issue: <Issue 番号>
 ---
 

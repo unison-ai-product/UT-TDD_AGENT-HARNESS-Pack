@@ -1,6 +1,6 @@
 /**
  * 派生する一覧の再生成 (UTV4-FR-080 / UTV4-AC-096)。契約は
- * docs/design/harness/L6-function-design/derived-regeneration.md。
+ * dev/docs/design/harness/L6-function-design/derived-regeneration.md。
  *
  * 決定性 (L6 §4): 出力は source のバイトと generator の版だけで決まる。この module は環境変数・cwd・
  * 時刻・乱数・OS・locale に触れない。読み取りは注入した reader (`input.read`) だけ、書き込みは

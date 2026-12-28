@@ -1,4 +1,4 @@
-> **正本化済** (PLAN-REVERSE-01 で DISCOVERY-04 dogfood 実績から正本化、2026-06-04)。docs/process は forward/modes/gates の運用正本。規範変更は concept/requirements (上位正本) 先行 → 本 dir へ反映する。
+> **正本化済** (PLAN-REVERSE-01 で DISCOVERY-04 dogfood 実績から正本化、2026-06-04)。dev/docs/process は forward/modes/gates の運用正本。規範変更は concept/requirements (上位正本) 先行 → 本 dir へ反映する。
 
 # 左腕: L0-L6 設計フェーズ
 
@@ -81,7 +81,7 @@
 | 名称 | 画面設計 (Screen Design) |
 | 目的 | ワイヤーモック / 画面要求を確定 (L1 のフェーズ分離: 画面要求→要求/要件 L1/L3、画面詳細→L5 詳細設計に分配)。UX 方向性を L4 へ feed-forward |
 | 主要成果物 ① | 4 sub-doc: screen-list / screen-flow / wireframe / ui-element |
-| ③ テスト設計ペア | ワイヤーモック自体が「UX テスト基準」として機能 (→ L10 で実施) |
+| ③ テスト設計ペア | ワイヤーモック自体が「UX テスト基準」として機能 (→ L11 で実施) |
 | V-pair (右腕) | **L11** UX 検証 |
 | 主要ゲート | **G2** 画面凍結 |
 | 入口 | G1 exit 後 |
@@ -157,8 +157,8 @@ architecture sub-doc は arc42 §4 (Solution Strategy) + §9 (ADR) を必須 art
 | 名称 | 詳細設計 / 内部設計 (Detailed Design) |
 | 目的 | D-API / D-DB / D-CONTRACT を確定し、結合テスト設計をペアで凍結する |
 | 主要成果物 ① | 4 sub-doc: internal-processing / module-decomposition / physical-data / if-detail |
-| ③ テスト設計ペア | 結合テスト設計 (→ L8 で実施) |
-| V-pair (右腕) | **L8** 結合テスト |
+| ③ テスト設計ペア | 結合テスト設計 (→ L9 で実施) |
+| V-pair (右腕) | **L9** 結合テスト |
 | 主要ゲート | **G5** 詳細設計凍結 (API/Schema Freeze) |
 | 入口 | G4 exit 後 |
 | 出口 | G5 通過 (D-API/D-DB/D-CONTRACT + 結合テスト設計 pair 揃い) |
@@ -218,13 +218,13 @@ architecture sub-doc は arc42 §4 (Solution Strategy) + §9 (ADR) を必須 art
 
 Coding-rule documentation is part of the Forward design workflow.
 
-- SSoT: `docs/governance/coding-rules.md`.
+- SSoT: `dev/docs/governance/coding-rules.md`.
 - Forward L6: confirm the coding rules are unchanged or update the SSoT before G6/G7 handoff.
 - Forward L7 entry: implementation may start only after the L6 design notes and U-CODE tests reflect any coding-rule delta.
 - Machine gate: `ut-tdd doctor` runs `checkCodingRules`; missing workflow placement or missing SSoT reference is a hard failure.
 ## DDD-TDD-WORKFLOW
 
-- SSoT: `docs/governance/ddd-tdd-rules.md`
+- SSoT: `dev/docs/governance/ddd-tdd-rules.md`
 - Forward L6 must confirm domain boundaries, invariant-to-oracle trace, and TDD strictness rules before L7 implementation.
-- L8 confirmation requires IT-* rows with Given/When/Then granularity.
+- L9 confirmation requires IT-* rows with Given/When/Then granularity.
 - Important gate points require quantitative checks first, then qualitative review evidence; the two are bundled for freeze readiness.

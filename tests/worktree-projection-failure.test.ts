@@ -7,7 +7,7 @@ import { runPrMerge } from "../src/feedback/review-merge-gate.ts";
 import { analyzeWorktreeTopology, type WorktreeFact } from "../src/runtime/worktree-topology.ts";
 import { openHarnessDb } from "../src/state-db/index.ts";
 import { rebuildHarnessDb } from "../src/state-db/projection-writer.ts";
-import { noHoldFacts } from "./fixtures/merge-ports.ts";
+import { noHoldFacts, noPocFacts, noPolicyFacts } from "./fixtures/merge-ports.ts";
 
 const head = "a".repeat(40);
 const now = "2026-08-07T01:00:00.000Z";
@@ -19,10 +19,15 @@ const ports = {
     evaluatedHeadSha: head,
     state: "OPEN" as const,
     checksGreen: true,
+    isDraft: false,
+    mergeable: "MERGEABLE" as const,
   }),
   mergePullRequest: () => undefined,
+  getPullRequestChanges: () => [],
   checkBaselineConflict: () => null,
   readHoldFacts: noHoldFacts,
+  readPolicyFacts: noPolicyFacts,
+  readPocAdmissionFacts: noPocFacts,
   readAdmission: () => ({ author: "alice", admitter: "bob" }),
 };
 
@@ -192,6 +197,12 @@ describe("projection writer input absence (AC-037 c)", () => {
       const pack = join(parent, "pack");
       mkdirSync(join(pack, "skills"), { recursive: true });
       expect(rebuild(pack).ok).toBe(true);
+      // #2237: 新配置だけを持つ入力 (dev/・product/) を入力なしと誤判定しない。
+      for (const layout of ["dev", "product"]) {
+        const moved = join(parent, `moved-${layout}`);
+        mkdirSync(join(moved, layout), { recursive: true });
+        expect(rebuild(moved).ok).toBe(true);
+      }
     } finally {
       rmSync(parent, { recursive: true, force: true });
     }

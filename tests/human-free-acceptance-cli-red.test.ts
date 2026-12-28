@@ -1,7 +1,7 @@
 /**
  * issue #2067 Red: 手元 gate (実 CLI) の証跡の評価 (FR-085 / AC-101 (a))。
- * 契約: docs/design/harness/L6-function-design/human-free-acceptance.md §5、§8、§9
- * test-design: docs/test-design/harness/L7-human-free-acceptance-test-design.md の
+ * 契約: dev/docs/design/harness/L6-function-design/human-free-acceptance.md §5、§8、§9
+ * test-design: dev/docs/test-design/harness/L7-unit/L7-human-free-acceptance-test-design.md の
  * CANDIDATE-U-HFACC-008 (`UT_TDD_REAL_CLAUDE` が無い分岐)、009、011、012。
  *
  * 実装 (Green) の PR で `it.fails` を `it` に戻す。実装が無い間は、各 oracle の最初の assertion
@@ -50,8 +50,7 @@ type CliSession = {
 };
 
 const MODULE_PATH = "src/acceptance/claude-cli-session.ts";
-const MODULE_SPEC = ["..", "src", "acceptance", "claude-cli-session.ts"].join("/");
-const loadModule = () => import(/* @vite-ignore */ MODULE_SPEC);
+const loadModule = () => import("../src/acceptance/claude-cli-session.ts");
 const fakes: Array<ReturnType<typeof makeFakeClaude>> = [];
 
 afterEach(() => {

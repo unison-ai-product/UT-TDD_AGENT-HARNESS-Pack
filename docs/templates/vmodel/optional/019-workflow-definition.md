@@ -5,8 +5,8 @@ source_id: [ZIP-DOC-019]
 source_entries:
   - zip_entry: "vmodel-docgen-clean/templates/19_ワークフロー定義.yaml"
     sha256: "sha256:e8fc16c4c839ef019528ae2d0c8615461082ed10bc706203f5fc7496ac6319b2"
-disposition: "merge → docs/process/forward/overview.md"
-port_index: docs/templates/vmodel/README.md
+disposition: "merge → dev/docs/process/forward/overview.md"
+port_index: product/parts/templates/README.md
 issue: <Issue 番号>
 ---
 

@@ -7,7 +7,7 @@
  * runtime/config, comment/document, and other literal contexts separated.
  * Full scan mode consumes exact base/table/codemod commits and delegates the
  * reference classification to the shared #2237 scanner.
- * Method and results: docs/governance/candidates/v4-roadmap/workstreams/
+ * Method and results: dev/docs/governance/candidates/v4-roadmap/workstreams/
  * 2235_PATH_IMPACT_MEASUREMENT.md
  */
 import "../src/runtime/windows-hide.ts";
@@ -181,7 +181,7 @@ export function measureSourceReferences(repo, baseCommit, { includeOccurrences =
     },
     source_groups: groups,
     string_literals: {
-      roots: "all tracked text blobs, including docs, comments, .github YAML, .claude JSON, and tests/fixtures",
+      roots: "all tracked text blobs, including docs, comments, .github YAML, .claude JSON, and dev/tests/fixtures",
       occurrence_count: allHits.length,
       context_counts: contextCounts,
       files,

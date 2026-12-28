@@ -13,7 +13,7 @@ import {
 } from "../scripts/git-hooks/secret-scan-diff.ts";
 
 const repoRoot = process.cwd();
-const hooksDir = join(repoRoot, "scripts", "git-hooks");
+const hooksDir = join(repoRoot, "dev/scripts", "git-hooks");
 
 /** dummy token は self-trigger 回避のため runtime 連結で生成する (PLAN-L7-260 §2 と同一規律)。 */
 function dummyGithubToken(): string {
@@ -80,6 +80,21 @@ describe("isWidenedScanSurface (PLAN-L7-260 §4 対象拡大)", () => {
     expect(isWidenedScanSurface(".ut-tdd/audit/A-1.md")).toBe(true);
     expect(isWidenedScanSurface(".ut-tdd/logs/foo.json")).toBe(true);
     expect(isWidenedScanSurface(".ut-tdd/memory/foo.md")).toBe(true);
+  });
+
+  it("U-DOCSECRET-007: 再編で docs/ から移った先 (dev/docs/・product/parts/templates/) も検査し、他は拾わない (#2868)", () => {
+    expect(isWidenedScanSurface("dev/docs/governance/README.md")).toBe(true);
+    expect(isWidenedScanSurface("dev\\docs\\governance\\README.md")).toBe(true);
+    expect(isWidenedScanSurface("product/parts/templates/github/ISSUE_TEMPLATE/a.yml")).toBe(true);
+    for (const path of [
+      "dev/tests/a.test.ts",
+      "dev/scripts/a.mjs",
+      "dev/dev/docs/a.md",
+      "dev/docs-old/a.md",
+      "product/parts/skills/a/SKILL.md",
+      "product/engine/docs/a.md",
+    ])
+      expect(isWidenedScanSurface(path), path).toBe(false);
   });
 
   it("excludes surfaces outside the widened set (e.g. src/, .ut-tdd/handover/)", () => {

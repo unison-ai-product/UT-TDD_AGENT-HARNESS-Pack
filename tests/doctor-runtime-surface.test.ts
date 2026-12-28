@@ -98,13 +98,13 @@ function wrapperParityFiles(root: string, overrides: Record<string, string> = {}
       "src/runtime/adapter.ts":
         "const args = CODEX_STDIN_ARGS; return { stdin: intent.task, plan_id: intent.planId };",
       "src/runtime/adapter-policy.ts": 'export const CODEX_STDIN_ARGS = ["exec", "-"] as const;',
-      "tests/runtime-hook-entrypoints.test.ts": [
+      "dev/tests/runtime-hook-entrypoints.test.ts": [
         "ut-tdd codex --execute records the same session lifecycle through the adapter wrapper",
         "ut-tdd codex --task-file feeds file content through the same adapter wrapper",
         "ut-tdd codex records wrapper lifecycle without resolving a current PLAN",
       ].join("\n"),
-      "tests/runtime-adapter.test.ts": "U-ADAPTER-007\nU-ADAPTER-008",
-      "docs/test-design/harness/L7-unit-test-design.md": "U-ADAPTER-009",
+      "dev/tests/runtime-adapter.test.ts": "U-ADAPTER-007\nU-ADAPTER-008",
+      "dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md": "U-ADAPTER-009",
       ...overrides,
     }).map(([relativePath, text]) => [file(relativePath), text]),
   );

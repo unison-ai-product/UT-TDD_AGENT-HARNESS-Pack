@@ -4,7 +4,11 @@
  */
 import { describe, expect, it } from "vitest";
 import { buildImpactGraph } from "../src/github/ci-impact-graph.ts";
-import { deriveUnitSelection, UNITS } from "../src/github/ci-unit-selection.ts";
+import {
+  deriveUnitSelection,
+  type ImpactGraph,
+  UNITS,
+} from "../src/github/ci-unit-selection.ts";
 import { purposeOf, unitResults } from "../src/github/ci-unit-selection-run.ts";
 
 const FILES: Record<string, string> = {
@@ -69,6 +73,77 @@ describe("canary.13 G1: 影響グラフ (L6 ci-unit-selection §11.2・§11.3)",
     const out = derive(["src/b.ts"], graph(), "tree-2");
     expect(out.graph_status).toBe("tree_mismatch");
     expect(out.proposed_units).toEqual([...UNITS]);
+  });
+
+  it("moved tests と L12 acceptance docs を読み、隣接する dev path は対象にしない", () => {
+    const files: Record<string, string> = {
+      "dev/tests/moved.test.ts":
+        'import { a } from "../../src/a.ts";\nconst placed = "dev/scripts/moved.ts";\nconst nearby = "dev/scriptsExtra/not-script.ts";',
+      "dev/scripts/moved.ts": "export const moved = true;",
+      "dev/scriptsExtra/not-script.ts": "export const ignored = true;",
+      "dev/testsExtra/not-a-test.test.ts": "export const x = 1;",
+      "tests/.test.ts": "export const ignored = true;",
+      "dev/tests/.test.ts": "export const ignored = true;",
+      "dev/docs/test-design/harness/L12-acceptance/L12-moved.md": "AT-MOVED-001",
+      "dev/docs/test-design/harness/L11-not-acceptance.md": "AT-IGNORED-001",
+    };
+    const moved = buildImpactGraph({
+      tracked: [...Object.keys(FILES), ...Object.keys(files)],
+      read: (path) => files[path] ?? FILES[path] ?? null,
+      headTree: "tree-moved",
+    });
+
+    expect(moved.tests.map((test) => test.path)).toContain("dev/tests/moved.test.ts");
+    expect(moved.tests.find((test) => test.path === "dev/tests/moved.test.ts")?.reads).toContain(
+      "dev/scripts/moved.ts",
+    );
+    expect(
+      moved.tests.find((test) => test.path === "dev/tests/moved.test.ts")?.reads,
+    ).not.toContain("dev/scriptsExtra/not-script.ts");
+    expect(moved.tests.map((test) => test.path)).not.toContain("dev/testsExtra/not-a-test.test.ts");
+    expect(moved.tests.map((test) => test.path)).not.toContain("tests/.test.ts");
+    expect(moved.tests.map((test) => test.path)).not.toContain("dev/tests/.test.ts");
+    expect(moved.ats.map((at) => at.id)).toContain("AT-MOVED-001");
+    expect(moved.ats.map((at) => at.id)).not.toContain("AT-IGNORED-001");
+  });
+
+  it("forces all units for infrastructure paths in old and moved roots even when declared", () => {
+    const forcedPaths = [
+      "scripts/check.ts",
+      "dev/scripts/check.ts",
+      "tests/fixtures/ci/check.json",
+      "dev/tests/fixtures/ci/check.json",
+      "vitest.config.ts",
+      "dev/vitest.config.ts",
+    ];
+    const nearbyPaths = [
+      "dev/scriptsExtra/check.ts",
+      "dev/tests/fixtures/cis/check.json",
+      "dev/vitest.config.tsx",
+    ];
+    const declared: ImpactGraph = {
+      built_from: "tree-forced",
+      tests: [
+        {
+          path: "tests/declared.test.ts",
+          units: ["harness-check-pr-discipline"],
+          reads: [...forcedPaths, ...nearbyPaths],
+        },
+      ],
+      ats: [],
+      unreadable: [],
+      unread_doc_prefixes: [],
+    };
+
+    for (const path of forcedPaths) {
+      expect(derive([path], declared, "tree-forced").proposed_units, path).toEqual([...UNITS]);
+    }
+
+    for (const path of nearbyPaths) {
+      expect(derive([path], declared, "tree-forced").proposed_units, path).toEqual([
+        "harness-check-pr-discipline",
+      ]);
+    }
   });
 
   it("purpose は pull_request だけ pr、unitResults は欠けた単位を missing にする", () => {

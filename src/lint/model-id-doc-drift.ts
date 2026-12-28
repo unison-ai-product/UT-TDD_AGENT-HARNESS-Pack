@@ -1,9 +1,9 @@
 /**
  * model-id-ssot-drift gate 拡張 (PLAN-RECOVERY-12 / issue #85)。
  *
- * PLAN-L7-256 の model-id-ssot-drift gate (`tests/model-id-ssot-drift.test.ts`) は
+ * PLAN-L7-256 の model-id-ssot-drift gate (`dev/tests/model-id-ssot-drift.test.ts`) は
  * setup adapter template だけを検査し、L6 設計 doc
- * (`docs/design/harness/L6-function-design/function-spec.md`) の model ID 記述は対象外だった
+ * (`dev/docs/design/harness/L6-function-design/function-spec.md`) の model ID 記述は対象外だった
  * (issue #85 で発見された `gpt-5.5` / `claude-sonnet-4-6` / `gpt-5.4` の stale literal 残留)。
  *
  * この module は doc prose 中の「model-id 形状の生 literal」を検出する純関数を提供する。
@@ -13,12 +13,13 @@
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { logicalDocPath } from "../shared/logical-scan.ts";
 
 const MODEL_ID_SHAPE = /\b((?:gpt-\d+(?:\.\d+)?(?:-[a-z0-9]+)*)|(?:claude-[a-z]+-\d+(?:-\d+)?))\b/g;
 
 /** doctor / CLI から到達する gate 対象 doc (issue #85 の stale literal 発生源)。 */
 export const MODEL_ID_DOC_DRIFT_TARGETS = [
-  "docs/design/harness/L6-function-design/function-spec.md",
+  "dev/docs/design/harness/L6-function-design/function-spec.md",
 ] as const;
 
 export interface ModelIdDocDriftResult {
@@ -49,7 +50,7 @@ export function findStaleModelIdLiterals(text: string): ModelIdDocDriftResult {
 export function loadModelIdDocDriftTexts(repoRoot: string): { path: string; text: string }[] {
   return MODEL_ID_DOC_DRIFT_TARGETS.map((path) => ({
     path,
-    text: readFileSync(join(repoRoot, path), "utf8"),
+    text: readFileSync(join(repoRoot, logicalDocPath(repoRoot, path)), "utf8"),
   }));
 }
 
