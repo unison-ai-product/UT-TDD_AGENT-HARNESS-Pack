@@ -22,10 +22,10 @@ import {
 } from "../lint/resource-kernel-pair-mapping.ts";
 import { resourceKernelPairMappingMessages } from "../lint/resource-kernel-pair-mapping-messages.ts";
 
-const RGK_L8_DOC = "docs/test-design/harness/L8-integration-test-design.md";
+const RGK_L8_DOC = "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md";
 const RGK_FIXTURE_MANIFEST = "docs/test-design/harness/resource-kernel-fixture-manifest.yaml";
 const RGK_PAIR_CONTRACT_DOC =
-  "docs/design/harness/L5-detailed-design/resource-kernel-wire-custody.md";
+  "dev/docs/design/harness/L5-detailed-design/resource-kernel-wire-custody.md";
 
 /**
  * D0-R Resource Kernel の fixture 宣言と正本 manifest の突合を hard gate 検査

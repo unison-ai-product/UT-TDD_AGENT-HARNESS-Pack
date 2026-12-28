@@ -1,5 +1,14 @@
 import type { OldVocabAllowedFile } from "./ac082-allowed-files.ts";
 import { OLD_VOCAB_ALLOWED_FILES, validateOldVocabAllowedFiles } from "./ac082-allowed-files.ts";
+import {
+  hasHeaderNote,
+  isConsumerPathCell,
+  isLayerNamePosition,
+  isPastRecordPath,
+  maskTransitionalPaths,
+  sourceNameRanges,
+  type TextRange,
+} from "./ac082-boundaries.ts";
 
 export { OLD_VOCAB_ALLOWED_FILES, type OldVocabAllowedFile } from "./ac082-allowed-files.ts";
 
@@ -31,6 +40,7 @@ export type Ac082VocabularyResult =
         allowed_file: number;
         source_name: number;
         transitional_path: number;
+        consumer_path: number;
         duplicate_exclusion: string[];
       };
       allowedByFile: Record<string, number>;
@@ -106,7 +116,7 @@ const byteCompare = (a: string, b: string): number =>
 const isAscii = (value: string): boolean =>
   [...value].every((character) => character.charCodeAt(0) <= 127);
 const norm = (value: string): string => (isAscii(value) ? value.toLowerCase() : value);
-const DELIMITERS = "\\s\\u3000\\-_:：()（）「\\[\\/・";
+const DELIMITERS = "\\s\\u3000\\-_:：(（「\\[\\/・";
 
 function asStringList(value: unknown): string[] | undefined {
   return Array.isArray(value) && value.every((v) => typeof v === "string") ? value : undefined;
@@ -230,6 +240,45 @@ interface UnitHitsInput {
   standalone: readonly string[];
 }
 
+interface LayerToken {
+  layer: string;
+  start: number;
+}
+
+/** 前置の形 (token、区切り、語)。`after` は区切りの直後の位置。当たれば語の開始位置。 */
+function followingTermStart(text: string, after: LayerToken, term: string): number | undefined {
+  const { layer, start } = after;
+  const matched =
+    termAt(text.slice(start), 0, term) &&
+    isLayerNamePosition(layer, text, { start, end: start + term.length, form: "after-token" });
+  return matched ? start : undefined;
+}
+
+/** 後置の形 (語、区切り、token)。当たれば語の開始位置。 */
+function precedingTermStart(text: string, token: LayerToken, term: string): number | undefined {
+  const previousToken = text.slice(0, token.start).search(/L\d+(?!\d)(?!.*L\d+(?!\d))/);
+  const previousTokenEnd =
+    previousToken < 0
+      ? 0
+      : previousToken + (text.slice(previousToken).match(/^L\d+/)?.[0].length ?? 0);
+  const before = text.slice(previousTokenEnd, token.start);
+  const leftTrim = before.replace(
+    new RegExp(`[${DELIMITERS}]{0,3}(?:の[${DELIMITERS}]{0,3})?$`),
+    "",
+  );
+  const offset = leftTrim.length - term.length;
+  const start = previousTokenEnd + offset;
+  const matched =
+    offset >= 0 &&
+    termAt(leftTrim, offset, term) &&
+    isLayerNamePosition(token.layer, text, {
+      start,
+      end: start + term.length,
+      form: "before-token",
+    });
+  return matched ? start : undefined;
+}
+
 function findUnitHits(input: UnitHitsInput): Ac082VocabularyHit[] {
   const hits: Ac082VocabularyHit[] = [];
   const tokenPattern = /(^|[^A-Za-z0-9_.-])(L\d+)(?!\d)/g;
@@ -241,35 +290,17 @@ function findUnitHits(input: UnitHitsInput): Ac082VocabularyHit[] {
     const separator =
       new RegExp(`^[${DELIMITERS}]{0,3}(?:の[${DELIMITERS}]{0,3})?`).exec(tail)?.[0] ?? "";
     if (tail.slice(separator.length).match(/^L\d+/)) continue;
-    const startAfter = tokenStart + layer.length + separator.length;
-    const candidate = input.text.slice(startAfter);
+    const after = { layer, start: tokenStart + layer.length + separator.length };
     for (const term of input.old.get(layer) ?? []) {
-      if (termAt(candidate, 0, term)) {
+      const starts = [
+        followingTermStart(input.text, after, term),
+        precedingTermStart(input.text, { layer, start: tokenStart }, term),
+      ];
+      for (const start of starts.filter((value) => value !== undefined)) {
         hits.push({
           path: input.path,
           line: input.line,
-          column: input.offset + startAfter + 1,
-          layer,
-          term,
-          kind: "paired",
-        });
-      }
-      const previousToken = input.text.slice(0, tokenStart).search(/L\d+(?!\d)(?!.*L\d+(?!\d))/);
-      const previousTokenEnd =
-        previousToken < 0
-          ? 0
-          : previousToken + (input.text.slice(previousToken).match(/^L\d+/)?.[0].length ?? 0);
-      const before = input.text.slice(previousTokenEnd, tokenStart);
-      const leftTrim = before.replace(
-        new RegExp(`[${DELIMITERS}]{0,3}(?:の[${DELIMITERS}]{0,3})?$`),
-        "",
-      );
-      const offset = leftTrim.length - term.length;
-      if (offset >= 0 && termAt(leftTrim, offset, term)) {
-        hits.push({
-          path: input.path,
-          line: input.line,
-          column: input.offset + offset + 1,
+          column: input.offset + start + 1,
           layer,
           term,
           kind: "paired",
@@ -304,13 +335,19 @@ function findUnitHits(input: UnitHitsInput): Ac082VocabularyHit[] {
 
 interface TextUnitHits {
   hits: Ac082VocabularyHit[];
+  /** 経過措置の path の文字列の中で当たった件数 (照合から外した分)。 */
+  transitionalPath: number;
   citesV31: boolean;
+  /** 導入先へ届く名前だけを持つセル (§2.4 の 5)。 */
+  consumerPath: boolean;
+  /** その行の移植元の名前の範囲。 */
+  sourceNames: readonly TextRange[];
 }
 
 function findTextHits(
   { path, text }: Ac082TextFile,
-  old: Map<string, string[]>,
-  standalone: string[],
+  terms: Pick<UnitHitsInput, "old" | "standalone">,
+  transitional: readonly string[],
 ): TextUnitHits[] {
   const groups: TextUnitHits[] = [];
   const lines = text.split(/\r?\n/);
@@ -318,16 +355,36 @@ function findTextHits(
     const raw = lines[lineIndex];
     const isTableRow = raw.startsWith("|");
     const units = isTableRow ? raw.split("|").slice(1, raw.endsWith("|") ? -1 : undefined) : [raw];
-    let offset = isTableRow ? 1 : 0;
-    for (const unit of units) {
+    let nextOffset = isTableRow ? 1 : 0;
+    const cells = units.map((unit) => {
+      const cell = { text: unit, offset: nextOffset };
+      nextOffset += unit.length + 1;
+      return cell;
+    });
+    const sourceNames = sourceNameRanges(raw, isTableRow ? cells : undefined);
+    for (const [cell, { text: unit, offset }] of cells.entries()) {
+      const scan = (value: string) =>
+        findUnitHits({ path, line: lineIndex + 1, offset, text: value, ...terms });
+      const { text: visible, masked } = maskTransitionalPaths(unit, transitional);
       groups.push({
-        hits: findUnitHits({ path, line: lineIndex + 1, offset, text: unit, old, standalone }),
+        hits: scan(visible),
+        transitionalPath: masked.reduce((sum, value) => sum + scan(value).length, 0),
         citesV31: /v3\.1/i.test(unit),
+        consumerPath: isConsumerPathCell({ path, lines }, { line: lineIndex, cell }),
+        sourceNames,
       });
-      offset += unit.length + (isTableRow ? 1 : 0);
     }
   }
   return groups;
+}
+
+/** 番号との組は、名前の範囲の中でも許容にしない (§2.4 の 3)。 */
+function isSourceName(hit: Ac082VocabularyHit, ranges: readonly TextRange[]): boolean {
+  const start = hit.column - 1;
+  return (
+    hit.kind === "standalone" &&
+    ranges.some((range) => range.start <= start && start + hit.term.length <= range.end)
+  );
 }
 
 function resolveAuditPath(path: string, aliases: readonly { from: string; to: string }[]): string {
@@ -337,6 +394,65 @@ function resolveAuditPath(path: string, aliases: readonly { from: string; to: st
   return alias
     ? `${alias.to.replace(/\/$/, "")}${path.slice(alias.from.replace(/\/$/, "").length)}`
     : path;
+}
+
+interface Tally {
+  allowed: Extract<Ac082VocabularyResult, { ok: true }>["allowed"];
+  allowedByFile: Record<string, number>;
+  violations: Ac082VocabularyHit[];
+  recordCounts: Record<"audit" | "evidence" | "past", number>;
+  srcCount: number;
+}
+
+interface TalliedFile {
+  path: string;
+  recordKind: keyof Tally["recordCounts"] | undefined;
+  src: boolean;
+  allowedRow: OldVocabAllowedFile | undefined;
+  noteMissing: boolean;
+}
+
+function emptyTally(allowedFiles: readonly OldVocabAllowedFile[], overlaps: string[]): Tally {
+  return {
+    allowed: {
+      v31: 0,
+      allowed_file: 0,
+      source_name: 0,
+      transitional_path: 0,
+      consumer_path: 0,
+      duplicate_exclusion: overlaps,
+    },
+    allowedByFile: Object.fromEntries(allowedFiles.map(({ path }) => [path, 0])),
+    violations: [],
+    recordCounts: { audit: 0, evidence: 0, past: 0 },
+    srcCount: 0,
+  };
+}
+
+/** 1 file の当たりを、記録・許容・src・違反のどれかに数える。 */
+function tallyFileHits(totals: Tally, groups: readonly TextUnitHits[], file: TalliedFile): void {
+  const { allowed } = totals;
+  for (const group of groups) {
+    const { hits, transitionalPath } = group;
+    if (file.recordKind) {
+      totals.recordCounts[file.recordKind] += hits.length + transitionalPath;
+      continue;
+    }
+    allowed.transitional_path += transitionalPath;
+    // 注記の無い file では、行の引用も含めて当たりをすべて違反にする (fail-close)。
+    if (file.noteMissing) totals.violations.push(...hits);
+    else if (group.citesV31) allowed.v31 += hits.length;
+    else if (group.consumerPath) allowed.consumer_path += hits.length;
+    else if (file.allowedRow) {
+      allowed.allowed_file += hits.length;
+      totals.allowedByFile[file.path] += hits.length;
+    } else if (file.src) totals.srcCount += hits.length;
+    else {
+      const named = hits.filter((hit) => isSourceName(hit, group.sourceNames));
+      allowed.source_name += named.length;
+      totals.violations.push(...hits.filter((hit) => !named.includes(hit)));
+    }
+  }
 }
 
 /** Check old v3.1 layer vocabulary against the frozen vmodel registry. */
@@ -373,19 +489,8 @@ export function findOldLayerVocabulary(input: {
     .filter((path) => transitional.some((p) => inPath(path, p)))
     .sort(byteCompare);
   const overlaps = duplicateExclusion;
-  const allowed = {
-    v31: 0,
-    allowed_file: 0,
-    source_name: 0,
-    transitional_path: 0,
-    duplicate_exclusion: overlaps,
-  };
-  const allowedByFile = Object.fromEntries(allowedFiles.map(({ path }) => [path, 0]));
+  const totals = emptyTally(allowedFiles, overlaps);
   const headerMissing: string[] = [];
-  const violations: Ac082VocabularyHit[] = [];
-  let srcCount = 0;
-  let auditCount = 0;
-  let evidenceCount = 0;
   const files = [...input.files].sort((a, b) => byteCompare(a.path, b.path));
   for (const file of files) {
     const path = resolveAuditPath(file.path, input.pathAliases ?? []);
@@ -395,22 +500,19 @@ export function findOldLayerVocabulary(input: {
     const src = path.startsWith("src/");
     const audit = inPath(file.path, ".ut-tdd/audit") || inPath(path, "dev/.ut-tdd/audit");
     const evidence = inPath(file.path, ".ut-tdd/evidence") || inPath(path, "dev/.ut-tdd/evidence");
+    const record = audit || evidence || isPastRecordPath(path);
     const state = inPath(path, ".ut-tdd/state");
-    if (!src && !audit && !evidence && !state && !inScope(path, transitional)) continue;
-    const allowedFile = allowedByPath.has(path) && !transitional.some((p) => inPath(path, p));
-    const groups = findTextHits({ path, text: file.text }, v.old, v.standalone);
-    for (const group of groups) {
-      const { hits } = group;
-      if (audit) auditCount += hits.length;
-      else if (evidence) evidenceCount += hits.length;
-      else if (group.citesV31) allowed.v31 += hits.length;
-      else if (allowedFile) {
-        allowed.allowed_file += hits.length;
-        allowedByFile[path] += hits.length;
-      } else if (src) srcCount += hits.length;
-      else violations.push(...hits);
-    }
+    if (!src && !record && !state && !inScope(path, transitional)) continue;
+    const allowedRow = transitional.some((p) => inPath(path, p))
+      ? undefined
+      : allowedByPath.get(path);
+    const noteMissing = allowedRow?.requiresHeaderNote === true && !hasHeaderNote(file.text);
+    if (noteMissing) headerMissing.push(path);
+    const groups = findTextHits({ path, text: file.text }, v, transitional);
+    const recordKind = audit ? "audit" : evidence ? "evidence" : record ? "past" : undefined;
+    tallyFileHits(totals, groups, { path, recordKind, src, allowedRow, noteMissing });
   }
+  const { allowed, allowedByFile, violations, srcCount, recordCounts } = totals;
   violations.sort((a, b) => byteCompare(a.path, b.path) || a.line - b.line || a.column - b.column);
   return {
     ok: true,
@@ -420,8 +522,8 @@ export function findOldLayerVocabulary(input: {
     headerMissing,
     overlaps,
     srcCount,
-    auditCount,
-    evidenceCount,
-    recordCount: auditCount + evidenceCount,
+    auditCount: recordCounts.audit,
+    evidenceCount: recordCounts.evidence,
+    recordCount: recordCounts.audit + recordCounts.evidence + recordCounts.past,
   };
 }

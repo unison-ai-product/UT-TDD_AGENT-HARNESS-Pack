@@ -5,8 +5,8 @@ source_id: [ZIP-DOC-050]
 source_entries:
   - zip_entry: "vmodel-docgen-clean/templates/50_停止・再開・実行記録設計.yaml"
     sha256: "sha256:00a1202e7dad0b7f2efc90a5235769f6a00c9a41786daae43cac77f577f92273"
-disposition: "merge → docs/design/harness/L6-function-design/"
-port_index: docs/templates/vmodel/README.md
+disposition: "merge → dev/docs/design/harness/L6-function-design/"
+port_index: product/parts/templates/README.md
 issue: <Issue 番号>
 ---
 

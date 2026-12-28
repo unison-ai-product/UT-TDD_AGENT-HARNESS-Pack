@@ -11,8 +11,10 @@ const FLAGS = [
   "--move-table-sha256",
   "--codemod-commit",
   "--exact-head",
+  "--trusted-base",
   "--record-file",
 ];
+const REQUIRED_FLAGS = FLAGS.filter((flag) => flag !== "--trusted-base");
 
 function parse(args) {
   const options = {};
@@ -25,12 +27,12 @@ function parse(args) {
     options[flag] = value;
     index += 1;
   }
-  const missing = FLAGS.filter((flag) => !options[flag]);
+  const missing = REQUIRED_FLAGS.filter((flag) => !options[flag]);
   if (missing.length) throw new Error(`required arguments: ${missing.join(", ")}`);
   return options;
 }
 
-export function main(args = process.argv.slice(2)) {
+export async function main(args = process.argv.slice(2)) {
   let options;
   try {
     options = parse(args);
@@ -39,6 +41,9 @@ export function main(args = process.argv.slice(2)) {
     process.exitCode = 2;
     return;
   }
+  const trustedExpectedTree = options["--trusted-base"]
+    ? (await import("../src/github/restructure-tree-hash-adapter.ts")).trustedRestructureExpectedTree
+    : undefined;
   const outcome = runVerification({
     repoDir: process.cwd(),
     baseCommit: options["--base-commit"],
@@ -48,6 +53,12 @@ export function main(args = process.argv.slice(2)) {
     },
     codemodCommit: options["--codemod-commit"],
     exactHead: options["--exact-head"],
+    ...(options["--trusted-base"]
+      ? {
+          trustedBase: options["--trusted-base"],
+          trustedExpectedTree,
+        }
+      : {}),
   });
   const output = outcome.record ?? outcome;
   const bytes = typeof outcome.text === "string" ? outcome.text : stableJson(output);
@@ -63,4 +74,4 @@ export function main(args = process.argv.slice(2)) {
   process.exitCode = outcome.exit;
 }
 
-if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) main();
+if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.meta.url) await main();

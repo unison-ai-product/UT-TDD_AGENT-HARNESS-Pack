@@ -44,6 +44,11 @@ function resultInputs(input: TreeHashInput, table: LoadedTreeHashTable) {
     codemod_commit: input.codemodCommit,
     exact_head: input.exactHead,
     object_format: "sha1",
+    ...(input.trustedBase !== undefined
+      ? {
+          trusted_base: input.trustedBase,
+        }
+      : {}),
   };
 }
 
@@ -55,10 +60,19 @@ function treeResult(
     actualTree: string;
     rerunExpectedTree: string;
     mismatch: VerificationResult["mismatch"];
+    effectiveTreeOid?: string;
+    overlaidPaths?: readonly string[];
   },
 ): VerificationResult {
+  const inputs = resultInputs(input, table);
+  if (input.trustedBase !== undefined && args.effectiveTreeOid) {
+    Object.assign(inputs, {
+      effective_tree: args.effectiveTreeOid,
+      overlaid_paths: [...(args.overlaidPaths ?? [])],
+    });
+  }
   return {
-    inputs: resultInputs(input, table),
+    inputs,
     expected_tree: args.expectedTree,
     actual_tree: args.actualTree,
     match: args.expectedTree === args.actualTree,
@@ -70,6 +84,8 @@ function treeResult(
 
 export function computeExpectedTree(value: Record<string, unknown>): Outcome {
   const input = value as TreeHashInput;
+  if (input.trustedBase !== undefined && !input.trustedExpectedTree)
+    return failed("input_missing", ["trustedExpectedTree"]);
   const loaded = loadTreeHashInputs(input);
   if (!loaded.ok) return loaded.failure;
   let run: CleanRun | undefined;
@@ -185,6 +201,8 @@ function resultEnvelope(
 
 export function runVerification(value: Record<string, unknown>): Outcome {
   const input = value as TreeHashInput;
+  if (input.trustedBase !== undefined && !input.trustedExpectedTree)
+    return failed("input_missing", ["trustedExpectedTree"]);
   const loaded = loadTreeHashInputs(input);
   if (!loaded.ok) return loaded.failure;
   let firstRun: CleanRun | undefined;
@@ -239,6 +257,8 @@ export function runVerification(value: Record<string, unknown>): Outcome {
       actualTree,
       rerunExpectedTree: second.expectedTree,
       mismatch,
+      effectiveTreeOid: first.effectiveTreeOid,
+      overlaidPaths: first.overlaidPaths,
     });
     const resultSha = sha256(stableJson(result));
     const env = environment(firstRun.checkoutPath, resultSha, first.statusPorcelainEmpty);

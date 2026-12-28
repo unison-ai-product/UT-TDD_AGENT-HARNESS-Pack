@@ -4,13 +4,13 @@ import { WINDOWS_SHARD_IDS } from "./windows-ci-shard-admission.ts";
 export const githubExpression = (expression: string): string =>
   ["$", `{{ ${expression} }}`].join("");
 
-const lane = githubExpression("steps.classify.outputs.lane");
 const full = githubExpression("steps.classify.outputs.lane == 'full'");
 const shard = githubExpression("matrix.shard");
 const temp = githubExpression("runner.temp");
 const attempt = githubExpression("github.run_attempt");
+const runId = githubExpression("github.run_id");
 const UNIT_REPORT_DIRECTORY = `${githubExpression("runner.temp")}/unit-reports`;
-const evidenceDirectory = `${temp}/windows-ci-evidence`;
+const evidenceDirectory = `${temp}/aggregate-evidence`;
 const pairRetirementEnv = {
   PAIR_RETIREMENT_EVENT_NAME: githubExpression("github.event_name"),
   PAIR_RETIREMENT_BASE_SHA: githubExpression("github.event.pull_request.base.sha"),
@@ -31,19 +31,26 @@ const reportCommand = [
     ' --reporter=default --reporter=json "--outputFile=$report"',
 ].join("\n");
 
-export function harnessLaneEvidenceSteps(leg: "linux" | "windows"): readonly object[] {
+export function harnessLaneEvidenceSteps(
+  leg: "linux" | "windows",
+  laneSource = "steps.classify.outputs.lane",
+): readonly object[] {
+  const legLabel = leg === "linux" ? "Linux harness lane" : "harness lane";
   return [
     {
-      name: "write harness lane evidence",
+      name: `write ${legLabel} evidence`,
       id: "lane-evidence",
-      env: { WINDOWS_CI_LANE: lane, WINDOWS_CI_EVIDENCE_LEG: leg === "windows" ? shard : leg },
-      run: "node scripts/windows-ci-shard-evidence.mjs lane",
+      env: {
+        WINDOWS_CI_LANE: githubExpression(laneSource),
+        WINDOWS_CI_EVIDENCE_LEG: leg === "windows" ? shard : leg,
+      },
+      run: "node dev/scripts/windows-ci-shard-evidence.mjs lane",
     },
     {
-      name: "upload harness lane evidence",
+      name: `upload ${legLabel} evidence`,
       uses: "actions/upload-artifact@v4",
       with: {
-        name: `harness-lane-${githubExpression("steps.lane-evidence.outputs.leg")}-attempt-${attempt}`,
+        name: `harness-lane-${githubExpression("steps.lane-evidence.outputs.leg")}-run-${runId}-attempt-${attempt}-evidence`,
         path: `${temp}/lane-evidence.json`,
         "if-no-files-found": "error",
       },
@@ -63,8 +70,9 @@ export const unitReportUploadStep = (unit: string, report: string, suffix = ""):
   },
 });
 /**
- * #2524 (L6 ci-unit-selection §13): 完了印。6 単位の各ジョブの最後の 2 step で、if を持たない (前の step が
- * すべて成功したときだけ走る)。upload は `if-no-files-found: error`。名前は
+ * #2524 (L6 ci-unit-selection §13): 完了印。unit 固有処理の末尾の 2 step で、if を持たない
+ * (前の step がすべて成功したときだけ走る)。aggregate success marker を置く job ではこの後にその upload を置く。
+ * unit marker upload は `if-no-files-found: error`。名前は
  * `unit-done-<unit>[-<job-index>]-attempt-<N>` で、集約が同じ run の前の attempt の証跡を証明する入力になる。
  */
 export function unitDoneSteps(unit: string, report?: string, sharded = false): readonly object[] {
@@ -78,7 +86,7 @@ export function unitDoneSteps(unit: string, report?: string, sharded = false): r
         ...(sharded ? { UNIT_DONE_JOB_INDEX: githubExpression("strategy.job-index") } : {}),
         ...(report ? { UNIT_DONE_REPORT: `${temp}/${report}` } : {}),
       },
-      run: "node scripts/ci-unit-done.mjs",
+      run: "node dev/scripts/ci-unit-done.mjs",
     },
     {
       name: `upload unit done marker (${label})`,
@@ -91,19 +99,96 @@ export function unitDoneSteps(unit: string, report?: string, sharded = false): r
     },
   ];
 }
-/** node generation の証跡の upload と、その後の完了印 (#2524)。 */
-export const nodeGenerationTailSteps = (lane: string): readonly object[] => [
-  {
-    name: `upload sealed Node generation evidence (${lane})`,
-    uses: "actions/upload-artifact@v4",
-    with: {
-      name: lane,
-      path: `${temp}/node-generation-evidence.json\ndist/node-generations`,
-      "if-no-files-found": "error",
+
+export interface AggregateSuccessStepSpec {
+  aggregate: "node-generation" | "windows-lane" | "windows-shard";
+  slot: string;
+  evidenceFile: string;
+  successFile: string;
+  writeName: string;
+  uploadName: string;
+  condition?: string;
+}
+
+/** #2531: success marker follows its evidence and binds the same slot/run/attempt. */
+export function aggregateSuccessSteps(spec: AggregateSuccessStepSpec): readonly object[] {
+  const prefix = spec.aggregate === "windows-lane" ? "harness-lane" : spec.aggregate;
+  const slot = spec.aggregate === "windows-shard" ? spec.slot.replace("/3", "-of-3") : spec.slot;
+  const condition = spec.condition ? { if: spec.condition } : {};
+  return [
+    {
+      name: spec.writeName,
+      ...condition,
+      env: {
+        CI_AGGREGATE: spec.aggregate,
+        CI_AGGREGATE_SLOT: spec.slot,
+        CI_AGGREGATE_EVIDENCE_FILE: `${temp}/${spec.evidenceFile}`,
+        CI_AGGREGATE_SUCCESS_FILE: `${temp}/${spec.successFile}`,
+      },
+      run: "node dev/scripts/ci-unit-done.mjs",
     },
-  },
-  ...unitDoneSteps(lane),
-];
+    {
+      name: spec.uploadName,
+      ...condition,
+      uses: "actions/upload-artifact@v4",
+      with: {
+        name: `${prefix}-${slot}-run-${runId}-attempt-${attempt}-success`,
+        path: `${temp}/${spec.successFile}`,
+        "if-no-files-found": "error",
+      },
+    },
+  ];
+}
+
+export const windowsLaneAggregateSuccessSteps = () =>
+  aggregateSuccessSteps({
+    aggregate: "windows-lane",
+    slot: githubExpression("steps.lane-evidence.outputs.leg"),
+    evidenceFile: "lane-evidence.json",
+    successFile: "lane-success.json",
+    writeName: "write harness lane aggregate success marker",
+    uploadName: "upload harness lane aggregate success marker",
+  });
+
+export const windowsShardAggregateSuccessSteps = () =>
+  aggregateSuccessSteps({
+    aggregate: "windows-shard",
+    slot: `${githubExpression("steps.shard-evidence.outputs.index")}/3`,
+    evidenceFile: "shard-evidence.json",
+    successFile: "shard-success.json",
+    writeName: "write Windows shard aggregate success marker",
+    uploadName: "upload Windows shard aggregate success marker",
+    condition: full,
+  });
+
+export const isWindowsShardAggregateSuccessStep = (text: string): boolean =>
+  text === "write Windows shard aggregate success marker\nnode dev/scripts/ci-unit-done.mjs" ||
+  text === "upload Windows shard aggregate success marker\nactions/upload-artifact@v4";
+
+/** node generation の証跡の upload と、その後の完了印 (#2524)。 */
+export const nodeGenerationTailSteps = (lane: string): readonly object[] => {
+  const displayLane = lane.replace(/^node-generation-/, "");
+  return [
+    {
+      name: `upload sealed Node generation evidence (${lane})`,
+      uses: "actions/upload-artifact@v4",
+      with: {
+        name: `${lane}-run-${runId}-attempt-${attempt}-evidence`,
+        path: `${temp}/node-generation-evidence.json\ndist/node-generations`,
+        "if-no-files-found": "error",
+      },
+    },
+    ...unitDoneSteps(lane),
+    ...aggregateSuccessSteps({
+      aggregate: "node-generation",
+      slot: displayLane,
+      evidenceFile: "node-generation-evidence.json",
+      successFile: "node-generation-success.json",
+      writeName: `write Node generation aggregate success marker (${displayLane})`,
+      uploadName: `upload Node generation aggregate success marker (${displayLane})`,
+    }),
+  ];
+};
 export const LINUX_UNIT_REPORT = "unit-vitest-report.json";
 export const UNIT_REPORT_ARGS = `--reporter=json "--outputFile=$RUNNER_TEMP/${LINUX_UNIT_REPORT}"`;
 
@@ -123,14 +208,14 @@ export const WINDOWS_SHARD_REGRESSION_STEPS = [
       WINDOWS_CI_EVIDENCE_LEG: shard,
       WINDOWS_CI_SHARD_RESULT: githubExpression("steps.windows-full-regression.outcome"),
     },
-    run: "node scripts/windows-ci-shard-evidence.mjs shard",
+    run: "node dev/scripts/windows-ci-shard-evidence.mjs shard",
   },
   {
     name: "upload Windows shard evidence",
     if: full,
     uses: "actions/upload-artifact@v4",
     with: {
-      name: `windows-shard-${githubExpression("steps.shard-evidence.outputs.index")}-attempt-${attempt}`,
+      name: `windows-shard-${githubExpression("steps.shard-evidence.outputs.index")}-of-3-run-${runId}-attempt-${attempt}-evidence`,
       path: `${temp}/shard-evidence.json`,
       "if-no-files-found": "error",
     },
@@ -153,19 +238,16 @@ export function harnessAggregateSteps(requiredCommand: string): readonly object[
     {
       name: "download Node generation evidence",
       uses: "actions/download-artifact@v4",
-      with: { pattern: "node-generation-*", path: "node-generation-evidence" },
-    },
-    { name: "require harness and Node generation success", run: requiredCommand },
-    {
-      name: "admit exact Node generation run",
-      run: "node scripts/node-generation-ci-aggregate.mjs",
-      env: { NODE_GENERATION_EVIDENCE_DIR: "node-generation-evidence" },
+      with: {
+        pattern: "node-generation-*-run-*-attempt-*",
+        path: evidenceDirectory,
+      },
     },
     {
       name: "download harness lane evidence",
       uses: "actions/download-artifact@v4",
       with: {
-        pattern: "harness-lane-*-attempt-*",
+        pattern: "harness-lane-*-run-*-attempt-*",
         path: evidenceDirectory,
         "merge-multiple": false,
       },
@@ -174,14 +256,25 @@ export function harnessAggregateSteps(requiredCommand: string): readonly object[
       name: "download Windows shard evidence",
       uses: "actions/download-artifact@v4",
       with: {
-        pattern: "windows-shard-*-attempt-*",
+        pattern: "windows-shard-*-run-*-attempt-*",
         path: evidenceDirectory,
         "merge-multiple": false,
       },
     },
+    { name: "require harness and Node generation success", run: requiredCommand },
+    {
+      name: "admit exact Node generation run",
+      run: "node dev/scripts/node-generation-ci-aggregate.mjs",
+      env: {
+        NODE_GENERATION_EVIDENCE_DIR: evidenceDirectory,
+        NEEDS_JSON: githubExpression("toJSON(needs)"),
+        WINDOWS_CI_LANE: githubExpression("needs.classify.outputs.lane"),
+      },
+    },
     {
       name: "admit Windows shard evidence",
-      run: 'node scripts/windows-ci-shard-aggregate.mjs --evidence-dir "$RUNNER_TEMP/windows-ci-evidence"',
+      run: 'node dev/scripts/windows-ci-shard-aggregate.mjs --evidence-dir "$RUNNER_TEMP/aggregate-evidence"',
+      env: { NEEDS_JSON: githubExpression("toJSON(needs)") },
     },
   ];
 }
@@ -265,13 +358,13 @@ export function harnessSelectionSteps(): readonly object[] {
       name: "record unit selection (shadow, never enabled)",
       if: always,
       env: { ...needsJson, ...unitReportEnv },
-      run: 'node scripts/ci-unit-selection.mjs --shadow --out "$RUNNER_TEMP/unit-selection-record.json"',
+      run: 'node dev/scripts/ci-unit-selection.mjs --shadow --out "$RUNNER_TEMP/unit-selection-record.json"',
     },
     {
       name: "admit unit results (exact head, run, attempt)",
       if: always,
       env: { ...needsJson, ...unitReportEnv },
-      run: "node scripts/ci-unit-selection.mjs --admit",
+      run: "node dev/scripts/ci-unit-selection.mjs --admit",
     },
   ];
 }

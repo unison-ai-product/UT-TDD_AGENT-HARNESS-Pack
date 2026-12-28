@@ -7,6 +7,7 @@ import {
   loadSkillAssignmentDocs,
   type SkillAssignmentDoc,
 } from "../src/lint/skill-assignment.ts";
+import { placedRootDir } from "../src/shared/design-root.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 const doc = (metadata: Record<string, unknown>): SkillAssignmentDoc => ({
@@ -106,6 +107,47 @@ describe("skill-assignment lint", () => {
       const docs = loadSkillAssignmentDocs(root);
 
       expect(docs.map((d) => d.path)).toEqual(["skills/root.md"]);
+    } finally {
+      removeTestTree(root);
+    }
+  });
+
+  it("prefers placed product skills even when the old skills root remains empty", () => {
+    const root = mkdtempSync(join(tmpdir(), "ut-tdd-placed-skills-"));
+    const placedRoot = placedRootDir("skills");
+    if (!placedRoot) throw new Error("skills placement root is unavailable");
+    try {
+      mkdirSync(join(root, "skills"), { recursive: true });
+      mkdirSync(join(root, placedRoot), { recursive: true });
+      writeFileSync(join(root, "package.json"), '{"utTdd":{"artifactProfile":"source"}}', "utf8");
+      writeFileSync(
+        join(root, placedRoot, "placed.md"),
+        "---\nskill_type: domain\ncategory: domain\n---\n# Placed\n",
+        "utf8",
+      );
+
+      expect(loadSkillAssignmentDocs(root).map((entry) => entry.path)).toEqual([
+        `${placedRoot}/placed.md`,
+      ]);
+    } finally {
+      removeTestTree(root);
+    }
+  });
+
+  it("ignores a product-shaped skills directory in a pack checkout", () => {
+    const root = mkdtempSync(join(tmpdir(), "ut-tdd-pack-skills-"));
+    const placedRoot = placedRootDir("skills");
+    if (!placedRoot) throw new Error("skills placement root is unavailable");
+    try {
+      mkdirSync(join(root, placedRoot), { recursive: true });
+      writeFileSync(join(root, "package.json"), '{"utTdd":{"artifactProfile":"pack"}}', "utf8");
+      writeFileSync(
+        join(root, placedRoot, "placed.md"),
+        "---\nskill_type: domain\ncategory: domain\n---\n# Placed\n",
+        "utf8",
+      );
+
+      expect(loadSkillAssignmentDocs(root)).toEqual([]);
     } finally {
       removeTestTree(root);
     }

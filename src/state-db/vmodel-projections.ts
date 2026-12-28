@@ -9,7 +9,9 @@ import {
   resolveCanonicalTarget,
 } from "../disposition/domain/target-resolver.ts";
 import type { AuthoringProvenancePort } from "../disposition/ports/authoring-provenance.ts";
+import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
 import { loadTrackedDocumentProfileCatalog } from "../profile/adapters/tracked-profile-loader.ts";
+import { resolveUniqueDualRootDoc } from "../shared/dual-root-docs.ts";
 import { stableId } from "../stable-id.ts";
 import type { HarnessDb } from "./index.ts";
 import { upsertRow } from "./index.ts";
@@ -31,8 +33,17 @@ export interface VmodelProjectionDeps {
   readonly provenance: AuthoringProvenancePort;
 }
 
+/**
+ * 論理名の正本を、実際に読む path にする。本体は旧・新の実在する 1 つ (両方にあれば例外)、
+ * 導入先と無いときは論理名のまま。
+ */
+function authoringPath(repoRoot: string, path: string): string {
+  if (!isHarnessSourceCheckout(repoRoot)) return path;
+  return resolveUniqueDualRootDoc(repoRoot, path) ?? path;
+}
+
 export function hasVmodelAuthoring(repoRoot: string): boolean {
-  return existsSync(join(repoRoot, catalogPaths[0]));
+  return existsSync(join(repoRoot, authoringPath(repoRoot, catalogPaths[0])));
 }
 
 export function projectVmodelAuthoring(
@@ -43,11 +54,8 @@ export function projectVmodelAuthoring(
     provenance: new GitAuthoringProvenance(repoRoot),
   },
 ): void {
-  const catalogBundle = bundle(catalogPaths, deps.read);
-  const catalogInput = loadTrackedCatalogInput(
-    catalogBundle,
-    deps.provenance.receipts(catalogPaths),
-  );
+  const catalogSources = authoringSources(repoRoot, catalogPaths, deps);
+  const catalogInput = loadTrackedCatalogInput(catalogSources.bundle, catalogSources.receipts);
   const catalog = DocumentDispositionCatalog.create(catalogInput);
   if (!catalog.ok) throw new Error(JSON.stringify(catalog.errors));
   validateTargets(repoRoot, catalogInput);
@@ -62,7 +70,7 @@ export function projectVmodelAuthoring(
         subject_id: finding.subjectId,
         source: "vmodel-item-target",
         status: "open",
-        evidence_path: "docs/governance/vmodel-item-target-ledger.md",
+        evidence_path: authoringPath(repoRoot, catalogPaths[4]),
       },
     });
   }
@@ -86,10 +94,10 @@ export function projectVmodelAuthoring(
   for (const row of catalogInput.itemTargetEdges)
     upsert(db, { table: "vmodel_item_target_edges", primaryKey: "edge_id", row: snake(row) });
 
-  const profileBundle = bundle(profilePaths, deps.read);
+  const profileSources = authoringSources(repoRoot, profilePaths, deps);
   const profiles = loadTrackedDocumentProfileCatalog(
-    profileBundle,
-    deps.provenance.receipts(profilePaths),
+    profileSources.bundle,
+    profileSources.receipts,
   );
   for (const row of profiles.catalog.profiles)
     upsert(db, { table: "document_scale_profiles", primaryKey: "profile_id", row: snake(row) });
@@ -102,7 +110,13 @@ function validateTargets(
   const families = input.sourceTargetEdges
     .filter((edge) => edge.targetType === "artifact_family")
     .map((edge) => edge.targetRef);
-  const registry = buildTrackedTargetRegistry(repoRoot, families);
+  const pathRefs = [
+    ...input.sourceTargetEdges
+      .filter((edge) => edge.targetType === "artifact_path")
+      .map((edge) => edge.targetRef),
+    ...input.sources.map((source) => source.targetRef),
+  ];
+  const registry = buildTrackedTargetRegistry(repoRoot, families, pathRefs);
   for (const edge of input.sourceTargetEdges) {
     const resolved = resolveCanonicalTarget(
       { kind: edge.targetType, ref: edge.targetRef },
@@ -124,8 +138,21 @@ function validateTargets(
   }
 }
 
-function bundle(paths: readonly string[], read: (path: string) => Uint8Array) {
-  return Object.fromEntries(paths.map((path) => [path, read(path)]));
+/**
+ * 実際の path で読んで receipt を作り、bundle と receipt の key は論理名にする。receipt は
+ * index の blob と読んだ bytes の照合なので、移動後の path でも作れる。
+ */
+function authoringSources(repoRoot: string, paths: readonly string[], deps: VmodelProjectionDeps) {
+  const actual = paths.map((path) => authoringPath(repoRoot, path));
+  const logicalOf = new Map(actual.map((path, index) => [path, paths[index] as string]));
+  return {
+    bundle: Object.fromEntries(
+      actual.map((path, index) => [paths[index] as string, deps.read(path)]),
+    ),
+    receipts: deps.provenance
+      .receipts(actual)
+      .map((receipt) => ({ ...receipt, path: logicalOf.get(receipt.path) ?? receipt.path })),
+  };
 }
 
 function snake(row: object): Record<string, unknown> {

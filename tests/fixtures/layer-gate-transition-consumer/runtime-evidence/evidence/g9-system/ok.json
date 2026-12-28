@@ -1,0 +1,115 @@
+{
+  "schema_version": "g9-system-evidence-v1",
+  "gate": "G9",
+  "profile": "consumer-system-minimum",
+  "plan_id": "PLAN-CONSUMER-01",
+  "selected_st_ids": [
+    "ST-CONSUMER-01",
+    "ST-CONSUMER-02",
+    "ST-CONSUMER-03",
+    "ST-CONSUMER-04",
+    "ST-CONSUMER-05",
+    "ST-CONSUMER-06"
+  ],
+  "mandatory_st_ids": [
+    "ST-CONSUMER-01",
+    "ST-CONSUMER-02",
+    "ST-CONSUMER-03",
+    "ST-CONSUMER-04",
+    "ST-CONSUMER-05",
+    "ST-CONSUMER-06"
+  ],
+  "deferred_st_ids": [],
+  "commands": [
+    {
+      "command_id": "cmd-consumer-system",
+      "command": "node tests/consumer-system-check.mjs",
+      "runner": "node",
+      "scope": "consumer fixture",
+      "exit_code": 0,
+      "evidence_path": "tests/fixtures/g9-consumer/command-output.txt",
+      "output_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "st_ids": [
+        "ST-CONSUMER-01",
+        "ST-CONSUMER-02",
+        "ST-CONSUMER-03",
+        "ST-CONSUMER-04",
+        "ST-CONSUMER-05",
+        "ST-CONSUMER-06"
+      ]
+    }
+  ],
+  "coverage": [
+    {
+      "st_id": "ST-CONSUMER-01",
+      "status": "passed",
+      "evidence_paths": [
+        "tests/fixtures/g9-consumer/system-results.txt"
+      ],
+      "command_ids": [
+        "cmd-consumer-system"
+      ]
+    },
+    {
+      "st_id": "ST-CONSUMER-02",
+      "status": "passed",
+      "evidence_paths": [
+        "tests/fixtures/g9-consumer/system-results.txt"
+      ],
+      "command_ids": [
+        "cmd-consumer-system"
+      ]
+    },
+    {
+      "st_id": "ST-CONSUMER-03",
+      "status": "passed",
+      "evidence_paths": [
+        "tests/fixtures/g9-consumer/system-results.txt"
+      ],
+      "command_ids": [
+        "cmd-consumer-system"
+      ]
+    },
+    {
+      "st_id": "ST-CONSUMER-04",
+      "status": "passed",
+      "evidence_paths": [
+        "tests/fixtures/g9-consumer/system-results.txt"
+      ],
+      "command_ids": [
+        "cmd-consumer-system"
+      ]
+    },
+    {
+      "st_id": "ST-CONSUMER-05",
+      "status": "passed",
+      "evidence_paths": [
+        "tests/fixtures/g9-consumer/system-results.txt"
+      ],
+      "command_ids": [
+        "cmd-consumer-system"
+      ]
+    },
+    {
+      "st_id": "ST-CONSUMER-06",
+      "status": "passed",
+      "evidence_paths": [
+        "tests/fixtures/g9-consumer/system-results.txt"
+      ],
+      "command_ids": [
+        "cmd-consumer-system"
+      ]
+    }
+  ],
+  "defer": [],
+  "exit_criteria": {
+    "all_mandatory_passed": true,
+    "failed_mandatory_count": 0,
+    "stale_defer_count": 0,
+    "doctor_check": "g9-system-workflow"
+  },
+  "artifacts": {
+    "system_manifest": ".ut-tdd/evidence/g9-system/ok.json",
+    "system_results": "tests/fixtures/g9-consumer/system-results.txt"
+  }
+}

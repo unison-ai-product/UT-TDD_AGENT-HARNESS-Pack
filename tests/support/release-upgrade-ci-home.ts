@@ -7,7 +7,7 @@ import { writeSyntheticPrivacyDenylist } from "./privacy-denylist-home.ts";
 
 const [home] = process.argv.slice(2);
 if (!home || !isAbsolute(home)) {
-  console.error("usage: node tests/support/release-upgrade-ci-home.ts <absolute home>");
+  console.error("usage: node dev/tests/support/release-upgrade-ci-home.ts <absolute home>");
   process.exit(2);
 }
 writeSyntheticPrivacyDenylist(home);

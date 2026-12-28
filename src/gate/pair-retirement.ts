@@ -1,5 +1,10 @@
 import { spawnSync } from "node:child_process";
-import { canonicalizeVModelPath, selectVModelRoots } from "../shared/design-root.ts";
+import {
+  canonicalizeVModelPath,
+  isVModelDocPath,
+  selectVModelRoots,
+} from "../shared/design-root.ts";
+import { dualRootDirs, placedDocId } from "../shared/dual-root-docs.ts";
 import { analyzePairFreeze, isDesignSubDoc, type PairDoc, parsePairDoc } from "../vmodel/lint.ts";
 
 export interface PairRetirementCheck {
@@ -48,9 +53,10 @@ function tree(repoRoot: string, commit: string): Map<string, TreeEntry> {
     "--full-tree",
     commit,
     "--",
-    "docs/design",
-    "docs/test-design",
-    RETIREMENT_DIRECTORY,
+    // 旧配置と #2237 の新配置 (dev/docs/...) の両 root を pathspec に入れる (design-protection と同じ型)。
+    ...dualRootDirs("docs/design"),
+    ...dualRootDirs("docs/test-design"),
+    ...dualRootDirs(RETIREMENT_DIRECTORY),
   ]);
   if (!result.ok) throw new Error(`${commit}: ${result.detail}`);
   const entries = new Map<string, TreeEntry>();
@@ -106,15 +112,60 @@ function readBlobs(repoRoot: string, commit: string, entries: TreeEntry[]): Map<
   return out;
 }
 
-function pairTuples(docs: PairDoc[]): Set<string> {
+/** 退役記録を文書 ID で引く。同じ tree の旧・新の両方にある記録は、どちらも選ばない。 */
+function retirementRecords(
+  entries: Map<string, TreeEntry>,
+  commit: string,
+): Map<string, TreeEntry> {
+  const records = new Map<string, TreeEntry>();
+  const directories = dualRootDirs(RETIREMENT_DIRECTORY);
+  for (const entry of entries.values()) {
+    const { path } = entry;
+    if (!directories.some((directory) => path.startsWith(directory))) continue;
+    if (!/\/issue-[^/]+\.json$/u.test(path)) continue;
+    const id = placedDocId(path);
+    const other = records.get(id);
+    if (other) {
+      throw new Error(`retirement_record_ambiguous: ${other.path}, ${path} at ${commit}`);
+    }
+    records.set(id, entry);
+  }
+  return records;
+}
+
+/** 照合に使う path。置き場の移動の前後で同じ文書は同じ値になる。 */
+// 文書 ID は層の直下の文書の改番を、canonicalize はそれ以外の dev/ の付け外しを吸収する。
+const documentKey = (path: string): string => canonicalizeVModelPath(placedDocId(path));
+
+/** 旧・新に同じ key の文書が 2 つあると、片方が対の喪失を隠すので止める (logical-path-roots.md §5.7)。 */
+function assertUniqueDocuments(entries: Map<string, TreeEntry>, commit: string): void {
+  // 対象は旧・新の設計とテスト設計の下だけ。退役記録の置き場の Markdown は数えない。
+  const roots = [...dualRootDirs("docs/design"), ...dualRootDirs("docs/test-design")];
+  const seen = new Map<string, string>();
+  for (const { path, type } of entries.values()) {
+    if (type === "tree" || !path.endsWith(".md")) continue;
+    if (!roots.some((root) => path.startsWith(`${root}/`))) continue;
+    const key = documentKey(path);
+    const other = seen.get(key);
+    if (other) throw new Error(`pair_document_ambiguous: ${other}, ${path} at ${commit}`);
+    seen.set(key, path);
+  }
+}
+
+/** 対の照合 key は文書 ID で作る。置き場の移動を、対の喪失や新しい対にしない。 */
+const pairKey = (design: string, testDesign: string): string =>
+  JSON.stringify([design, testDesign].map(documentKey));
+
+/** key → 実際の path の組 (messages に出す)。 */
+function pairTuples(docs: PairDoc[]): Map<string, string> {
   const analysis = analyzePairFreeze(docs);
   const orphans = new Set(analysis.orphans.map((orphan) => orphan.path));
   const byPath = new Map(docs.map((doc) => [canonicalizeVModelPath(doc.path), doc]));
-  const pairs = new Set<string>();
+  const pairs = new Map<string, string>();
   for (const design of docs) {
     if (!isDesignSubDoc(design) || !design.pairArtifact || orphans.has(design.path)) continue;
     const test = byPath.get(canonicalizeVModelPath(design.pairArtifact));
-    if (test) pairs.add(JSON.stringify([design.path, test.path]));
+    if (test) pairs.set(pairKey(design.path, test.path), JSON.stringify([design.path, test.path]));
   }
   return pairs;
 }
@@ -125,22 +176,21 @@ function parseDeclarations(input: {
   head: string;
   baseTree: Map<string, TreeEntry>;
   headTree: Map<string, TreeEntry>;
-}): Set<string> {
+}): Map<string, string> {
   const { repoRoot, mergeBase, head, baseTree, headTree } = input;
-  const added = [...headTree.values()].filter(
-    ({ path }) =>
-      path.startsWith(RETIREMENT_DIRECTORY) &&
-      /\/issue-[^/]+\.json$/u.test(path) &&
-      !baseTree.has(path),
+  const previous = retirementRecords(baseTree, mergeBase);
+  const added = [...retirementRecords(headTree, head)].flatMap(([id, entry]) =>
+    previous.has(id) ? [] : [entry],
   );
   const contents = readBlobs(repoRoot, head, added);
-  const declared = new Set<string>();
+  const declared = new Map<string, string>();
   const declarationError = (entry: TreeEntry, message: string) =>
     new Error(`${entry.path} at ${head}: ${message} (compared ${mergeBase}..${head})`);
   for (const entry of added) {
-    const issue = /^docs\/governance\/design-pair-retirements\/issue-([1-9]\d*)\.json$/u.exec(
-      entry.path,
-    );
+    const issue =
+      /^(?:dev\/)?docs\/governance\/design-pair-retirements\/issue-([1-9]\d*)\.json$/u.exec(
+        entry.path,
+      );
     if (!issue) throw declarationError(entry, "invalid retirement declaration path");
     let parsed: unknown;
     try {
@@ -176,9 +226,10 @@ function parseDeclarations(input: {
       ) {
         throw declarationError(entry, "paths must be canonical repo-relative paths");
       }
-      const key = JSON.stringify(paths);
-      if (declared.has(key)) throw declarationError(entry, `duplicate pair ${key}`);
-      declared.add(key);
+      const key = pairKey(item.design, item.testDesign);
+      const shown = JSON.stringify(paths);
+      if (declared.has(key)) throw declarationError(entry, `duplicate pair ${shown}`);
+      declared.set(key, shown);
     }
   }
   return declared;
@@ -198,13 +249,15 @@ export function checkPairRetirement(
     mergeBase = resolveCommit(repoRoot, mergeBase);
     const baseTree = tree(repoRoot, mergeBase);
     const headTree = tree(repoRoot, head);
+    assertUniqueDocuments(baseTree, mergeBase);
+    assertUniqueDocuments(headTree, head);
     const markdown = (entries: Map<string, TreeEntry>) => {
       const roots = selectVModelRoots((path) => entries.get(path)?.type === "tree");
       return [...entries.values()].filter(
         ({ path, type }) =>
           type !== "tree" &&
           path.endsWith(".md") &&
-          (path.startsWith(`${roots.designRoot}/`) || path.startsWith(`${roots.testDesignRoot}/`)),
+          (isVModelDocPath(path, roots.designRoot) || isVModelDocPath(path, roots.testDesignRoot)),
       );
     };
     const baseBlobs = readBlobs(repoRoot, mergeBase, markdown(baseTree));
@@ -214,9 +267,14 @@ export function checkPairRetirement(
     const baseline = pairTuples(toDocs(baseBlobs));
     const current = pairTuples(toDocs(headBlobs));
     const declared = parseDeclarations({ repoRoot, mergeBase, head, baseTree, headTree });
-    const missing = [...baseline].filter((pair) => !current.has(pair)).sort();
-    const unannounced = missing.filter((pair) => !declared.has(pair));
-    const extra = [...declared].filter((pair) => !baseline.has(pair) || current.has(pair)).sort();
+    const unannounced = [...baseline]
+      .filter(([key]) => !current.has(key) && !declared.has(key))
+      .map(([, pair]) => pair)
+      .sort();
+    const extra = [...declared]
+      .filter(([key]) => !baseline.has(key) || current.has(key))
+      .map(([, pair]) => pair)
+      .sort();
     const messages = [
       `pair-retirement - compared merge-base ${mergeBase} to head ${head}`,
       ...unannounced.map((pair) => `pair-retirement - undeclared lost pair ${pair}`),

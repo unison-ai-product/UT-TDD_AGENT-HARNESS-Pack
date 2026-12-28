@@ -22,7 +22,7 @@ function numberArgument(value) {
 
 function argumentsForEvidence(argv) {
   if (argv.length !== 4 || argv[0] !== "--run" || argv[2] !== "--attempt") {
-    throw new Error("usage: node scripts/windows-ci-shard-partition.mjs --run <id> --attempt <n>");
+    throw new Error("usage: node dev/scripts/windows-ci-shard-partition.mjs --run <id> --attempt <n>");
   }
   return { run: numberArgument(argv[1]), attempt: numberArgument(argv[3]) };
 }

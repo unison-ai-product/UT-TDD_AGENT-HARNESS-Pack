@@ -171,8 +171,8 @@ This stage is done, and basic design (L4) can begin, when:
   decision date.
 - The requirements-to-test-destination columns are populated (which test
   kinds each requirement expects), even though the tests themselves do not
-  yet exist — this is what the paired verification level (system test, per
-  the L3⇔system-test pairing) will later check the requirement against.
+  yet exist — this is what the paired verification level (L12 acceptance
+  test, per the L3⇔L12 pairing) will later check the requirement against.
 
 ## Product-pattern conditioning
 

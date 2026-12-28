@@ -1,6 +1,6 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   analyzeDesignDocCrossIntegrity,
@@ -11,7 +11,7 @@ import {
 import { removeTestTree } from "./support/temp-tree.ts";
 
 function writeGovernanceDoc(root: string, name: string, body: string): void {
-  const dir = join(root, "docs", "governance");
+  const dir = join(root, dirname("dev/docs/governance/vmodel-document-catalog.md"));
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, name), body, "utf8");
 }
@@ -28,7 +28,7 @@ describe("spec IR projections", () => {
     try {
       writeMarkdown(
         root,
-        "docs/design/harness/L6-function-design/function-spec.md",
+        "dev/docs/design/harness/L6-function-design/function-spec.md",
         [
           "---",
           "layer: L6",
@@ -50,7 +50,7 @@ describe("spec IR projections", () => {
       expect(projection.spec_defs).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
-            owner_path: "docs/design/harness/L6-function-design/function-spec.md",
+            owner_path: "dev/docs/design/harness/L6-function-design/function-spec.md",
             layer: "L6",
             sub_doc: "function-spec",
             source_hash: expect.stringMatching(/^sha256:/),
@@ -61,7 +61,7 @@ describe("spec IR projections", () => {
         expect.arrayContaining([
           expect.objectContaining({
             kind: "spec-ir-orphan-relation",
-            evidence_path: "docs/design/harness/L6-function-design/function-spec.md",
+            evidence_path: "dev/docs/design/harness/L6-function-design/function-spec.md",
           }),
         ]),
       );
@@ -92,7 +92,7 @@ describe("spec IR projections", () => {
           "",
           "| doc_type_id | layer | sub_doc | category | requirement_class | applicability | default_status | source_doc_family | authoring_source_path | projection_table | profile_controlled | skip_reason_required |",
           "|---|---|---|---|---|---|---|---|---|---|---|---|",
-          "| DOC-L4-REPORT | L4 | report | deliverable | product-select | profile_controlled | skipped | vmodel-product-select | docs/governance/document-system-map.md#1b | document_catalog_entries | true | true |",
+          "| DOC-L4-REPORT | L4 | report | deliverable | product-select | profile_controlled | skipped | vmodel-product-select | dev/docs/governance/document-system-map.md#1b | document_catalog_entries | true | true |",
         ].join("\n"),
       );
       writeGovernanceDoc(
@@ -117,7 +117,7 @@ describe("spec IR projections", () => {
           detail_override: "detailed",
           status_override: "required",
           required_plan_id: null,
-          source_path: "docs/governance/vmodel-document-scale-profiles.md",
+          source_path: "dev/docs/governance/vmodel-document-scale-profiles.md",
         }),
       ]);
       expect(projection.document_scale_profile_reviews).toEqual([
@@ -149,7 +149,7 @@ describe("spec IR projections", () => {
           "",
           "| doc_type_id | layer | sub_doc | category | requirement_class | applicability | default_status | source_doc_family | authoring_source_path | projection_table | profile_controlled | skip_reason_required |",
           "|---|---|---|---|---|---|---|---|---|---|---|---|",
-          "| DOC-L4-REPORT | L4 | report | deliverable | product-select | profile_controlled | skipped | vmodel-product-select | docs/governance/document-system-map.md#1b | document_catalog_entries | true | true |",
+          "| DOC-L4-REPORT | L4 | report | deliverable | product-select | profile_controlled | skipped | vmodel-product-select | dev/docs/governance/document-system-map.md#1b | document_catalog_entries | true | true |",
         ].join("\n"),
       );
       writeGovernanceDoc(
@@ -188,12 +188,12 @@ describe("spec IR projections", () => {
         layer: "L4",
         sub_doc: "data",
         owner_artifact_id: "a",
-        owner_path: "docs/design/harness/L4-basic-design/data.md",
+        owner_path: "dev/docs/design/harness/L4-basic-design/data.md",
         section_anchor: "spec.defines:VMS-DUP",
         title: "VMS-DUP contract",
         lifecycle_status: "active",
         plan_id: "",
-        source_path: "docs/design/harness/L4-basic-design/data.md",
+        source_path: "dev/docs/design/harness/L4-basic-design/data.md",
         source_hash: "sha256:a",
         indexed_at: "2026-07-09T00:00:00.000Z",
       },
@@ -203,12 +203,12 @@ describe("spec IR projections", () => {
         layer: "L4",
         sub_doc: "function",
         owner_artifact_id: "b",
-        owner_path: "docs/design/harness/L4-basic-design/function.md",
+        owner_path: "dev/docs/design/harness/L4-basic-design/function.md",
         section_anchor: "spec.defines:VMS-DUP",
         title: "VMS-DUP contract duplicate",
         lifecycle_status: "active",
         plan_id: "",
-        source_path: "docs/design/harness/L4-basic-design/function.md",
+        source_path: "dev/docs/design/harness/L4-basic-design/function.md",
         source_hash: "sha256:b",
         indexed_at: "2026-07-09T00:00:00.000Z",
       },
@@ -240,12 +240,12 @@ describe("spec IR projections", () => {
         layer: "L4",
         sub_doc: "data",
         owner_artifact_id: "a",
-        owner_path: "docs/design/harness/L4-basic-design/data.md",
+        owner_path: "dev/docs/design/harness/L4-basic-design/data.md",
         section_anchor: "spec.defines:VMS-A",
         title: "A",
         lifecycle_status: "active",
         plan_id: "",
-        source_path: "docs/design/harness/L4-basic-design/data.md",
+        source_path: "dev/docs/design/harness/L4-basic-design/data.md",
         source_hash: "sha256:a",
         indexed_at: indexedAt,
       },
@@ -255,12 +255,12 @@ describe("spec IR projections", () => {
         layer: "L4",
         sub_doc: "function",
         owner_artifact_id: "b",
-        owner_path: "docs/design/harness/L4-basic-design/function.md",
+        owner_path: "dev/docs/design/harness/L4-basic-design/function.md",
         section_anchor: "spec.defines:VMS-B",
         title: "B",
         lifecycle_status: "active",
         plan_id: "",
-        source_path: "docs/design/harness/L4-basic-design/function.md",
+        source_path: "dev/docs/design/harness/L4-basic-design/function.md",
         source_hash: "sha256:b",
         indexed_at: indexedAt,
       },
@@ -270,12 +270,12 @@ describe("spec IR projections", () => {
         layer: "L4",
         sub_doc: "function",
         owner_artifact_id: "c",
-        owner_path: "docs/design/harness/L4-basic-design/function.md",
+        owner_path: "dev/docs/design/harness/L4-basic-design/function.md",
         section_anchor: "spec.defines:VMS-C",
         title: "C",
         lifecycle_status: "active",
         plan_id: "",
-        source_path: "docs/design/harness/L4-basic-design/function.md",
+        source_path: "dev/docs/design/harness/L4-basic-design/function.md",
         source_hash: "sha256:c",
         indexed_at: indexedAt,
       },
@@ -288,7 +288,7 @@ describe("spec IR projections", () => {
         relation_kind: "traces_to",
         plan_id: "",
         status: "active",
-        source: "docs/design/harness/L4-basic-design/data.md",
+        source: "dev/docs/design/harness/L4-basic-design/data.md",
         evidence_path: "VMS-B",
         indexed_at: indexedAt,
       },
@@ -299,7 +299,7 @@ describe("spec IR projections", () => {
         relation_kind: "traces_to",
         plan_id: "",
         status: "active",
-        source: "docs/design/harness/L4-basic-design/function.md",
+        source: "dev/docs/design/harness/L4-basic-design/function.md",
         evidence_path: "VMS-A",
         indexed_at: indexedAt,
       },
@@ -310,7 +310,7 @@ describe("spec IR projections", () => {
         relation_kind: "traces_to",
         plan_id: "",
         status: "active",
-        source: "docs/design/harness/L4-basic-design/function.md",
+        source: "dev/docs/design/harness/L4-basic-design/function.md",
         evidence_path: "VMS-C",
         indexed_at: indexedAt,
       },
@@ -328,7 +328,7 @@ describe("spec IR projections", () => {
         expect.objectContaining({
           kind: "design-doc-dependency-cycle",
           subject_id:
-            "docs/design/harness/L4-basic-design/data.md -> docs/design/harness/L4-basic-design/function.md -> docs/design/harness/L4-basic-design/data.md",
+            "dev/docs/design/harness/L4-basic-design/data.md -> dev/docs/design/harness/L4-basic-design/function.md -> dev/docs/design/harness/L4-basic-design/data.md",
         }),
       ]),
     );
@@ -370,10 +370,10 @@ describe("spec IR projections", () => {
           "",
           "| spec_id | ledger_sources | v_phase |",
           "| --- | --- | --- |",
-          "| VMS-101 | docs/governance/vmodel-typed-spec-definitions.md | L6 |",
-          "| VMS-102 | docs/governance/vmodel-typed-spec-definitions.md | L7 |",
-          "| TVMS-101 | docs/governance/vmodel-typed-spec-definitions.md | L7 |",
-          "| TVMS-102 | docs/governance/vmodel-typed-spec-definitions.md | L7 |",
+          "| VMS-101 | dev/docs/governance/vmodel-typed-spec-definitions.md | L6 |",
+          "| VMS-102 | dev/docs/governance/vmodel-typed-spec-definitions.md | L7 |",
+          "| TVMS-101 | dev/docs/governance/vmodel-typed-spec-definitions.md | L7 |",
+          "| TVMS-102 | dev/docs/governance/vmodel-typed-spec-definitions.md | L7 |",
           "",
           "VMS-101 body anchor.",
           "VMS-102 body anchor.",
@@ -391,7 +391,7 @@ describe("spec IR projections", () => {
             spec_kind: "typed-source",
             section_anchor: "spec.defines:VMS-101",
             owner_artifact_id: "VMS-101",
-            source_path: "docs/governance/vmodel-typed-spec-definitions.md",
+            source_path: "dev/docs/governance/vmodel-typed-spec-definitions.md",
           }),
           expect.objectContaining({
             spec_id: "TVMS-101",
@@ -581,8 +581,8 @@ describe("spec IR projections", () => {
           "| VMS-301 | docs/plans/PLAN-L6-301.md | L6 |",
           "| VMS-302 | docs/plans/PLAN-L7-302.md | L7 |",
           "| VMS-302 | docs/plans/PLAN-L7-302.md | L7 |",
-          "| TVMS-301 | docs/test-design/harness/L7-unit-test-design.md | L7 |",
-          "| TVMS-999 | docs/test-design/harness/L7-unit-test-design.md | L7 |",
+          "| TVMS-301 | dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md | L7 |",
+          "| TVMS-999 | dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md | L7 |",
           "",
           "VMS-301 body anchor.",
           "VMS-302 body anchor.",
@@ -646,7 +646,7 @@ describe("spec IR projections", () => {
           expect.objectContaining({
             kind: "typed-spec-owned-source-mismatch",
             subject_id: "VMS-501",
-            evidence_path: "docs/governance/vmodel-typed-spec-definitions.md",
+            evidence_path: "dev/docs/governance/vmodel-typed-spec-definitions.md",
           }),
         ]),
       );
@@ -679,7 +679,7 @@ describe("spec IR projections", () => {
           "",
           "| spec_id | ledger_sources | v_phase |",
           "| --- | --- | --- |",
-          "| VMS-601 | docs/governance/vmodel-typed-spec-definitions.md | L6 |",
+          "| VMS-601 | dev/docs/governance/vmodel-typed-spec-definitions.md | L6 |",
           "",
           "VMS-601 body anchor.",
         ].join("\n"),
@@ -692,7 +692,7 @@ describe("spec IR projections", () => {
           expect.objectContaining({
             kind: "typed-spec-phase-layer-mismatch",
             subject_id: "VMS-601:v_phase:L6:owner:L5",
-            evidence_path: "docs/governance/vmodel-typed-spec-definitions.md",
+            evidence_path: "dev/docs/governance/vmodel-typed-spec-definitions.md",
           }),
         ]),
       );
@@ -715,10 +715,10 @@ describe("spec IR projections", () => {
           "```yaml",
           "agent_contracts:",
           "  - contract_id: VAGENT-101",
-          "    target_path: docs/governance/vmodel-typed-spec-definitions.md",
+          "    target_path: dev/docs/governance/vmodel-typed-spec-definitions.md",
           "    defines: [VMS-101]",
           "    read_first:",
-          "      - docs/governance/vmodel-document-catalog.md",
+          "      - dev/docs/governance/vmodel-document-catalog.md",
           "    done_when:",
           "      - doctor:typed-spec-trace-closure",
           "```",
@@ -730,11 +730,11 @@ describe("spec IR projections", () => {
       expect(projection.agent_contracts).toEqual([
         expect.objectContaining({
           agent_contract_id: "VAGENT-101",
-          target_path: "docs/governance/vmodel-typed-spec-definitions.md",
+          target_path: "dev/docs/governance/vmodel-typed-spec-definitions.md",
           defines: "VMS-101",
-          read_first: "docs/governance/vmodel-document-catalog.md",
+          read_first: "dev/docs/governance/vmodel-document-catalog.md",
           done_when: "doctor:typed-spec-trace-closure",
-          source_path: "docs/governance/vmodel-agent-contracts.md",
+          source_path: "dev/docs/governance/vmodel-agent-contracts.md",
         }),
       ]);
       expect(projection.findings).not.toEqual(
@@ -760,7 +760,7 @@ describe("spec IR projections", () => {
           "```yaml",
           "agent_contracts:",
           "  - contract_id: VAGENT-201",
-          "    target_path: docs/governance/vmodel-typed-spec-definitions.md",
+          "    target_path: dev/docs/governance/vmodel-typed-spec-definitions.md",
           "    defines: [VMS-201]",
           "    read_first:",
           "      - docs/governance/missing-first.md",
@@ -831,7 +831,7 @@ describe("spec IR projections", () => {
     try {
       writeMarkdown(
         root,
-        "docs/design/harness/L6-function-design/not-a-design-subdoc.md",
+        "dev/docs/design/harness/L6-function-design/not-a-design-subdoc.md",
         [
           "---",
           "layer: L6",
@@ -853,7 +853,7 @@ describe("spec IR projections", () => {
       expect(invalidSubDocFindings[0]).toEqual(
         expect.objectContaining({
           subject_id: expect.stringContaining("not-a-design-subdoc.md-document"),
-          evidence_path: "docs/design/harness/L6-function-design/not-a-design-subdoc.md",
+          evidence_path: "dev/docs/design/harness/L6-function-design/not-a-design-subdoc.md",
         }),
       );
     } finally {
@@ -866,14 +866,14 @@ describe("spec IR projections", () => {
     try {
       writeMarkdown(
         root,
-        "docs/design/harness/L6-function-design/README.md",
+        "dev/docs/design/harness/L6-function-design/README.md",
         ["---", "layer: L6", "doc_type: index", "status: confirmed", "---", "", "# Index"].join(
           "\n",
         ),
       );
       writeMarkdown(
         root,
-        "docs/design/harness/L3-functional/roadmap.md",
+        "dev/docs/design/harness/L3-functional/roadmap.md",
         [
           "---",
           "layer: L3",
@@ -892,11 +892,11 @@ describe("spec IR projections", () => {
       expect(projection.spec_defs).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
-            owner_path: "docs/design/harness/L6-function-design/README.md",
+            owner_path: "dev/docs/design/harness/L6-function-design/README.md",
             spec_kind: "design_meta_doc",
           }),
           expect.objectContaining({
-            owner_path: "docs/design/harness/L3-functional/roadmap.md",
+            owner_path: "dev/docs/design/harness/L3-functional/roadmap.md",
             spec_kind: "design_meta_doc",
           }),
         ]),
@@ -910,15 +910,15 @@ describe("spec IR projections", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-spec-ir-relation-scope-"));
     try {
       const referencePath = "docs/governance/reference-fixture.md";
-      const schedulePath = "docs/governance/vmodel-upgrade-schedule.md";
-      const activationPath = "docs/governance/vmodel-activation-profiles.md";
+      const schedulePath = "dev/docs/governance/vmodel-upgrade-schedule.md";
+      const activationPath = "dev/docs/governance/vmodel-activation-profiles.md";
       const planPath = "docs/plans/PLAN-L7-66-reference-fixture.md";
       for (const path of [referencePath, schedulePath, activationPath, planPath]) {
         writeMarkdown(root, path, "# Reference fixture");
       }
       writeMarkdown(
         root,
-        "docs/design/harness/L6-function-design/function-spec.md",
+        "dev/docs/design/harness/L6-function-design/function-spec.md",
         [
           "# Function fixture",
           "```yaml",
@@ -961,7 +961,7 @@ describe("spec IR projections", () => {
     try {
       writeMarkdown(
         root,
-        "docs/design/harness/L6-function-design/unicode-section-fixture.md",
+        "dev/docs/design/harness/L6-function-design/unicode-section-fixture.md",
         [
           "---",
           "layer: L6",
@@ -982,7 +982,7 @@ describe("spec IR projections", () => {
         .filter(
           (def) =>
             def.owner_path ===
-              "docs/design/harness/L6-function-design/unicode-section-fixture.md" &&
+              "dev/docs/design/harness/L6-function-design/unicode-section-fixture.md" &&
             def.spec_kind === "section" &&
             ["設計", "試験"].includes(def.title),
         )

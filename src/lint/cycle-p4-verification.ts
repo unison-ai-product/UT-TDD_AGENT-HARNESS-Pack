@@ -1,5 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import { citationExists, citedEvidence } from "../shared/evidence-citations.ts";
+import { logicalName, readOptionalDoc } from "../shared/logical-scan.ts";
 
 export type CycleP4VerificationStatus = "closed" | "human_required" | "out_of_scope";
 
@@ -30,6 +32,7 @@ export interface CycleP4VerificationViolation {
     | "unknown_status"
     | "unknown_owner"
     | "missing_evidence_path"
+    | "unresolvable_evidence_path"
     | "forbidden_legacy_source_term";
 }
 
@@ -62,9 +65,8 @@ const EXPECTED_REQUIREMENTS = [
 ] as const;
 const OWNER_RE =
   /\b(doctor|db|projection|roadmap|handover|telemetry|fr-roadmap|test-design|verification|skill|source-isolation|migration)\b/i;
-const EVIDENCE_PATH_RE = /`([^`]+)`/g;
 const CURRENT_OPERATIONAL_FILES = [
-  "docs/design/harness/L3-functional/roadmap.md",
+  "dev/docs/design/harness/L3-functional/roadmap.md",
   ".ut-tdd/audit/A-136-cycle-p4-verification-audit.md",
   "src/doctor/roadmap-verification.ts",
 ] as const;
@@ -111,24 +113,6 @@ function normalizeStatus(raw: string): CycleP4VerificationStatus | null {
     : null;
 }
 
-function evidencePaths(text: string): string[] {
-  const paths: string[] = [];
-  for (const match of text.matchAll(EVIDENCE_PATH_RE)) {
-    const value = match[1]?.trim();
-    if (!value) continue;
-    if (
-      value.startsWith(".ut-tdd/") ||
-      value.startsWith("docs/") ||
-      value.startsWith("src/") ||
-      value.startsWith("tests/") ||
-      value === ".ut-tdd/harness.db"
-    ) {
-      paths.push(value);
-    }
-  }
-  return paths;
-}
-
 function pathExists(repoRoot: string, path: string): boolean {
   if (path === ".ut-tdd/harness.db") {
     return (
@@ -136,8 +120,7 @@ function pathExists(repoRoot: string, path: string): boolean {
       existsSync(join(repoRoot, "src", "state-db", "projection-writer.ts"))
     );
   }
-  // join は "/" 区切りを全 OS で正規化する (Linux で "\\" に置換すると literal バックスラッシュ名になり existsSync が常に false = CI 失敗、cross-platform 第一級)。
-  return existsSync(join(repoRoot, path));
+  return citationExists(repoRoot, path);
 }
 
 export function analyzeCycleP4Verification(
@@ -195,7 +178,10 @@ export function analyzeCycleP4Verification(
         violations.push({ file: doc.file, requirement, reason: "unknown_status" });
         continue;
       }
-      const paths = evidencePaths(currentEvidence);
+      const { paths, unresolvable } = citedEvidence(currentEvidence, []);
+      if (unresolvable.length > 0) {
+        violations.push({ file: doc.file, requirement, reason: "unresolvable_evidence_path" });
+      }
       if (paths.length === 0 || paths.some((p) => !pathExists(repoRoot, p))) {
         violations.push({ file: doc.file, requirement, reason: "missing_evidence_path" });
       }
@@ -220,11 +206,10 @@ export function analyzeCycleP4Verification(
   }
 
   for (const file of CURRENT_OPERATIONAL_FILES) {
-    const target = join(repoRoot, file);
-    if (!existsSync(target)) continue;
-    const content = readFileSync(target, "utf8");
+    const content = readOptionalDoc(repoRoot, file);
+    if (content === null) continue;
     if (FORBIDDEN_LEGACY_SOURCE_RE.test(content)) {
-      violations.push({ file, reason: "forbidden_legacy_source_term" });
+      violations.push({ file: logicalName(file), reason: "forbidden_legacy_source_term" });
     }
   }
 

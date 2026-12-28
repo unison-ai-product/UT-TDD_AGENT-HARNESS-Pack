@@ -46,7 +46,10 @@ export const workflow = parseYaml(
   readFileSync(join(repoRoot, ".github", "workflows", "harness-check.yml"), "utf8"),
 ) as Workflow;
 export const manifest = JSON.parse(
-  readFileSync(join(repoRoot, "tests", "fixtures", "ci", "harness-check-contract.json"), "utf8"),
+  readFileSync(
+    join(repoRoot, "dev/tests", "fixtures", "ci", "harness-check-contract.json"),
+    "utf8",
+  ),
 ) as Record<"full" | "doc", Record<"pull_request" | "push", ManifestEntry[]>>;
 
 export const expectedSplitJobs = [
@@ -67,12 +70,14 @@ export const expectedAggregateNeeds = [
 export const expectedJobByStep: Record<string, string> = {
   "oracle baseline ratchet (required on every PR)": "harness-check-pr-discipline",
   "classify changed files (doc lane vs full, fail-close)": "classify",
-  "write harness lane evidence": "classify",
-  "upload harness lane evidence": "classify",
+  "write Linux harness lane evidence": "harness-check-linux",
+  "upload Linux harness lane evidence": "harness-check-linux",
   "branch-type guard (commitlint / poc / hotfix)": "harness-check-pr-discipline",
   "design-protection (実装 PR の設計書書き換え拒否、fail-close)": "harness-check-pr-discipline",
   "privacy scan (email の形、fail-close)": "harness-check-pr-discipline",
+  "harness-policy (段 A)": "harness-check-pr-discipline",
   "typecheck (tsc --noEmit)": "harness-check-static",
+  "l6-completion-early": "harness-check-static",
   "db rebuild (deterministic projection)": "harness-check-linux",
   "doctor (governance hard gates)": "harness-check-linux",
   "test — 全回帰 (vitest run)": "harness-check-linux",
@@ -92,16 +97,20 @@ export const expectedJobByStep: Record<string, string> = {
   "upload unit done marker (static)": "harness-check-static",
   "write unit done marker (linux)": "harness-check-linux",
   "upload unit done marker (linux)": "harness-check-linux",
+  "write Linux harness lane aggregate success marker": "harness-check-linux",
+  "upload Linux harness lane aggregate success marker": "harness-check-linux",
 };
 
 const checkIds: Record<string, string> = {
+  "l6-completion-early": "l6-completion-early",
   "oracle baseline ratchet (required on every PR)": "oracle-baseline-ratchet",
   "classify changed files (doc lane vs full, fail-close)": "classify-changed-files",
-  "write harness lane evidence": "write-harness-lane-evidence",
-  "upload harness lane evidence": "upload-harness-lane-evidence",
+  "write Linux harness lane evidence": "write-harness-lane-evidence",
+  "upload Linux harness lane evidence": "upload-harness-lane-evidence",
   "branch-type guard (commitlint / poc / hotfix)": "branch-type-guard",
   "design-protection (実装 PR の設計書書き換え拒否、fail-close)": "design-protection",
   "privacy scan (email の形、fail-close)": "privacy-scan",
+  "harness-policy (段 A)": "harness-policy-stage-a",
   "typecheck (tsc --noEmit)": "typecheck-full",
   "db rebuild (deterministic projection)": "db-rebuild-full",
   "doctor (governance hard gates)": "doctor-full",
@@ -127,6 +136,8 @@ const preparationSteps = new Set([
   "checkout",
   "setup node (harness 実行系の正式 runtime、PLAN-L7-462 step 2)",
   "install deps (frozen)",
+  "write Linux harness lane aggregate success marker",
+  "upload Linux harness lane aggregate success marker",
 ]);
 
 export function linuxJobs(parsed: Workflow): [string, WorkflowJob][] {
@@ -332,8 +343,15 @@ export function stepPlacementViolations(parsed: Workflow): string[] {
     if (!actual) problems.push(`missing:${name}`);
     else if (actual.jobId !== expectedJob) problems.push(`job:${name}:${actual.jobId}`);
   }
-  const write = found.get("write harness lane evidence");
-  const upload = found.get("upload harness lane evidence");
+  const early = found.get("l6-completion-early");
+  if (early) {
+    const staticSteps = parsed.jobs["harness-check-static"]?.steps ?? [];
+    const installIndex = staticSteps.findIndex((step) => step.name === "install deps (frozen)");
+    if (early.jobId !== "harness-check-static" || early.index !== installIndex + 1)
+      problems.push("l6-completion-early-position");
+  }
+  const write = found.get("write Linux harness lane evidence");
+  const upload = found.get("upload Linux harness lane evidence");
   if (write && upload && (write.jobId !== upload.jobId || write.index >= upload.index))
     problems.push("lane-evidence-order-or-job");
   const doctor = found.get("doctor (governance hard gates)");

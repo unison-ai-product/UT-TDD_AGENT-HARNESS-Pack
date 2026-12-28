@@ -14,8 +14,8 @@ export interface WindowsShardPartitionResult {
   invalidShards: readonly string[];
 }
 
-const TEST_PATH = /^tests\/.+\.test\.ts$/;
-const SNAPSHOT_COMMAND = "node scripts/run-vitest-snapshot.ts";
+const TEST_PATH = /^dev\/tests\/.+\.test\.ts$/;
+const SNAPSHOT_COMMAND = "node dev/scripts/run-vitest-snapshot.ts";
 
 function repositoryPath(path: string): string {
   return path.replaceAll("\\", "/").replace(/^\.\//, "");
@@ -136,7 +136,7 @@ export function readWindowsShardSnapshot(
     throw new Error("missing or ambiguous snapshot source and Test Files summary");
   }
   const files = stepLines.slice(sourceIndex + 1, summaryIndex).flatMap((line) => {
-    const match = /^\s*[\u2713\u2193]\s+(tests[\\/].+?\.test\.ts)(?=\s*\(|\s*$)/.exec(line);
+    const match = /^\s*[\u2713\u2193]\s+(dev[\\/]tests[\\/].+?\.test\.ts)(?=\s*\(|\s*$)/.exec(line);
     return match ? [repositoryPath(match[1])] : [];
   });
   const summaryTotal = Number(/\((\d+)\)\s*$/.exec(stepLines[summaryIndex])?.[1]);

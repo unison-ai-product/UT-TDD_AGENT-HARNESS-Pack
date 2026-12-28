@@ -16,12 +16,12 @@ describe("L6 FR coverage (FR registry -> unit-level function spec)", () => {
     const rows = parseL6FrCoverageRows(`
 | FR | L6 spec | unit contract | unit oracle |
 |---|---|---|---|
-| FR-L1-01 | docs/design/harness/L6-function-design/function-spec.md | planDraft | U-FR-L1-01 |
+| FR-L1-01 | dev/docs/design/harness/L6-function-design/function-spec.md | planDraft | U-FR-L1-01 |
 `);
     expect(rows).toEqual([
       {
         fr_id: "FR-L1-01",
-        l6_spec: "docs/design/harness/L6-function-design/function-spec.md",
+        l6_spec: "dev/docs/design/harness/L6-function-design/function-spec.md",
         unit_contract: "planDraft",
         unit_oracle: "U-FR-L1-01",
       },
@@ -34,8 +34,8 @@ describe("L6 FR coverage (FR registry -> unit-level function spec)", () => {
       coverageText: `
 | FR | L6 spec | unit contract | unit oracle |
 |---|---|---|---|
-| FR-L1-01 | docs/design/harness/L6-function-design/function-spec.md | \`planDraft\` |  |
-| FR-L1-99 | docs/design/harness/L6-function-design/function-spec.md | \`unknown\` | U-FR-L1-98 |
+| FR-L1-01 | dev/docs/design/harness/L6-function-design/function-spec.md | \`planDraft\` |  |
+| FR-L1-99 | dev/docs/design/harness/L6-function-design/function-spec.md | \`unknown\` | U-FR-L1-98 |
 `,
     });
     expect(result.ok).toBe(false);
@@ -53,7 +53,7 @@ describe("L6 FR coverage (FR registry -> unit-level function spec)", () => {
       coverageText: `
 | FR | L6 spec | unit contract | unit oracle |
 |---|---|---|---|
-| FR-L1-01 | docs/design/harness/L6-function-design/session-log.md | \`missingContract\` validates input. | U-FR-L1-01 |
+| FR-L1-01 | dev/docs/design/harness/L6-function-design/session-log.md | \`missingContract\` validates input. | U-FR-L1-01 |
 `,
       repoRoot: process.cwd(),
     });
@@ -74,7 +74,7 @@ describe("L6 FR coverage (FR registry -> unit-level function spec)", () => {
       coverageText: `
 | FR | L6 spec | unit contract | unit oracle |
 |---|---|---|---|
-| FR-L1-01 | docs/design/harness/L6-function-design/function-spec.md | \`runDoctor\` validates input. | U-FR-L1-01 |
+| FR-L1-01 | dev/docs/design/harness/L6-function-design/function-spec.md | \`runDoctor\` validates input. | U-FR-L1-01 |
 `,
       repoRoot: process.cwd(),
     });
@@ -90,7 +90,7 @@ describe("L6 FR coverage (FR registry -> unit-level function spec)", () => {
 
   it("requires explicit L7 defer rows to include a structured field block", () => {
     const repoRoot = mkdtempSync(join(tmpdir(), "ut-tdd-l6-fr-"));
-    const specDir = join(repoRoot, "docs", "design", "harness", "L6-function-design");
+    const specDir = join(repoRoot, "dev", "docs", "design", "harness", "L6-function-design");
     mkdirSync(specDir, { recursive: true });
     writeFileSync(
       join(specDir, "function-spec.md"),
@@ -107,7 +107,7 @@ describe("L6 FR coverage (FR registry -> unit-level function spec)", () => {
         coverageText: `
 | FR | L6 spec | unit contract | unit oracle |
 |---|---|---|---|
-| FR-L1-01 | docs/design/harness/L6-function-design/function-spec.md | \`deferredContract\` validates input. | U-FR-L1-01 |
+| FR-L1-01 | dev/docs/design/harness/L6-function-design/function-spec.md | \`deferredContract\` validates input. | U-FR-L1-01 |
 `,
         repoRoot,
       });
@@ -139,21 +139,21 @@ describe("L6 FR coverage (FR registry -> unit-level function spec)", () => {
 
 // ---------------------------------------------------------------------------
 // Issue #848 退役行 coverage 契約の Red (U-FRCOV-007..023)。
-// 契約: docs/design/harness/L6-function-design/fr-unit-coverage.md §Issue #848
-//       docs/test-design/harness/L7-unit-test-design.md (U-FRCOV-007..023 表)
+// 契約: dev/docs/design/harness/L6-function-design/fr-unit-coverage.md §Issue #848
+//       dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md (U-FRCOV-007..023 表)
 // 入力は既存公開 API の `analyzeL6FrCoverage({ frIds, coverageText, repoRoot })` と
 // `loadFrUnitCoverageOracles(root)` のみ。退役状態・退役根拠・oracle 宣言・実 test は
-// fixture repoRoot の正規パス配下の文書から読まれる前提 (L6 契約が signature を変えないため)。
+// fixture repoRoot の正規パス配下の文書から読まれる前提 (L6 契約が signature を変えないため)。本体の印を付け、移動 (#2868) の前後の配置を読ませる。
 // 各 negative は「有効な双子 fixture が受理されること」を先に確かめ、その後に1条件だけ変えた
 // fixture が拒否されることを確かめる。現行実装は退役状態を読まず双子を拒否するので、
 // assertion (expect) まで届いて落ちる (import 不足・余分引数・setup 失敗による偽 Red ではない)。
 // ---------------------------------------------------------------------------
 
-const RET_SPEC_REL = "docs/design/harness/L6-function-design/retire-fixture.md";
-const RET_FS_REL = "docs/design/harness/L6-function-design/function-spec.md";
-const RET_TEST_REL = "tests/fixture/retired.test.ts";
-const RET_TEST_REL_2 = "tests/fixture/retired-second.test.ts";
-const RET_DOC_REL = "docs/design/harness/L6-function-design/retire-evidence-fixture.md";
+const RET_SPEC_REL = "dev/docs/design/harness/L6-function-design/retire-fixture.md";
+const RET_FS_REL = "dev/docs/design/harness/L6-function-design/function-spec.md";
+const RET_TEST_REL = "dev/tests/fixture/retired.test.ts";
+const RET_TEST_REL_2 = "dev/tests/fixture/retired-second.test.ts";
+const RET_DOC_REL = "dev/docs/design/harness/L6-function-design/retire-evidence-fixture.md";
 const RET_HEADING = "退役の根拠";
 const RET_REF = `${RET_DOC_REL}#${RET_HEADING}`;
 const CAND = "CANDIDATE-U-RET-001";
@@ -252,13 +252,12 @@ function materialize(fx: RetFx): { docs: L6FrCoverageDocs; root: string } {
   const root = mkdtempSync(join(tmpdir(), "ut-tdd-fr-retire-"));
   tmpRoots.push(root);
   const put = (rel: string, text: string) => {
-    const path = join(root, rel);
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, text, "utf8");
+    mkdirSync(dirname(join(root, rel)), { recursive: true });
+    writeFileSync(join(root, rel), text, "utf8");
   };
   const stateCols = fx.frState === undefined ? "" : ` ${fx.frState} | ${fx.ref ?? ""} |`;
   put(
-    "docs/design/harness/L1-requirements/functional-requirements.md",
+    "dev/docs/design/harness/L1-requirements/functional-requirements.md",
     [
       "## §1 機能一覧",
       "",
@@ -271,7 +270,7 @@ function materialize(fx: RetFx): { docs: L6FrCoverageDocs; root: string } {
     ].join("\n"),
   );
   put(
-    "docs/test-design/harness/L7-unit-test-design.md",
+    "dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md",
     `# L7 fixture\n\n${fx.prose}\n\n${declTable("candidate oracle 宣言表", fx.candDecls)}\n${declTable("正式 oracle 宣言表", fx.formalDecls)}`,
   );
   for (const [rel, body] of Object.entries(fx.refBodies ?? {})) put(rel, body);
@@ -279,6 +278,7 @@ function materialize(fx: RetFx): { docs: L6FrCoverageDocs; root: string } {
     if (fx.refBodies?.[rel] !== undefined) continue;
     put(rel, `# fixture\n\n${headings.map((h) => `## ${h}\n\n本文\n`).join("\n")}`);
   }
+  put("package.json", '{"utTdd":{"artifactProfile":"source"}}');
   for (const [rel, text] of Object.entries(fx.testFiles)) put(rel, text);
   put(fx.specRel, fx.specText);
   const coverageText = [
@@ -287,7 +287,7 @@ function materialize(fx: RetFx): { docs: L6FrCoverageDocs; root: string } {
     `| FR-L1-05 | ${fx.specRel} | \`retireContract\` validates retirement. | ${fx.coverageOracle} |`,
     "",
   ].join("\n");
-  put("docs/design/harness/L6-function-design/fr-unit-coverage.md", coverageText);
+  put("dev/docs/design/harness/L6-function-design/fr-unit-coverage.md", coverageText);
   return { docs: { frIds: ["FR-L1-05"], coverageText, repoRoot: root }, root };
 }
 
@@ -343,7 +343,7 @@ describe("Issue #848 FR retirement coverage (U-FRCOV-007..023, Red)", () => {
       pairOutcome(
         candidateFx(),
         candidateFx({
-          ref: `docs/design/harness/L6-function-design/missing-doc.md#${RET_HEADING}`,
+          ref: `dev/docs/design/harness/L6-function-design/missing-doc.md#${RET_HEADING}`,
         }),
       ),
     ).toEqual([true, false]);
@@ -644,14 +644,14 @@ describe("Issue #848 declaration-row identification (U-FRCOV-024..026, Red)", ()
       withPath(`\`${RET_TEST_REL}:12\``),
       withPath(`${RET_TEST_REL}, ${RET_TEST_REL_2}`, both),
       withPath("path なし"),
-      withPath(`${RET_TEST_REL}, tests/fixture/missing.test.ts`),
-      withPath("tests/fixture/../fixture/retired.test.ts"),
+      withPath(`${RET_TEST_REL}, dev/tests/fixture/missing.test.ts`),
+      withPath("dev/tests/fixture/../fixture/retired.test.ts"),
       withPath(RET_TEST_REL, { [RET_TEST_REL]: 'it("unrelated", () => {});\n' }),
       // 末尾 pipe の無い行でも最終セルの未解決 test path を検証から落とさない (#1181 r1)
       declOk(
         freeTable(
           DECL_HEAD_ID,
-          `| ${CAND} | FR-L1-05 の退役 oracle ${RET_TEST_REL} | tests/fixture/missing.test.ts`,
+          `| ${CAND} | FR-L1-05 の退役 oracle ${RET_TEST_REL} | dev/tests/fixture/missing.test.ts`,
         ),
       ),
     ];

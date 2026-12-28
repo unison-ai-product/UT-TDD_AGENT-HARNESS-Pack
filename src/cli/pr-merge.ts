@@ -4,12 +4,14 @@ import {
   type GhPrMergePorts,
   runPrMerge,
 } from "../feedback/review-merge-gate.ts";
+import { registerPrHoldCommands } from "./pr-hold.ts";
 
 export function registerPrMergeCommands(
   program: Command,
   dependencies: { ports?: GhPrMergePorts; now?: () => string; repoRoot?: string } = {},
 ): void {
   const pr = program.command("pr").description("PR operations with the UT-TDD review gate");
+  registerPrHoldCommands(pr);
   pr.command("merge")
     .description("merge a PR only when the exact-head review dispatch is merge_ready")
     .requiredOption("--pr <number>", "PR number")

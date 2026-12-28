@@ -14,8 +14,7 @@ import {
 import { loadIfPresent } from "./human-free-acceptance-fixtures.ts";
 
 export const MODULE_PATH = "src/github/ci-unit-selection.ts";
-const MODULE_SPEC = ["..", "..", "src", "github", "ci-unit-selection.ts"].join("/");
-export const loadModule = () => import(/* @vite-ignore */ MODULE_SPEC);
+export const loadModule = () => import("../../src/github/ci-unit-selection.ts");
 
 export async function loadImpl(): Promise<Impl> {
   const mod = await loadIfPresent<Impl>(MODULE_PATH, loadModule);

@@ -1,5 +1,5 @@
 // snapshot runner の同時実行の排他 (issue #1665) の型・定数と、取得の手順が共有する小さな関数。
-// 契約: docs/design/harness/L6-function-design/snapshot-runner-lock.md §11。
+// 契約: dev/docs/design/harness/L6-function-design/snapshot-runner-lock.md §11。
 // 公開の入口は snapshot-runner-lock.ts (ここの型と関数を再 export する)。
 
 import { join } from "node:path";
@@ -51,7 +51,7 @@ export interface SnapshotLockModeInput {
 }
 
 export interface SnapshotLockIo {
-  mkdir(path: string): void;
+  mkdir(path: string, recursive?: boolean): void;
   writeFile(path: string, data: string): void;
   rename(from: string, to: string): void;
   link(existing: string, created: string): void;

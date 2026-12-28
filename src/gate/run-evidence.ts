@@ -2,6 +2,11 @@ import { createHash, randomUUID } from "node:crypto";
 import { linkSync, readdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { ensureDir } from "../shared/fs.ts";
+import {
+  GATE_RUN_EVIDENCE_SCHEMA_ID,
+  GATE_RUN_EVIDENCE_SCHEMA_REVISION,
+  GATE_RUN_TMP_PREFIX,
+} from "./run-evidence-envelope.ts";
 
 export interface GateRunEvidenceInput {
   repoRoot: string;
@@ -30,6 +35,8 @@ export interface GateRunEvidenceCheck {
 }
 
 export interface GateRunEvidence {
+  schema_id: typeof GATE_RUN_EVIDENCE_SCHEMA_ID;
+  schema_revision: typeof GATE_RUN_EVIDENCE_SCHEMA_REVISION;
   schema_version: 1;
   gate_run_id: string;
   gate_id: string;
@@ -99,6 +106,8 @@ export function buildGateRunEvidence(input: GateRunEvidenceInput): GateRunEviden
   const planId = input.planId?.trim() ? input.planId.trim() : null;
   const runSeed = [input.gateId, checkedAt, input.sessionId ?? "", process.pid].join(":");
   return {
+    schema_id: GATE_RUN_EVIDENCE_SCHEMA_ID,
+    schema_revision: GATE_RUN_EVIDENCE_SCHEMA_REVISION,
     schema_version: 1,
     gate_run_id: `gate-run:${compactSlug(input.gateId)}:${shortHash(runSeed)}`,
     gate_id: input.gateId,
@@ -173,7 +182,7 @@ export function writeGateRunEvidence(
     dir,
     gateRunEvidenceFilename(evidence.gate_run_id, boundary?.pathDigest),
   );
-  const temporaryPath = join(dir, `.tmp-${randomUUID()}`);
+  const temporaryPath = join(dir, `${GATE_RUN_TMP_PREFIX}${randomUUID()}`);
   writeFileSync(temporaryPath, `${JSON.stringify(evidence, null, 2)}\n`, {
     encoding: "utf8",
     flag: "wx",

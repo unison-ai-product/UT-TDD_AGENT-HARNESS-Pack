@@ -1,0 +1,64 @@
+{
+  "schema_version": "g13-post-deploy-evidence-v1",
+  "gate": "G13",
+  "profile": "consumer-post-deploy-minimum",
+  "plan_id": "PLAN-CONSUMER-01",
+  "selected_smoke_ids": [
+    "SMOKE-CONSUMER-01",
+    "SMOKE-CONSUMER-02"
+  ],
+  "mandatory_smoke_ids": [
+    "SMOKE-CONSUMER-01",
+    "SMOKE-CONSUMER-02"
+  ],
+  "deferred_smoke_ids": [],
+  "commands": [
+    {
+      "command_id": "cmd-consumer-smoke",
+      "command": "node tests/consumer-smoke-check.mjs",
+      "runner": "node",
+      "scope": "consumer fixture",
+      "exit_code": 0,
+      "evidence_path": "tests/fixtures/g13-consumer/command-output.txt",
+      "output_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "smoke_ids": [
+        "SMOKE-CONSUMER-01",
+        "SMOKE-CONSUMER-02"
+      ]
+    }
+  ],
+  "coverage": [
+    {
+      "smoke_id": "SMOKE-CONSUMER-01",
+      "status": "passed",
+      "evidence_paths": [
+        "tests/fixtures/g13-consumer/smoke-results.txt"
+      ],
+      "command_ids": [
+        "cmd-consumer-smoke"
+      ]
+    },
+    {
+      "smoke_id": "SMOKE-CONSUMER-02",
+      "status": "passed",
+      "evidence_paths": [
+        "tests/fixtures/g13-consumer/smoke-results.txt"
+      ],
+      "command_ids": [
+        "cmd-consumer-smoke"
+      ]
+    }
+  ],
+  "defer": [],
+  "exit_criteria": {
+    "all_mandatory_passed": true,
+    "failed_mandatory_count": 0,
+    "stale_defer_count": 0,
+    "doctor_check": "g13-post-deploy-workflow"
+  },
+  "artifacts": {
+    "production_smoke": "tests/fixtures/g13-consumer/smoke-results.txt",
+    "sli_slo_observation": ".ut-tdd/evidence/g13-post-deploy/artifacts/sli-slo.json",
+    "rollback_decision": ".ut-tdd/evidence/g13-post-deploy/artifacts/rollback.json"
+  }
+}

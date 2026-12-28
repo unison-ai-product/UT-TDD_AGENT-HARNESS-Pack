@@ -17,6 +17,7 @@ import {
   type ReleaseManifest,
   resolveReleaseChannel,
 } from "../schema/release-manifest.ts";
+import { isReviewFamily } from "../shared/review-family.ts";
 import {
   publicationMappingsMatchArtifacts,
   type ReleaseAggregateApplyResult,
@@ -204,10 +205,6 @@ function isStringArray(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === "string");
 }
 
-function isReviewerFamily(value: unknown): value is ReviewerFamily {
-  return value === "claude" || value === "codex";
-}
-
 function isReviewVerdict(value: unknown): value is "PASS" | "PASS-WEAK" | "FLAG" {
   return value === "PASS" || value === "PASS-WEAK" || value === "FLAG";
 }
@@ -269,8 +266,8 @@ function validReviewBinding(value: unknown): value is ReviewEvidenceBinding {
     Number(value.pr) > 0 &&
     isString(value.memoryId) &&
     isString(value.planId) &&
-    (value.authorFamily === "claude" || value.authorFamily === "codex") &&
-    (value.reviewerFamily === "claude" || value.reviewerFamily === "codex") &&
+    isReviewFamily(value.authorFamily) &&
+    isReviewFamily(value.reviewerFamily) &&
     value.authorFamily !== value.reviewerFamily &&
     typeof value.claimBlindReceiptDigest === "string" &&
     RECEIPT_DIGEST.test(value.claimBlindReceiptDigest) &&
@@ -380,7 +377,7 @@ function validReviewRequestShape(value: unknown): value is ReviewRequest {
     typeof value.exactHead === "string" &&
     COMMIT.test(value.exactHead) &&
     isString(value.reviewRevision) &&
-    isReviewerFamily(value.authorFamily) &&
+    isReviewFamily(value.authorFamily) &&
     isTimestamp(value.requestedAt)
   );
 }
@@ -393,8 +390,8 @@ function validDispatchEntryShape(value: unknown): value is ReviewDispatchEntry {
     typeof value.exactHead === "string" &&
     COMMIT.test(value.exactHead) &&
     isString(value.reviewRevision) &&
-    isReviewerFamily(value.authorFamily) &&
-    (value.reviewerFamily === undefined || isReviewerFamily(value.reviewerFamily)) &&
+    isReviewFamily(value.authorFamily) &&
+    (value.reviewerFamily === undefined || isReviewFamily(value.reviewerFamily)) &&
     (value.verdict === undefined || isReviewVerdict(value.verdict)) &&
     ["requested", "acknowledged", "in_review", "verdict", "stale_head", "merge_ready"].includes(
       String(value.state),
@@ -427,7 +424,7 @@ function validMergeDecisionShape(value: unknown): value is MergeGateDecision {
     isRecord(value.authorizedEntry) &&
     isString(value.authorizedEntry.memoryId) &&
     isString(value.authorizedEntry.reviewRevision) &&
-    isReviewerFamily(value.authorizedEntry.reviewerFamily)
+    isReviewFamily(value.authorizedEntry.reviewerFamily)
   );
 }
 

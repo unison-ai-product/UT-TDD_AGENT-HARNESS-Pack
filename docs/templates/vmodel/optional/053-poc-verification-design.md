@@ -5,8 +5,8 @@ source_id: [ZIP-DOC-053]
 source_entries:
   - zip_entry: "vmodel-docgen-clean/templates/53_PoC検証設計書.yaml"
     sha256: "sha256:c42b2e179d01218d9e67978b9f871bf008176d676d52daf220ac9d57288d541e"
-disposition: "merge → docs/process/modes/"
-port_index: docs/templates/vmodel/README.md
+disposition: "merge → dev/docs/process/modes/"
+port_index: product/parts/templates/README.md
 issue: <Issue 番号>
 ---
 

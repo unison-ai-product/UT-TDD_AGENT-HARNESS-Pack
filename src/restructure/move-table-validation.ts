@@ -67,6 +67,7 @@ export function validateMoveTable(input: {
       .filter((entry) => entry.type === "blob" || entry.type === "commit")
       .map((entry) => entry.path),
   );
+  const filePathOrder = new Map([...filePaths].map((path, index) => [path, index]));
   const dirs = new Set<string>();
   for (const path of filePaths) for (const dir of ancestors(path)) dirs.add(dir);
   const allPaths = new Set([...filePaths, ...dirs]);
@@ -127,11 +128,12 @@ export function validateMoveTable(input: {
     for (const existing of pathsByNorm.get(targetNorm) ?? []) {
       add(4, "to collides with an existing tree path", [move.to, existing]);
     }
-    for (const existing of filePaths) {
-      for (const ancestor of ancestors(move.to)) {
-        if (norm(existing) === norm(ancestor))
-          add(4, "to has an existing blob ancestor", [move.to, existing]);
-      }
+    const existingFileAncestors = ancestors(move.to)
+      .flatMap((ancestor) => pathsByNorm.get(norm(ancestor)) ?? [])
+      .filter((path) => filePaths.has(path))
+      .sort((left, right) => (filePathOrder.get(left) ?? 0) - (filePathOrder.get(right) ?? 0));
+    for (const existing of existingFileAncestors) {
+      add(4, "to has an existing blob ancestor", [move.to, existing]);
     }
     for (const ancestor of ancestors(move.to)) {
       for (const existingDir of pathsByNorm.get(norm(ancestor)) ?? []) {

@@ -5,8 +5,8 @@ source_id: [ZIP-DOC-044]
 source_entries:
   - zip_entry: "vmodel-docgen-clean/templates/44_成果物インデックス・マップ.yaml"
     sha256: "sha256:704cc381dd241ce111cfa5b8cf2f8de9ed93bd28e757c10908ebae60c7d18679"
-disposition: "merge → docs/governance/document-system-map.md"
-port_index: docs/templates/vmodel/README.md
+disposition: "merge → dev/docs/governance/document-system-map.md"
+port_index: product/parts/templates/README.md
 issue: <Issue 番号>
 ---
 

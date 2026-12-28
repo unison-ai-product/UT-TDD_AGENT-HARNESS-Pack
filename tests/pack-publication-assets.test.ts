@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { gunzipSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
@@ -41,22 +40,14 @@ function fixture(content = Buffer.from("hi\n"), destinationPath = "a.txt") {
 
 type ProjectionEntry = PublicationArtifact & { readonly content: Uint8Array };
 
-function trackedTeamProjectionFixture(): {
+function authoringProjectionFixture(): {
   release: PublicationReleaseIdentity;
   entries: ProjectionEntry[];
 } {
-  const teamSource = ".ut-tdd/teams/example-review-team.yaml";
-  const teamArtifact = "docs/templates/team/example-review-team.yaml";
-  const teamBytes = execFileSync("git", [
-    "cat-file",
-    "blob",
-    "0c5e267a46b97699bd5ce7956eba41b3b6138fbf",
-  ]);
   const entries = AUTHORING_TEMPLATE_ARTIFACT_PATHS.map((destinationPath) => {
-    const content =
-      destinationPath === teamArtifact ? teamBytes : Buffer.from(`${destinationPath}\n`);
+    const content = Buffer.from(`${destinationPath}\n`);
     return {
-      sourcePath: destinationPath === teamArtifact ? teamSource : destinationPath,
+      sourcePath: destinationPath,
       destinationPath,
       mode: "100644" as const,
       size: content.length,
@@ -257,16 +248,13 @@ describe("Pack publication deterministic assets", () => {
       }),
     ).toEqual({ ok: false, error: "artifact_mismatch" });
 
-    const projection = trackedTeamProjectionFixture();
+    const projection = authoringProjectionFixture();
     expect(derivePackPublicationAssets(projection).ok).toBe(true);
-    const teamIndex = projection.entries.findIndex(
-      (entry) => entry.sourcePath === ".ut-tdd/teams/example-review-team.yaml",
-    );
     const expectProjectionMutationDenied = (
       mutate: (entry: ProjectionEntry) => ProjectionEntry,
     ) => {
       const entries = projection.entries.map((entry, index) =>
-        index === teamIndex ? mutate(entry) : entry,
+        index === 0 ? mutate(entry) : entry,
       );
       const artifacts = entries.map(({ content: _content, ...artifact }) => artifact);
       expect(
@@ -277,9 +265,11 @@ describe("Pack publication deterministic assets", () => {
       ).toEqual({ ok: false, error: "artifact_mismatch" });
     };
     expectProjectionMutationDenied((entry) => ({ ...entry, sourcePath: ".ut-tdd/harness.db" }));
+    // 退役した team projection を 1 面だけ要求する変異 (CANDIDATE-U-TEAMRET-005)。
     expectProjectionMutationDenied((entry) => ({
       ...entry,
-      destinationPath: "docs/templates/team/unexpected.yaml",
+      sourcePath: ".ut-tdd/teams/example-review-team.yaml",
+      destinationPath: "docs/templates/team/example-review-team.yaml",
     }));
     expectProjectionMutationDenied((entry) => ({ ...entry, mode: "100755" }));
     expectProjectionMutationDenied((entry) => {

@@ -1,6 +1,6 @@
 /**
  * code-size gate の純粋関数 (issue #1310)。
- * 契約: docs/design/harness/L6-function-design/code-size-gate.md §3 / §5 / §6 / §7 / §8。
+ * 契約: dev/docs/design/harness/L6-function-design/code-size-gate.md §3 / §5 / §6 / §7 / §8。
  * ファイルも git も読まない (構文木は渡された文字列から作る)。I/O は code-size-inputs.ts が担う。
  */
 

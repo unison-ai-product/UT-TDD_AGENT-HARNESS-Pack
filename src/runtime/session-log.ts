@@ -1,8 +1,8 @@
 /**
  * session-log — session event recording (fail-OPEN)。
  *
- * 設計 (①): docs/design/harness/L6-function-design/session-log.md (PLAN-L6-03 add-design)。
- * テスト設計 (③): docs/test-design/harness/L7-unit-test-design.md §1.5 U-SLOG。
+ * 設計 (①): dev/docs/design/harness/L6-function-design/session-log.md (PLAN-L6-03 add-design)。
+ * テスト設計 (③): dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md §1.5 U-SLOG。
  *
  * agent-guard と同じ hook shim + 純粋関数分離パターン。ただし **fail-OPEN** (常に 0、
  * never throws)。ログがワークフローを止めてはならない。判定本体は本ファイル、hook entry は
@@ -40,6 +40,7 @@ export interface SessionEvent {
 export interface SessionHookInput {
   hook_event_name?: string;
   session_id?: string;
+  source?: string;
   transcript_path?: string;
   plan_id?: string | null;
   tool_name?: string;

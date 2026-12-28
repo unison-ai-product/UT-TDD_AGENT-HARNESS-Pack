@@ -4,7 +4,7 @@
  * L7 `L7-roadmap-next-test-design.md` の 005 (cache の再生と黒箱) と 024 を、L6 §8.1 の snapshot の形と
  * §8.2 の入口 (`loadRoadmapNext` / `createRoadmapNextPorts`、fake の gh は `options.graphql`) で判定する。
  * snapshot の期待は実装の定数から組み立てず literal で書く。031 / 028 / 029 (実 command) は
- * tests/roadmap-next-inputs-ports.test.ts。
+ * dev/tests/roadmap-next-inputs-ports.test.ts。
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -21,7 +21,6 @@ import {
   SELECTED_102,
   STAGE_PARENTS,
   STALE_LINE,
-  START_UNBOUND,
   snapshotText,
   withProject,
 } from "./support/roadmap-next-inputs-fake.ts";
@@ -53,7 +52,7 @@ describe("issue #2125 Green: roadmap next 黒箱 (実 CLI、fake の gh は常�
       expect(lines(out.stdout)).toEqual([SELECTED_102, STALE_LINE]);
       expect(out.status).toBe(0);
       expect(out.ghCalls.length).toBeGreaterThan(0);
-      expect(out.stderr).toContain(START_UNBOUND);
+      expect(out.stderr).not.toContain("start-status unbound");
     });
     // (5) 期間の後の予定外の PR があっても stale なので警告だけ、exit 0
     const unplanned = makeInput(baseSpecs(), {

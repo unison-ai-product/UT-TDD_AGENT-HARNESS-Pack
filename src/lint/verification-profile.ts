@@ -6,6 +6,7 @@ import { loadChangedFiles } from "./change-impact.ts";
 import { normalizePath } from "./shared.ts";
 import { PROFILE_RUNNERS, PROFILES, SIGNAL_TO_PROFILE } from "./verification-profile-catalog.ts";
 import { planExternalProfileActivation } from "./verification-profile-safety.ts";
+import { signalForPath } from "./verification-profile-signals.ts";
 import {
   type McpInspectResult,
   type SaveVerificationEvidenceInput,
@@ -24,7 +25,6 @@ import {
   type VerificationProfileRunResult,
   type VerificationRecommendation,
   type VerificationRecommendationResult,
-  type VerificationSignal,
 } from "./verification-profile-types.ts";
 
 export type {
@@ -336,40 +336,6 @@ export function inspectMcpProfile(
 
 function uniqueSorted<T extends string>(values: T[]): T[] {
   return [...new Set(values)].sort();
-}
-
-function signalForPath(path: string): VerificationSignal[] {
-  const p = normalizePath(path);
-  const signals: VerificationSignal[] = [];
-  if (/^src\/.+\.(ts|tsx)$/.test(p) || /^tests\/.+\.test\.ts$/.test(p)) {
-    signals.push("source_change");
-  }
-  if (
-    /^src\/web\//.test(p) ||
-    /^src\/.+\.(tsx)$/.test(p) ||
-    /^docs\/design\/harness\/.+(ui|frontend|browser|a11y|visual)/i.test(p)
-  ) {
-    signals.push("ui_flow");
-  }
-  if (
-    /(^|\/)(db|database|migration|migrations|schema)(\/|\.|-)/i.test(p) ||
-    /^docs\/design\/harness\/L5-detailed-design\/physical-data\.md$/.test(p)
-  ) {
-    signals.push("db_integration");
-  }
-  if (/(^|\/)(api|contract|openapi|external-api)(\/|\.|-)/i.test(p)) {
-    signals.push("api_mock_gap");
-  }
-  if (/(^|\/)(mcp|plugin|plugins)(\/|\.|-)/i.test(p) || /\.vscode\/mcp\.json$/.test(p)) {
-    signals.push("mcp_profile_changed");
-  }
-  if (/^\.github\//.test(p) || /^docs\/process\//.test(p)) {
-    signals.push("external_issue", "workflow_policy");
-  }
-  if (/^docs\/(governance|design|adr|process)\//.test(p) || /^\.ut-tdd\/audit\//.test(p)) {
-    signals.push("doc_backprop");
-  }
-  return uniqueSorted(signals);
 }
 
 export function recommendVerificationProfiles(

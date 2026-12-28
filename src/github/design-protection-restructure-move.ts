@@ -1,3 +1,4 @@
+import { gitBlobOid } from "../disposition/domain/authoring-provenance.ts";
 import type { MoveTableMove } from "../restructure/move-table-validation.ts";
 import type { ReferenceCodemodReport } from "../restructure/reference-codemod.ts";
 import {
@@ -7,11 +8,14 @@ import {
 
 export { buildTrustedRestructureExpectedTree } from "./design-protection-restructure-expected-tree.ts";
 
+import { treePathsFromFiles } from "../git/tree-paths.ts";
+import { evaluateTrustedPostMoveReadiness } from "../placement/post-move-protection-preflight.ts";
 import {
   BOOKKEEPING_PATHS,
   changedPaths,
   deriveGatePaths,
   errorMessage,
+  readBlob,
   readTree,
   reasonCompare,
   sameEntry,
@@ -126,6 +130,84 @@ export function restructureProtectedRegion(input: {
   return { base, head };
 }
 
+function isRegularBlob(entry: TreeEntry | undefined): entry is TreeEntry {
+  return entry?.type === "blob" && ["100644", "100755"].includes(entry.mode);
+}
+
+interface LayerRenumber {
+  from: string;
+  to: string;
+}
+const TEST_DESIGN_NAME = /^(L\d+)-[a-z0-9]+(?:-[a-z0-9]+)*-test-design\.md$/;
+
+function testDesignLayer(path: string): string | undefined {
+  return TEST_DESIGN_NAME.exec(path.slice(path.lastIndexOf("/") + 1))?.[1];
+}
+
+/** 移動で層番号が変わる保護対象の test-design と、その旧い層・新しい層。H の内容は読まない。 */
+export function executedLayerRenumbers(input: {
+  moves: readonly MoveTableMove[];
+  head: ReadonlySet<string>;
+  te: TreeMap;
+}): ReadonlyMap<string, LayerRenumber> {
+  const renumbers = new Map<string, LayerRenumber>();
+  for (const move of input.moves) {
+    if (move.kind !== "file" || !input.head.has(move.to) || !input.te.has(move.to)) continue;
+    const from = testDesignLayer(move.from);
+    const to = testDesignLayer(move.to);
+    if (from && to && from !== to) renumbers.set(move.to, { from, to });
+  }
+  return renumbers;
+}
+
+/**
+ * 最初の `---` の行で閉じる frontmatter から、`executed_at_layer` の値と、その終わりの位置を返す。
+ * 行は LF だけで分け、行末の CR だけを許す。閉じ行と紛れる行や単独の CR があれば読まない。
+ */
+function executedLayerValue(text: string): { value: string; end: number } | null {
+  let found: { value: string; end: number } | null = null;
+  let offset = 0;
+  for (const raw of text.split("\n")) {
+    const line = raw.replace(/\r$/, "");
+    if (offset === 0) {
+      if (line !== "---") return null;
+      offset = raw.length + 1;
+      continue;
+    }
+    if (line === "---") return found;
+    if (line.startsWith("---") || line.includes("\r")) return null;
+    if (/^\s*["']?executed_at_layer["']?\s*:/.test(line)) {
+      const value = /^executed_at_layer: (L\d+)$/.exec(line)?.[1];
+      if (found || !value) return null;
+      found = { value, end: offset + line.length };
+    }
+    offset += raw.length + 1;
+  }
+  return null;
+}
+
+/**
+ * H の blob が「TE の `executed_at_layer` の値だけを新しい層にしたもの」かを確かめる。
+ * TE の blob は repository に無いことがあるので、値を旧い層へ戻した bytes の oid を TE と比べる。
+ */
+export function matchesRenumberedEntry(input: {
+  bytes: Uint8Array;
+  head: TreeEntry;
+  expected: TreeEntry;
+  layers: LayerRenumber;
+}): boolean {
+  if (input.head.mode !== input.expected.mode) return false;
+  const text = Buffer.from(input.bytes).toString("latin1");
+  const found = executedLayerValue(text);
+  if (found?.value !== input.layers.to) return false;
+  const end = found.end;
+  const restored = Buffer.from(
+    `${text.slice(0, end - input.layers.to.length)}${input.layers.from}${text.slice(end)}`,
+    "latin1",
+  );
+  return gitBlobOid(restored) === input.expected.oid;
+}
+
 export function evaluateRestructureMove(input: {
   git: GitCommandPort;
   baseRef: string;
@@ -174,7 +256,16 @@ export function evaluateRestructureMove(input: {
     treeOid: trusted.treeOid,
     headTreeOid,
   };
-  result.reasons = compareRestructureTrees(input, prepared, generated);
+  const trustedBaseFiles = [...prepared.t0.keys()];
+  const readiness = evaluateTrustedPostMoveReadiness({
+    git: input.git,
+    paths: input.paths,
+    moves: prepared.moves,
+    trustedBaseFiles,
+    trustedBaseTrees: treePathsFromFiles(trustedBaseFiles),
+    expectedTreeEntries: [...trusted.treeEntries.values()],
+  });
+  result.reasons = [...compareRestructureTrees(input, prepared, generated), ...readiness.findings];
   return { ok: result.reasons.length === 0, result };
 }
 
@@ -277,9 +368,22 @@ function compareRestructureTrees(
     )
       baseAdvanced.add(path);
   for (const path of baseAdvanced) add("restructure-base-advanced", path);
-  for (const path of region.head)
-    if (!sameEntry(prepared.th.get(path), generated.te.get(path)))
-      add("restructure-protected-mismatch", path);
+  const renumbers = executedLayerRenumbers({
+    moves: prepared.moves,
+    head: region.head,
+    te: generated.te,
+  });
+  for (const path of region.head) {
+    const head = prepared.th.get(path);
+    const expected = generated.te.get(path);
+    const layers = renumbers.get(path);
+    const matches =
+      layers && expected
+        ? isRegularBlob(head) &&
+          matchesRenumberedEntry({ bytes: readBlob(input.git, head.oid), head, expected, layers })
+        : sameEntry(head, expected);
+    if (!matches) add("restructure-protected-mismatch", path);
+  }
   for (const path of prepared.gatePaths)
     if (!sameEntry(prepared.th.get(path), generated.te.get(path)))
       add("restructure-gate-modified", path);

@@ -1,17 +1,44 @@
 import { execFileSync } from "node:child_process";
 import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "../github/gh-command.ts";
+import type { GitChange } from "../github/git-diff.ts";
+import { type PocAdmissionFacts, readPocAdmissionFacts } from "../github/poc-merge-admission.ts";
 import type { HoldFacts } from "./merge-hold.ts";
 import { readGhHoldFacts } from "./merge-hold-github.ts";
+import { type PolicyPrFacts, readGhPolicyFacts } from "./policy-gate-facts.ts";
 import { GIT_TIMEOUT_MS, rethrowGitTimeout } from "./pr-merge-progress.ts";
+import { readPullRequestChanges } from "./refactor-judgement-gate.ts";
 import type { PrObservation } from "./review-dispatch.ts";
 
 export interface MergeGateFacts extends PrObservation {
   /** 評価対象として取得した HEAD。adapter 内の二重観測がずれたら fail-close する。 */
   evaluatedHeadSha: string;
+  /** L6 merge-gate-consumer §4: draft と競合は review の判定と独立に deny する。 */
+  isDraft: boolean;
+  mergeable: Mergeability;
+}
+
+const MERGEABILITIES = ["MERGEABLE", "CONFLICTING", "UNKNOWN"] as const;
+type Mergeability = (typeof MERGEABILITIES)[number];
+
+function isMergeability(value: unknown): value is Mergeability {
+  return (MERGEABILITIES as readonly unknown[]).includes(value);
+}
+
+/** 読めない値は通さない。`UNKNOWN` は GitHub の計算待ちで、再実行すれば通りうる。 */
+export function draftConflictDenyReasons(facts: MergeGateFacts): string[] {
+  if (typeof facts.isDraft !== "boolean" || !isMergeability(facts.mergeable)) {
+    return ["gh PR facts invalid"];
+  }
+  return [
+    ...(facts.isDraft ? ["draft"] : []),
+    ...(facts.mergeable === "CONFLICTING" ? ["conflicting"] : []),
+    ...(facts.mergeable === "UNKNOWN" ? ["mergeable_unknown"] : []),
+  ];
 }
 
 export interface GhPrMergePorts {
   getPullRequest: (pr: number) => MergeGateFacts;
+  getPullRequestChanges: (pr: number) => GitChange[];
   mergePullRequest: (pr: number, headSha: string) => void;
   reconcileMerge?: (pr: number, approvedHead: string) => MergeReconciliation;
   checkBaselineConflict?: (repoRoot: string, headSha: string) => string | null;
@@ -20,6 +47,10 @@ export interface GhPrMergePorts {
   readAdmission: (pr: number) => AdmissionIdentity;
   /** hold ラベルの事実 (#2477)。必須。省略は型で許さない。 */
   readHoldFacts: (pr: number) => HoldFacts;
+  /** Harness Policy Guard 段 B (#2556) の事実: PR の変更 path と、merge する head の status。 */
+  readPolicyFacts: (pr: number, headSha: string) => PolicyPrFacts;
+  /** PoC admission (#2470、AC-027 (a)(b)) の事実。必須。省略は型で許さず、実行時も deny する。 */
+  readPocAdmissionFacts: (pr: number) => PocAdmissionFacts;
 }
 
 export interface AdmissionIdentity {
@@ -33,6 +64,8 @@ interface GhPrView {
   headRefOid?: unknown;
   state?: unknown;
   statusCheckRollup?: unknown;
+  isDraft?: unknown;
+  mergeable?: unknown;
 }
 
 type ExecFileSync = typeof execFileSync;
@@ -43,6 +76,7 @@ interface RollupEntry {
   name?: unknown;
   context?: unknown;
   conclusion?: unknown;
+  state?: unknown;
   detailsUrl?: unknown;
   startedAt?: unknown;
 }
@@ -104,6 +138,13 @@ function pickLatestRunEntry(group: RollupEntry[]): RollupEntry | undefined {
   return latest.entries[0];
 }
 
+// CheckRun は conclusion、commit status (StatusContext) は state で判定する。どちらでもない entry (未知の __typename を含む) は非 green (#2598)。
+function isGreenEntry(entry: RollupEntry): boolean {
+  if (entry.__typename === "StatusContext") return entry.state === "SUCCESS";
+  if (entry.__typename === "CheckRun") return entry.conclusion === "SUCCESS";
+  return false;
+}
+
 function evaluateChecksGreen(rollup: unknown[]): boolean {
   if (rollup.length === 0) return false;
   const groups = new Map<string, RollupEntry[]>();
@@ -121,7 +162,7 @@ function evaluateChecksGreen(rollup: unknown[]): boolean {
   }
   for (const group of groups.values()) {
     const selected = group.length === 1 ? group[0] : pickLatestRunEntry(group);
-    if (selected?.conclusion !== "SUCCESS") return false;
+    if (!selected || !isGreenEntry(selected)) return false;
   }
   return true;
 }
@@ -129,14 +170,16 @@ function evaluateChecksGreen(rollup: unknown[]): boolean {
 function readGhView(pr: number, runGh: ExecFileSync): Omit<MergeGateFacts, "evaluatedHeadSha"> {
   const raw = runGh(
     "gh",
-    ["pr", "view", String(pr), "--json", "headRefOid,state,statusCheckRollup"],
+    ["pr", "view", String(pr), "--json", "headRefOid,state,statusCheckRollup,isDraft,mergeable"],
     { encoding: "utf8", timeout: GH_COMMAND_TIMEOUT_MS, env: ghCommandEnv(process.env) },
   );
   const parsed = JSON.parse(raw) as GhPrView;
   if (
     typeof parsed.headRefOid !== "string" ||
     !["OPEN", "MERGED", "CLOSED"].includes(parsed.state as string) ||
-    !Array.isArray(parsed.statusCheckRollup)
+    !Array.isArray(parsed.statusCheckRollup) ||
+    typeof parsed.isDraft !== "boolean" ||
+    !isMergeability(parsed.mergeable)
   ) {
     throw new Error("gh PR facts invalid");
   }
@@ -145,6 +188,8 @@ function readGhView(pr: number, runGh: ExecFileSync): Omit<MergeGateFacts, "eval
     headSha: parsed.headRefOid,
     state: parsed.state as MergeGateFacts["state"],
     checksGreen: evaluateChecksGreen(parsed.statusCheckRollup),
+    isDraft: parsed.isDraft,
+    mergeable: parsed.mergeable,
   };
 }
 
@@ -155,6 +200,8 @@ function readGhFacts(pr: number, runGh: ExecFileSync): MergeGateFacts {
     ...observed,
     state: evaluated.state,
     checksGreen: evaluated.checksGreen,
+    isDraft: evaluated.isDraft,
+    mergeable: evaluated.mergeable,
     evaluatedHeadSha: evaluated.headSha,
   };
 }
@@ -279,6 +326,7 @@ export function createGhPrMergePorts(
   const runGh = dependencies.execFileSync ?? execFileSync;
   return {
     getPullRequest: (pr) => readGhFacts(pr, runGh),
+    getPullRequestChanges: (pr) => readPullRequestChanges(pr, runGh),
     mergePullRequest: (pr, headSha) => {
       runGh("gh", ["pr", "merge", String(pr), "--merge", "--match-head-commit", headSha], {
         stdio: "inherit",
@@ -290,5 +338,7 @@ export function createGhPrMergePorts(
     readMergeCommitTree: (pr) => readGhMergeCommitTree(pr, runGh),
     readAdmission: (pr) => readGhAdmission(pr, runGh),
     readHoldFacts: (pr) => readGhHoldFacts(pr, runGh),
+    readPolicyFacts: (pr, headSha) => readGhPolicyFacts(pr, headSha, runGh),
+    readPocAdmissionFacts: (pr) => readPocAdmissionFacts(pr, runGh),
   };
 }

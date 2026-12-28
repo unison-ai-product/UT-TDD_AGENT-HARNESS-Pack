@@ -1,6 +1,7 @@
 import { join } from "node:path";
 // Hook 配線の単一定義源: 生成 settings.json / hooks.json の command は project-hook lint の
 // wrapper 正規形から構築する (gate 要求と setup 生成物の再乖離防止、PLAN-RECOVERY-06)。
+import { CODEX_AGENT_MATCHER } from "../lint/codex-hook-adapter-policy.ts";
 import { codexCommandString } from "../lint/hook-invocation.ts";
 import * as projectHooks from "../lint/project-hook.ts";
 import { CLAUDE_CODE_VERSION_FLOOR } from "../runtime/claude-version-floor.ts";
@@ -23,7 +24,6 @@ const CONSUMER_CLI_PREFIX = "node .ut-tdd/bin/ut-tdd.mjs";
 export const BUILTIN_GITHUB_TEMPLATES: TemplateSet = {
   ...CLAUDE_COMMAND_TEMPLATE_SET,
   // UTF-8/LF 正規化ペア (CLAUDE.md mojibake 対策前提の setup 導入保証、PLAN-L7-425)。
-  // disk template (docs/templates/github/common/) と同内容の builtin fallback。
   "common/.editorconfig": [
     "root = true",
     "",
@@ -37,6 +37,7 @@ export const BUILTIN_GITHUB_TEMPLATES: TemplateSet = {
     "end_of_line = crlf",
     "",
   ].join("\n"),
+  // Consumer template overrides the copy omitted from the repository; this byte-identical builtin ships in `src` and Pack.
   "common/.gitattributes": [
     "# UT-TDD line-ending normalization (止: CRLF/LF churn)",
     "* text=auto eol=lf",
@@ -69,14 +70,13 @@ export const BUILTIN_GITHUB_TEMPLATES: TemplateSet = {
     "- Handover: `ut-tdd handover`",
     '- Codex delegation: `ut-tdd codex --role <role> --task "..."`',
     '- Claude delegation: `ut-tdd claude --role <role> --task "..."`',
-    "- Team run: `ut-tdd team run --definition .ut-tdd/teams/<team>.yaml`",
-    `- Claude lane に宛てた共有 memory (返事・review 依頼・引き継ぎ) を書くときは、\`${CONSUMER_CLI_PREFIX} memory add --notify-claude ...\` を使う。動いている Claude セッションの受信箱へ知らせが届く。Claude lane に宛てない memory には付けない。`,
+    `- Claude lane に宛てた共有 memory (返事・review 依頼・引き継ぎ) を書くときは、\`${CONSUMER_CLI_PREFIX} memory add --notify-claude ...\` を使う。動いている Claude セッションの受信箱へ知らせが届く。Claude lane に宛てない memory には付けない。途中経過 (検証中・待機中など) は \`--notify-claude\` で送らず、対象の Issue / PR のコメントに書く。どうしても送るときだけ \`--notice-kind status\` を付ける (Claude の Stop を止めない)。`,
     "",
     "## GPT / Codex runtime defaults",
     "",
     `- Implementation lanes default to worker-class models (\`${GPT_WORKER}\`); lightweight parallel lanes use spark-class (\`${GPT_SPARK}\`) with no closing authority.`,
     `- Frontier judgement (\`${GPT_FRONTIER}\`) is gated: use it only for final review or high-risk decisions with explicit authorization.`,
-    "- Codex worker reasoning effort defaults to `high`; frontier effort follows its model ladder, and `xhigh` is reserved for review or critical judgement.",
+    "- Codex worker reasoning effort defaults to `middle`; raise to `high` when shallow, then move up the model ladder, and `xhigh` is reserved for review or critical judgement.",
     "- State the full task, intent, and constraints up front in one turn; avoid drip-fed instructions.",
     "",
     "## Discipline",
@@ -106,17 +106,16 @@ export const BUILTIN_GITHUB_TEMPLATES: TemplateSet = {
     "",
     "## Model routing defaults",
     "",
-    "Route work to the cheapest model class that can own the outcome; reserve frontier",
-    "models for judgement.",
+    "Route work to the cheapest model class that can own the outcome; reserve frontier models for judgement. Every model defaults to middle effort; raise to high when shallow, then move to the stronger model.",
     "",
     "| Model class | Default use | Effort |",
     "|---|---|---|",
-    `| Claude Opus (\`${CLAUDE_OPUS}\`) | final review, judgement gates, hardest design decisions | middle / xhigh |`,
+    `| Claude Opus (\`${CLAUDE_OPUS}\`) | final review, judgement gates, hardest design decisions | middle |`,
     `| Claude Sonnet (\`${CLAUDE_SONNET}\`) | docs, design, UI/UX, structured review | middle (xhigh for UI/UX) |`,
-    `| Claude Haiku (\`${CLAUDE_HAIKU}\`) | scouting, triage, lightweight parallel checks | high, small scoped tasks |`,
-    `| GPT/Codex worker (\`${GPT_WORKER}\`) | test implementation lanes | high |`,
-    `| GPT/Codex spark (\`${GPT_SPARK}\`) | lightweight implementation lanes | high |`,
-    `| GPT frontier (\`${GPT_FRONTIER}\`) | gated top-tier review/consultation | low |`,
+    `| Claude Haiku (\`${CLAUDE_HAIKU}\`) | scouting, triage, lightweight parallel checks | middle, small scoped tasks |`,
+    `| GPT/Codex worker (\`${GPT_WORKER}\`) | test implementation lanes | middle |`,
+    `| GPT/Codex spark (\`${GPT_SPARK}\`) | lightweight implementation lanes | middle |`,
+    `| GPT frontier (\`${GPT_FRONTIER}\`) | gated top-tier review/consultation | middle |`,
     "",
     "- Give agents the full goal, constraints, and done-criteria in the first turn.",
     "- Separate creation from judgement: prefer a different model family for review.",
@@ -259,7 +258,7 @@ export const BUILTIN_GITHUB_TEMPLATES: TemplateSet = {
     '  "hooks": {',
     '    "PreToolUse": [',
     "      {",
-    '        "matcher": "spawn_agent|spawn_agents_on_csv",',
+    `        "matcher": ${JSON.stringify(CODEX_AGENT_MATCHER)},`,
     '        "hooks": [',
     "          {",
     '            "type": "command",',

@@ -32,114 +32,114 @@ interface RequiredTemplateExpectation {
 const REQUIRED_TEMPLATES: readonly RequiredTemplateExpectation[] = [
   {
     docTypeId: "DOC-L0-CHARTER",
-    sourcePath: "docs/templates/vmodel/L0-charter.md",
+    sourcePath: "product/parts/templates/design/L0-charter.md",
     consumerPath: "docs/design/L0-planning/charter.md",
   },
   {
     docTypeId: "DOC-L1-REQUIREMENTS",
-    sourcePath: "docs/templates/vmodel/L1-requirements.md",
+    sourcePath: "product/parts/templates/design/L1-requirements.md",
     consumerPath: "docs/design/L1-requirements/functional-requirements.md",
   },
   {
     docTypeId: "DOC-L2-SCREEN",
-    sourcePath: "docs/templates/vmodel/L2-screen-list.md",
+    sourcePath: "product/parts/templates/design/L2-screen-list.md",
     consumerPath: "docs/design/L2-screen/screen-list.md",
   },
   {
     docTypeId: "DOC-L3-FUNCTIONAL",
-    sourcePath: "docs/templates/vmodel/L3-functional-requirements.md",
+    sourcePath: "product/parts/templates/design/L3-functional-requirements.md",
     consumerPath: "docs/design/L3-functional/functional-requirements.md",
   },
   {
     docTypeId: "DOC-L4-DATA",
-    sourcePath: "docs/templates/vmodel/L4-data.md",
+    sourcePath: "product/parts/templates/design/L4-data.md",
     consumerPath: "docs/design/L4-basic-design/data.md",
   },
   {
     docTypeId: "DOC-L4-ARCHITECTURE",
-    sourcePath: "docs/templates/vmodel/L4-architecture.md",
+    sourcePath: "product/parts/templates/design/L4-architecture.md",
     consumerPath: "docs/design/L4-basic-design/architecture.md",
   },
   {
     docTypeId: "DOC-L4-EXTERNAL-IF",
-    sourcePath: "docs/templates/vmodel/L4-external-if.md",
+    sourcePath: "product/parts/templates/design/L4-external-if.md",
     consumerPath: "docs/design/L4-basic-design/external-if.md",
   },
   {
     docTypeId: "DOC-L4-FUNCTION",
-    sourcePath: "docs/templates/vmodel/L4-function.md",
+    sourcePath: "product/parts/templates/design/L4-function.md",
     consumerPath: "docs/design/L4-basic-design/function.md",
   },
   {
     docTypeId: "DOC-L4-UI-STANDARD",
-    sourcePath: "docs/templates/vmodel/L4-ui-standard.md",
+    sourcePath: "product/parts/templates/design/L4-ui-standard.md",
     consumerPath: "docs/design/L4-basic-design/ui-standard.md",
   },
   {
     docTypeId: "DOC-L4-SECURITY",
-    sourcePath: "docs/templates/vmodel/L4-security.md",
+    sourcePath: "product/parts/templates/design/L4-security.md",
     consumerPath: "docs/design/L4-basic-design/security.md",
   },
   {
     docTypeId: "DOC-L5-PHYSICAL-DATA",
-    sourcePath: "docs/templates/vmodel/L5-physical-data.md",
+    sourcePath: "product/parts/templates/design/L5-physical-data.md",
     consumerPath: "docs/design/L5-detailed-design/physical-data.md",
   },
   {
     docTypeId: "DOC-L5-MODULE",
-    sourcePath: "docs/templates/vmodel/L5-module-decomposition.md",
+    sourcePath: "product/parts/templates/design/L5-module-decomposition.md",
     consumerPath: "docs/design/L5-detailed-design/module-decomposition.md",
   },
   {
     docTypeId: "DOC-L6-FUNCTION-SPEC",
-    sourcePath: "docs/templates/vmodel/L6-function-spec.md",
+    sourcePath: "product/parts/templates/design/L6-function-spec.md",
     consumerPath: "docs/design/L6-function-design/function-spec.md",
   },
   {
     docTypeId: "DOC-L7-UNIT-TEST-DESIGN",
-    sourcePath: "docs/templates/vmodel/L7-unit-test-design.md",
+    sourcePath: "product/parts/templates/test-design/L7-unit-test-design.md",
     consumerPath: "docs/test-design/L7-unit-test-design.md",
   },
   {
     docTypeId: "DOC-L8-INTEGRATION-TEST-DESIGN",
-    sourcePath: "docs/templates/vmodel/L8-integration-test-design.md",
-    consumerPath: "docs/test-design/L8-integration-test-design.md",
+    sourcePath: "product/parts/templates/test-design/L9-integration-test-design.md",
+    consumerPath: "docs/test-design/L8-integration-test-design.md", // v3.1 の番号の導入先の path
   },
   {
     docTypeId: "DOC-L9-SYSTEM-TEST-DESIGN",
-    sourcePath: "docs/templates/vmodel/L9-system-test-design.md",
-    consumerPath: "docs/test-design/L9-system-test-design.md",
+    sourcePath: "product/parts/templates/test-design/L10-system-test-design.md",
+    consumerPath: "docs/test-design/L9-system-test-design.md", // v3.1 の番号の導入先の path
   },
   {
     docTypeId: "DOC-L10-UX-VALIDATION",
-    sourcePath: "docs/templates/vmodel/L10-ux-validation.md",
-    consumerPath: "docs/test-design/L10-ux-validation-test-design.md",
+    sourcePath: "product/parts/templates/test-design/L11-ux-validation.md",
+    consumerPath: "docs/test-design/L10-ux-validation-test-design.md", // v3.1 の番号の導入先の path
   },
   {
     docTypeId: "DOC-L11-TRACE-UAT",
-    sourcePath: "docs/templates/vmodel/L11-trace-uat.md",
+    sourcePath: "product/parts/templates/test-design/L12-trace-uat.md",
     consumerPath: "docs/process/evidence/g11-uat-review-design.md",
   },
   {
     docTypeId: "DOC-L12-ACCEPTANCE",
-    sourcePath: "docs/templates/vmodel/L12-acceptance-test-design.md",
+    sourcePath: "product/parts/templates/test-design/L12-acceptance-test-design.md",
     consumerPath: "docs/test-design/L12-acceptance-test-design.md",
   },
   {
     docTypeId: "DOC-L13-PRODUCTION-OBSERVATION",
-    sourcePath: "docs/templates/vmodel/L13-production-observation.md",
+    sourcePath: "product/parts/templates/test-design/L13-production-observation.md",
     consumerPath: "docs/process/evidence/g13-post-deploy-verification-design.md",
   },
   {
     docTypeId: "DOC-L14-OPERATIONAL-TEST",
-    sourcePath: "docs/templates/vmodel/L14-operational-test-design.md",
+    sourcePath: "product/parts/templates/test-design/L14-operational-test-design.md",
     consumerPath: "docs/test-design/L14-operational-test-design.md",
   },
 ];
 
 const OPTIONAL_TEMPLATE = {
   id: "ZIP-DOC-016",
-  sourcePath: "docs/templates/vmodel/optional/016-batch-design.md",
+  sourcePath: "product/parts/templates/optional/016-batch-design.md",
   consumerPath: "docs/design/optional/016-batch-design.md",
 } as const;
 

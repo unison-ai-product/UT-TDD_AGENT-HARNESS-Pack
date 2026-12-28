@@ -1,7 +1,7 @@
 /**
  * issue #1607 生成される source の windowsHide 静的検査。
- * Contract: docs/design/harness/L6-function-design/windows-hide-default.md §3
- * Test design: docs/test-design/harness/L7-windows-hide-default-test-design.md
+ * Contract: dev/docs/design/harness/L6-function-design/windows-hide-default.md §3
+ * Test design: dev/docs/test-design/harness/L7-unit/L7-windows-hide-default-test-design.md
  */
 import { describe, expect, it } from "vitest";
 import { MISSING_RUNTIME_GUARD_BOOTSTRAP } from "../src/lint/project-hook.ts";

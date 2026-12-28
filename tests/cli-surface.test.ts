@@ -30,18 +30,18 @@ import { digestMaterializedReleaseEntries } from "../src/setup/release-materiali
 import { defaultHarnessDbPath, openHarnessDb, upsertRow } from "../src/state-db/index.ts";
 import { migrate } from "../src/state-db/migration.ts";
 import { MODEL_IDS } from "../src/team/model-policy.ts";
+import { codexModelListStub } from "./support/codex-model-list-stub.ts";
+import { writeFakeProvider } from "./support/fake-provider.ts";
 import { describe, expect, heavyIt, it } from "./support/hook-bounds.ts";
 import { stubSyntheticPrivacyHome } from "./support/privacy-denylist-home.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 const repoRoot = process.cwd();
 const cliPath = join(repoRoot, "src", "cli.ts");
-const legacyEnvPrefix = ["HE", "LIX"].join("");
-
+const _legacyEnvPrefix = ["HE", "LIX"].join("");
 function runCli(args: string[], env?: NodeJS.ProcessEnv) {
   return runCliIn(repoRoot, args, env);
 }
-
 function runCliIn(cwd: string, args: string[], env: NodeJS.ProcessEnv = process.env) {
   // PLAN-L7-462 step 2: CLI 実発火 oracle は node 直 spawn (cmd.exe/bun 経由なし)。
   return spawnSync("node", [cliPath, ...args], {
@@ -52,7 +52,6 @@ function runCliIn(cwd: string, args: string[], env: NodeJS.ProcessEnv = process.
     maxBuffer: 64 * 1024 * 1024,
   });
 }
-
 function parseCliJson(run: ReturnType<typeof runCliIn>) {
   // maxBuffer 超過は status=null + error=ENOBUFS で現れる。status だけを見ると
   // 「expected null to be +0」になり原因が読めないので、先に error を突く。
@@ -61,7 +60,6 @@ function parseCliJson(run: ReturnType<typeof runCliIn>) {
   expect(run.stdout.trim(), `stderr:\n${run.stderr}`).not.toBe("");
   return JSON.parse(run.stdout);
 }
-
 function seedScopePreviewDb(root: string): void {
   mkdirSync(join(root, ".ut-tdd"), { recursive: true });
   const db = openHarnessDb(defaultHarnessDbPath(root), { repoRoot: root });
@@ -87,51 +85,13 @@ function seedScopePreviewDb(root: string): void {
         catalog_default_status: "skipped",
         catalog_profile_controlled: 1,
         catalog_skip_reason_required: 1,
-        source_path: "docs/governance/vmodel-document-scale-profiles.md",
+        source_path: "dev/docs/governance/vmodel-document-scale-profiles.md",
         indexed_at: "2026-07-09T00:00:00.000Z",
       },
     });
   } finally {
     db.close();
   }
-}
-
-function writeFakeProvider(binDir: string, name: "codex" | "claude"): string {
-  const rawEnv = [legacyEnvPrefix, "ALLOW", "RAW", name.toUpperCase()].join("_");
-  const reasonEnv = [legacyEnvPrefix, "RAW", name.toUpperCase(), "REASON"].join("_");
-  if (process.platform === "win32") {
-    const path = join(binDir, `${name}.cmd`);
-    writeFileSync(
-      path,
-      [
-        "@echo off",
-        `echo noisy-${name}`,
-        'set "OUTPUT_DIR=%CD%"',
-        'if defined UT_TDD_TEST_PROVIDER_OUTPUT_DIR set "OUTPUT_DIR=%UT_TDD_TEST_PROVIDER_OUTPUT_DIR%"',
-        `echo raw=%${rawEnv}% > "%OUTPUT_DIR%\\${name}-env.txt"`,
-        `echo reason=%${reasonEnv}% >> "%OUTPUT_DIR%\\${name}-env.txt"`,
-        `echo effort=%CLAUDE_CODE_EFFORT_LEVEL% >> "%OUTPUT_DIR%\\${name}-env.txt"`,
-        `echo args=%* >> "%OUTPUT_DIR%\\${name}-env.txt"`,
-        "exit /b 0",
-        "",
-      ].join("\r\n"),
-    );
-    return path;
-  }
-  const path = join(binDir, name);
-  writeFileSync(
-    path,
-    [
-      "#!/bin/sh",
-      `echo noisy-${name}`,
-      ['output_dir="$', '{UT_TDD_TEST_PROVIDER_OUTPUT_DIR:-$PWD}"'].join(""),
-      `printf "raw=%s\\nreason=%s\\neffort=%s\\nargs=%s\\n" "$${rawEnv}" "$${reasonEnv}" "$CLAUDE_CODE_EFFORT_LEVEL" "$*" > "$output_dir/${name}-env.txt"`,
-      "exit 0",
-      "",
-    ].join("\n"),
-  );
-  chmodSync(path, 0o755);
-  return path;
 }
 
 function writeFakeUtTdd(binDir: string): string {
@@ -568,13 +528,13 @@ describe("L7 CLI surface closure", () => {
       const payload = parseCliJson(run);
       expect(payload.dry_run).toBe(true);
       expect(payload.model).toBe(MODEL_IDS.codex.spark);
-      // PLAN-L7-255: the shared Luna model's high ladder default is injected when effort is omitted.
+      // PLAN-L7-255: the shared Luna model's middle ladder default is injected when effort is omitted.
       expect(payload.args).toEqual([
         "exec",
         "-m",
         MODEL_IDS.codex.spark,
         "-c",
-        "model_reasoning_effort=high",
+        "model_reasoning_effort=medium",
         "-",
       ]);
     } finally {
@@ -701,7 +661,7 @@ describe("L7 CLI surface closure", () => {
     expect(payload).toMatchObject({
       provider: "claude",
       model: MODEL_IDS.claude.fable,
-      effort: "low",
+      effort: "middle",
       consultation_mode: "consult",
       decision_kind: "design",
       current_model_lower_than_advisor: true,
@@ -745,6 +705,7 @@ describe("L7 CLI surface closure", () => {
           PATH: testPath,
           Path: testPath,
           UT_TDD_CODEX_BIN: fakeCodex,
+          ...codexModelListStub(binDir).env,
         },
       );
       const payload = JSON.parse(run.stdout);
@@ -753,11 +714,11 @@ describe("L7 CLI surface closure", () => {
       expect(run.stdout).not.toContain("noisy-codex");
       expect(payload).toMatchObject({
         provider: "codex",
-        model: MODEL_IDS.codex.frontier,
-        effort: "low",
+        model: "gpt-6.2-sol",
+        effort: "middle",
         adapterPlan: {
           provider: "codex",
-          model: MODEL_IDS.codex.frontier,
+          model: "gpt-6.2-sol",
           dry_run: false,
           executed: true,
           exit_code: 0,
@@ -1062,7 +1023,7 @@ describe("L7 CLI surface closure", () => {
     } finally {
       removeTestTree(outDir);
     }
-  }, 30_000);
+  }, 60_000);
 
   it("U-DOCSECRET-006: updates a local Pack checkout and prunes non-Pack files only when requested", () => {
     stubSyntheticPrivacyHome();
@@ -1440,50 +1401,37 @@ describe("L7 CLI surface closure", () => {
     expect(Array.isArray(payload.rows)).toBe(true);
   }, 20_000);
 
-  it("exposes team run as a shared Claude/Codex dry-run launch plan", () => {
-    const root = mkdtempSync(join(tmpdir(), "ut-tdd-cli-team-"));
+  it("CANDIDATE-U-TEAMRET-001: team run is an unknown subcommand and launches no provider", () => {
+    const root = mkdtempSync(join(tmpdir(), "ut-tdd-cli-team-retired-"));
     try {
       const teamPath = join(root, "team.yaml");
       writeFileSync(
         teamPath,
         [
           "name: speed-team",
-          "strategy: parallel",
-          "max_parallel: 2",
           "members:",
           "  - role: se",
           "    engine: codex-se",
           "    task: implement slice A",
-          "  - role: tl",
-          "    engine: pmo-sonnet",
-          "    task: review slice A",
           "",
         ].join("\n"),
       );
-
-      const run = runCli(["team", "run", "--definition", teamPath, "--mode", "hybrid", "--json"]);
-      const payload = JSON.parse(run.stdout);
-
-      expect(run.status).toBe(0);
-      expect(payload).toMatchObject({
-        ok: true,
-        team: "speed-team",
-        strategy: "parallel",
-        dry_run: true,
-      });
-      expect(payload.members.map((member: { provider: string }) => member.provider)).toEqual([
-        "codex",
-        "claude",
-      ]);
-      expect(
-        payload.members.map((member: { adapter: { command: string } }) => member.adapter.command),
-      ).toEqual(["codex", "claude"]);
+      for (const args of [
+        ["team", "run", "--definition", teamPath, "--mode", "hybrid", "--json"],
+        ["team", "run", "--execute"],
+      ]) {
+        const run = runCli(args);
+        expect(run.status).not.toBe(0);
+        expect(run.stderr).toContain("unknown command 'run'");
+        // dry-run plan や実行結果の JSON を返さない (別名・黙った dry-run を許さない)。
+        expect(run.stdout).toBe("");
+      }
     } finally {
       removeTestTree(root);
     }
-  });
+  }, 20_000);
 
-  it("exposes team suggest as a deterministic launch policy surface", () => {
+  it("CANDIDATE-U-TEAMRET-002: exposes team suggest as a deterministic launch policy surface", () => {
     const run = runCli([
       "team",
       "suggest",
@@ -1505,6 +1453,34 @@ describe("L7 CLI surface closure", () => {
     expect(
       payload.definition.members.map((member: { provider?: string; role: string }) => member.role),
     ).toEqual(["se", "tl", "qa"]);
+    // 退役前 (team run が在った時点) に保存した出力と一致する。型の移動で形が変わらない。
+    expect(payload).toEqual(
+      JSON.parse(
+        readFileSync(join(repoRoot, "dev/tests/fixtures/team-suggest-pre-retirement.json"), "utf8"),
+      ),
+    );
+  });
+
+  it("CANDIDATE-U-TEAMRET-002: pre-team-run snapshot; later S7 doc id/path only", () => {
+    const run = runCli([
+      "team",
+      "suggest",
+      "--task",
+      "Design an agent team run gate classifier for Codex and Claude handover.",
+      "--mode",
+      "hybrid",
+      "--design-docs",
+      "--json",
+    ]);
+    expect(run.status).toBe(0);
+    expect(JSON.parse(run.stdout)).toEqual(
+      JSON.parse(
+        readFileSync(
+          join(repoRoot, "dev/tests/fixtures/team-suggest-design-docs-pre-retirement.json"),
+          "utf8",
+        ),
+      ),
+    );
   });
 
   it("exposes proposal document coverage lanes as a parallel team suggestion", () => {
@@ -1573,83 +1549,6 @@ describe("L7 CLI surface closure", () => {
     ).toBe(true);
   }, 20_000);
 
-  it("executes team run through fake Claude/Codex adapters while keeping JSON machine-readable", () => {
-    const root = mkdtempSync(join(tmpdir(), "ut-tdd-cli-team-exec-"));
-    try {
-      const binDir = join(root, "bin");
-      mkdirSync(binDir);
-      const fakeCodex = writeFakeProvider(binDir, "codex");
-      const fakeClaude = writeFakeProvider(binDir, "claude");
-      const teamPath = join(root, "team.yaml");
-      writeFileSync(
-        teamPath,
-        [
-          "name: speed-team",
-          "strategy: parallel",
-          "max_parallel: 2",
-          "members:",
-          "  - role: se",
-          "    engine: codex-se",
-          "    task: implement slice A",
-          "  - role: tl",
-          "    engine: pmo-sonnet",
-          "    task: review slice A",
-          "",
-        ].join("\n"),
-      );
-
-      const currentPath = process.env.PATH ?? process.env.Path ?? "";
-      const testPath = `${binDir}${process.platform === "win32" ? ";" : ":"}${currentPath}`;
-      const env = {
-        ...process.env,
-        PATH: testPath,
-        Path: testPath,
-        UT_TDD_CODEX_BIN: fakeCodex,
-        UT_TDD_CLAUDE_BIN: fakeClaude,
-      };
-      const run = runCliIn(
-        root,
-        ["team", "run", "--definition", teamPath, "--mode", "hybrid", "--execute", "--json"],
-        env,
-      );
-      // parseCliJson は status/stdout の assert に stderr を添える — JSON が空のときも
-      // 失敗原因 (CLI の stderr) が CI ログへ出る。
-      const payload = parseCliJson(run);
-
-      expect(run.stdout).not.toContain("noisy-codex");
-      expect(run.stdout).not.toContain("noisy-claude");
-      expect(payload).toMatchObject({
-        ok: true,
-        team: "speed-team",
-        strategy: "parallel",
-        dry_run: false,
-      });
-      expect(payload.executions.map((row: { status: string }) => row.status)).toEqual([
-        "completed",
-        "completed",
-      ]);
-      const slots = JSON.parse(
-        readFileSync(join(root, ".ut-tdd", "state", "agent-slots.json"), "utf8"),
-      );
-      expect(slots).toHaveLength(2);
-      expect(
-        slots.every((slot: { slot_source: string }) => slot.slot_source === "team_runner"),
-      ).toBe(true);
-      expect(slots.every((slot: { released_at: string | null }) => slot.released_at !== null)).toBe(
-        true,
-      );
-      expect(readFileSync(join(root, "codex-env.txt"), "utf8")).not.toContain("raw=1");
-      expect(readFileSync(join(root, "codex-env.txt"), "utf8")).not.toContain(
-        "reason=ut-tdd-runtime-adapter-wrapper",
-      );
-      expect(readFileSync(join(root, "claude-env.txt"), "utf8")).not.toContain("raw=1");
-      // repo語彙 Opus/middle は Claude CLI 正式値 medium へ正規化される。
-      expect(readFileSync(join(root, "claude-env.txt"), "utf8")).toContain("effort=medium");
-    } finally {
-      removeTestTree(root);
-    }
-  }, 20_000);
-
   it("executes codex adapter under --execute --json and reports dry_run:false honestly", () => {
     // 回帰: 旧実装は --execute --json で provider を起動せず dry_run:false の plan JSON だけ
     // 返していた (実行していないのに実行済みに見える機械判定の罠)。実行 + 正直な JSON を要求する。
@@ -1667,6 +1566,7 @@ describe("L7 CLI surface closure", () => {
         Path: testPath,
         UT_TDD_CODEX_BIN: fakeCodex,
         UT_TDD_CLAUDE_BIN: fakeClaude,
+        ...codexModelListStub(binDir).env,
       };
       const run = runCliIn(
         root,

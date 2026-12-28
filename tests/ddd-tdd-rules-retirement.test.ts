@@ -1,14 +1,18 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { analyzeDddTddRules, loadDddTddInputs } from "../src/lint/ddd-tdd-rules.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
+// fixture の置き場は file の path から導く。再編の変換がこの文字列を書き換えても、読み書きが同じ配置に揃う。
+const POLICY_PATH = "dev/docs/governance/ddd-tdd-rules.md";
+const L7_UNIT_PATH = "dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md";
+
 function createDddTddSplitL7Fixture(): string {
   const root = mkdtempSync(join(tmpdir(), "ddd-tdd-split-l7-"));
-  const governance = join(root, "docs", "governance");
-  const harness = join(root, "docs", "test-design", "harness");
+  const governance = join(root, dirname(POLICY_PATH));
+  const harness = join(root, dirname(L7_UNIT_PATH));
   mkdirSync(governance, { recursive: true });
   mkdirSync(harness, { recursive: true });
   writeFileSync(
@@ -41,7 +45,7 @@ function createDddTddSplitL7Fixture(): string {
 
 function createRedFirstRetirementFixture(includePlan: boolean): { root: string; planPath: string } {
   const root = createDddTddSplitL7Fixture();
-  const policyPath = join(root, "docs", "governance", "ddd-tdd-rules.md");
+  const policyPath = join(root, POLICY_PATH);
   writeFileSync(
     policyPath,
     readFileSync(policyPath, "utf8").replace("- id: red-first-evidence\n", ""),
@@ -49,16 +53,16 @@ function createRedFirstRetirementFixture(includePlan: boolean): { root: string; 
   );
   for (const [path, text] of [
     [
-      "docs/process/forward/L00-L06-design-phase.md",
-      "DDD-TDD-WORKFLOW docs/governance/ddd-tdd-rules.md",
+      "dev/docs/process/forward/L00-L06-design-phase.md",
+      "DDD-TDD-WORKFLOW dev/docs/governance/ddd-tdd-rules.md",
     ],
     [
-      "docs/process/modes/add-feature.md",
-      "DDD-TDD-WORKFLOW docs/governance/ddd-tdd-rules.md add-design add-impl",
+      "dev/docs/process/modes/add-feature.md",
+      "DDD-TDD-WORKFLOW dev/docs/governance/ddd-tdd-rules.md add-design add-impl",
     ],
-    ["docs/process/modes/README.md", "DDD-TDD-WORKFLOW docs/governance/ddd-tdd-rules.md"],
+    ["dev/docs/process/modes/README.md", "DDD-TDD-WORKFLOW dev/docs/governance/ddd-tdd-rules.md"],
     [
-      "docs/test-design/harness/L8-integration-test-design.md",
+      "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md",
       [
         "| IT-ID | Given | When | Then |",
         "|---|---|---|---|",
@@ -66,7 +70,7 @@ function createRedFirstRetirementFixture(includePlan: boolean): { root: string; 
       ].join("\n"),
     ],
     [
-      "tests/strong.test.ts",
+      "dev/tests/strong.test.ts",
       'import { it, expect } from "vitest";\nit("checks the fixture", () => { expect(1).toBe(1); });',
     ],
   ]) {

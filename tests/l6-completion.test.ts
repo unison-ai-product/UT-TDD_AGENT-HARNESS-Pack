@@ -8,19 +8,13 @@ import {
   l6CompletionMessages,
   loadL6CompletionInputs,
 } from "../src/lint/l6-completion.ts";
+import {
+  gateNotReached,
+  gatePass,
+  L7_DIR,
+  L7_UNIT_PATH,
+} from "./support/l6-completion-fixtures.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
-
-const gatePass = `
-| Gate | Status | Evidence |
-|---|---|---|
-| G6 | PASS | A-200 |
-`;
-
-const gateNotReached = `
-| Gate | Status | Evidence |
-|---|---|---|
-| G6 | not reached | - |
-`;
 
 const fixturePlanPath = "docs/plans/PLAN-L6-fixture.md";
 const fixturePlan = `---
@@ -85,18 +79,20 @@ function writeL6CompletionFixture(
   root: string,
   options: { docs: FixtureL6Doc[]; l7Docs: FixtureL7Doc[]; plans?: boolean },
 ): void {
+  // harness の文書の fixture なので本体の印を付け、移動 (#2868) の前後どちらの配置も読ませる。
+  writeFixtureFile(root, "package.json", '{"utTdd":{"artifactProfile":"source"}}');
   for (const doc of options.docs) {
     writeFixtureFile(
       root,
-      `docs/design/harness/L6-function-design/${doc.fileName}`,
+      `dev/docs/design/harness/L6-function-design/${doc.fileName}`,
       l6FixtureText(doc),
     );
   }
   if (options.plans !== false) writeFixtureFile(root, fixturePlanPath, fixturePlan);
   for (const doc of options.l7Docs) {
-    writeFixtureFile(root, `docs/test-design/harness/${doc.fileName}`, l7FixtureText(doc));
+    writeFixtureFile(root, `${L7_DIR}/${doc.fileName}`, l7FixtureText(doc));
   }
-  writeFixtureFile(root, "docs/governance/gate-design.md", gatePass);
+  writeFixtureFile(root, "dev/docs/governance/gate-design.md", gatePass);
 }
 
 function writeIssueOwnedNoPlanFixture(root: string): void {
@@ -106,7 +102,7 @@ function writeIssueOwnedNoPlanFixture(root: string): void {
       {
         fileName: "issue-only.md",
         owner: "issue: 1035",
-        pairArtifact: "docs/test-design/harness/L7-unit-test-design.md",
+        pairArtifact: L7_UNIT_PATH,
         oracleId: "U-L6COMP-010",
       },
     ],
@@ -129,16 +125,31 @@ function withFixtureRoot(run: (root: string) => void): void {
   }
 }
 
+const functionSpecPath = "dev/docs/design/harness/L6-function-design/function-spec.md";
+const edgeCasePath = "dev/docs/design/harness/L6-function-design/edge-case.md";
+
+function functionSpecDoc(status: "confirmed" | "draft"): { path: string; text: string } {
+  return {
+    path: functionSpecPath,
+    text: [
+      `status: ${status}`,
+      "pair_artifact: dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md",
+      "issue: 1374",
+      "L6 contract marker: planDraft(input: PlanDraftInput) => PlanDraftResult. DbC pre/post. L7 oracle family: U-FUNC-001.",
+    ].join("\n"),
+  };
+}
+
 describe("L6 completion readiness", () => {
   it("requires confirmed L6 docs, issue owners, L7 doc refs, confirmed L7, and G6 PASS", () => {
     const result = analyzeL6Completion({
       l6Docs: [
         {
-          path: "docs/design/harness/L6-function-design/function-spec.md",
+          path: functionSpecPath,
           text: "status: draft\n",
         },
         {
-          path: "docs/design/harness/L6-function-design/edge-case.md",
+          path: edgeCasePath,
           text: "status: confirmed\n",
         },
       ],
@@ -154,23 +165,11 @@ describe("L6 completion readiness", () => {
 
     expect(result.ready).toBe(false);
     expect(result.freezeInputReady).toBe(false);
-    expect(result.draftDocs).toEqual(["docs/design/harness/L6-function-design/function-spec.md"]);
-    expect(result.missingDocIssues).toEqual([
-      "docs/design/harness/L6-function-design/edge-case.md",
-      "docs/design/harness/L6-function-design/function-spec.md",
-    ]);
-    expect(result.missingDocPairArtifacts).toEqual([
-      "docs/design/harness/L6-function-design/edge-case.md",
-      "docs/design/harness/L6-function-design/function-spec.md",
-    ]);
-    expect(result.missingL7DocRefs).toEqual([
-      "docs/design/harness/L6-function-design/edge-case.md",
-      "docs/design/harness/L6-function-design/function-spec.md",
-    ]);
-    expect(result.weakContractDocs).toEqual([
-      "docs/design/harness/L6-function-design/edge-case.md",
-      "docs/design/harness/L6-function-design/function-spec.md",
-    ]);
+    expect(result.draftDocs).toEqual([functionSpecPath]);
+    expect(result.missingDocIssues).toEqual([edgeCasePath, functionSpecPath]);
+    expect(result.missingDocPairArtifacts).toEqual([edgeCasePath, functionSpecPath]);
+    expect(result.missingL7DocRefs).toEqual([edgeCasePath, functionSpecPath]);
+    expect(result.weakContractDocs).toEqual([edgeCasePath, functionSpecPath]);
     expect(result.l7Status).toBe("draft");
     expect(result.g6Status).toBe("not reached");
     expect(l6CompletionMessages(result)[0]).toContain("not ready");
@@ -178,17 +177,7 @@ describe("L6 completion readiness", () => {
 
   it("reports ready when all G6 readiness inputs are closed", () => {
     const result = analyzeL6Completion({
-      l6Docs: [
-        {
-          path: "docs/design/harness/L6-function-design/function-spec.md",
-          text: [
-            "status: confirmed",
-            "pair_artifact: docs/test-design/harness/L7-unit-test-design.md",
-            "issue: 1374",
-            "L6 contract marker: planDraft(input: PlanDraftInput) => PlanDraftResult. DbC pre/post. L7 oracle family: U-FUNC-001.",
-          ].join("\n"),
-        },
-      ],
+      l6Docs: [functionSpecDoc("confirmed")],
       l6Plans: [
         {
           path: "docs/plans/PLAN-L6-01-function-spec.md",
@@ -213,17 +202,7 @@ describe("L6 completion readiness", () => {
 
   it("reports freeze-input readiness separately from final G6 completion", () => {
     const result = analyzeL6Completion({
-      l6Docs: [
-        {
-          path: "docs/design/harness/L6-function-design/function-spec.md",
-          text: [
-            "status: draft",
-            "pair_artifact: docs/test-design/harness/L7-unit-test-design.md",
-            "issue: 1374",
-            "L6 contract marker: planDraft(input: PlanDraftInput) => PlanDraftResult. DbC pre/post. L7 oracle family: U-FUNC-001.",
-          ].join("\n"),
-        },
-      ],
+      l6Docs: [functionSpecDoc("draft")],
       l6Plans: [
         {
           path: "docs/plans/PLAN-L6-01-function-spec.md",
@@ -244,17 +223,7 @@ describe("L6 completion readiness", () => {
 
   it("does not reopen base G6 completion based on unrelated plan inputs", () => {
     const result = analyzeL6Completion({
-      l6Docs: [
-        {
-          path: "docs/design/harness/L6-function-design/function-spec.md",
-          text: [
-            "status: confirmed",
-            "pair_artifact: docs/test-design/harness/L7-unit-test-design.md",
-            "issue: 1374",
-            "L6 contract marker: planDraft(input: PlanDraftInput) => PlanDraftResult. DbC pre/post. L7 oracle family: U-FUNC-001.",
-          ].join("\n"),
-        },
-      ],
+      l6Docs: [functionSpecDoc("confirmed")],
       l6Plans: [
         {
           path: "docs/plans/PLAN-L6-01-function-spec.md",
@@ -281,11 +250,11 @@ describe("L6 completion readiness", () => {
 
   it("U-L6COMP-006: accepts a positive issue as the sole L6 owner", () => {
     const l6Doc = {
-      path: "docs/design/harness/L6-function-design/issue-owned.md",
+      path: "dev/docs/design/harness/L6-function-design/issue-owned.md",
       text: l6FixtureText({
         fileName: "issue-owned.md",
         owner: "issue: 1035",
-        pairArtifact: "docs/test-design/harness/L7-unit-test-design.md",
+        pairArtifact: L7_UNIT_PATH,
         oracleId: "U-L6COMP-006",
       }),
     };
@@ -323,7 +292,7 @@ describe("L6 completion readiness", () => {
           {
             fileName: "alternate-pair.md",
             owner: "issue: 1374",
-            pairArtifact: "docs/test-design/harness/L7-alternate.md",
+            pairArtifact: `${L7_DIR}/L7-alternate.md`,
             oracleId: "U-L6COMP-008",
           },
         ],
@@ -353,7 +322,7 @@ describe("L6 completion readiness", () => {
   ])("U-L6COMP-008: rejects an ineligible selected pair (%s)", (axis) => {
     withFixtureRoot((root) => {
       const fileName = axis === "wrong-name" ? "other.md" : "L7-invalid.md";
-      const pairArtifact = `docs/test-design/harness/${fileName}`;
+      const pairArtifact = `${L7_DIR}/${fileName}`;
       writeL6CompletionFixture(root, {
         docs: [
           {
@@ -380,7 +349,7 @@ describe("L6 completion readiness", () => {
       expect(Object.hasOwn(result, "draftPlans")).toBe(false);
       expect(result.missingDocIssues).toEqual([]);
       expect(result.missingDocPairArtifacts).toEqual([
-        "docs/design/harness/L6-function-design/invalid-pair.md",
+        "dev/docs/design/harness/L6-function-design/invalid-pair.md",
       ]);
       expect(result.ready).toBe(false);
     });
@@ -388,13 +357,13 @@ describe("L6 completion readiness", () => {
 
   it("U-L6COMP-009: reverse reference must be in the selected pair artifact", () => {
     withFixtureRoot((root) => {
-      const docPath = "docs/design/harness/L6-function-design/pair-bound-ref.md";
+      const docPath = "dev/docs/design/harness/L6-function-design/pair-bound-ref.md";
       writeL6CompletionFixture(root, {
         docs: [
           {
             fileName: "pair-bound-ref.md",
             owner: "issue: 1374",
-            pairArtifact: "docs/test-design/harness/L7-pair-a.md",
+            pairArtifact: `${L7_DIR}/L7-pair-a.md`,
             oracleId: "U-L6COMP-009",
           },
         ],
@@ -443,13 +412,13 @@ describe("L6 completion readiness", () => {
           {
             fileName: "pair-confirmed.md",
             owner: "issue: 1374",
-            pairArtifact: "docs/test-design/harness/L7-unit-test-design.md",
+            pairArtifact: L7_UNIT_PATH,
             oracleId: "U-L6COMP-011",
           },
           {
             fileName: "pair-draft.md",
             owner: "issue: 1374",
-            pairArtifact: "docs/test-design/harness/L7-other.md",
+            pairArtifact: `${L7_DIR}/L7-other.md`,
             oracleId: "U-L6COMP-011",
           },
         ],
@@ -481,13 +450,13 @@ describe("L6 completion readiness", () => {
           {
             fileName: "pair-confirmed.md",
             owner: "issue: 1374",
-            pairArtifact: "docs/test-design/harness/L7-unit-test-design.md",
+            pairArtifact: L7_UNIT_PATH,
             oracleId: "U-L6COMP-011",
           },
           {
             fileName: "pair-draft.md",
             owner: "issue: 1374",
-            pairArtifact: "docs/test-design/harness/L7-other.md",
+            pairArtifact: `${L7_DIR}/L7-other.md`,
             oracleId: "U-L6COMP-011",
           },
         ],
@@ -513,10 +482,10 @@ describe("L6 completion readiness", () => {
 
   it("cites the screen-spec U-SCREEN oracle family in L6 and L7 docs", () => {
     const screenSpec = readFileSync(
-      "docs/design/harness/L6-function-design/screen-spec.md",
+      "dev/docs/design/harness/L6-function-design/screen-spec.md",
       "utf8",
     );
-    const l7 = readFileSync("docs/test-design/harness/L7-unit-test-design.md", "utf8");
+    const l7 = readFileSync("dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md", "utf8");
     const ids = [
       "U-SCREEN-001",
       "U-SCREEN-002",

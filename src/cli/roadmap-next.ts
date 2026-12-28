@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import type { Command } from "commander";
 import { checkRoadmap, loadRoadmap, ROADMAP_RELATIVE_PATH } from "../roadmap/canonical.ts";
 import { exitCodeOf, invalidResult, LANES, renderRoadmapNext } from "../roadmap/next.ts";
@@ -52,21 +53,90 @@ export function registerRoadmapNextCommand(
       }
       // L6 §8: 取得し、失敗したら snapshot から再生する。どちらも無ければ unavailable (終了コード 0)。
       // 取得の層 (gh / FR-083 の取得を含む) は、引数と正本の検査を通った後にだけ読み込む。
-      const { createRoadmapNextPorts, loadRoadmapNext, START_STATUS_UNBOUND_LINE } = await import(
-        "../roadmap/next-inputs.ts"
-      );
+      const { createRoadmapNextPorts, loadRoadmapNext } = await import("../roadmap/next-inputs.ts");
       const result = await loadRoadmapNext(createRoadmapNextPorts(deps.root(), loaded.roadmap), {
         lane,
         nowMs: Date.now(),
       });
       const out = renderRoadmapNext(result, opts.json === true ? "json" : "text");
       process.stdout.write(out.stdout);
-      // L6 §8.2 の 4: FR-005 の検査が未接続の間は、`ready なし` を「仕事なし」と読ませないため 1 行を足す。
-      const stderr =
-        result.outcome === "selected" || result.outcome === "none"
-          ? [START_STATUS_UNBOUND_LINE, ...out.stderr]
-          : out.stderr;
-      for (const line of stderr) process.stderr.write(`${line}\n`);
+      for (const line of out.stderr) process.stderr.write(`${line}\n`);
       process.exitCode = exitCodeOf(result);
     });
+}
+
+/** `session start` で `roadmap next` の子 process を待つ上限 (L6 §8.4 の 2。同期の取得も確実に打ち切る)。 */
+export const SESSION_START_ROADMAP_NEXT_TIMEOUT_MS = 10_000;
+
+/** `UT_TDD_LANE` (`<lane>` または `<lane>/<role>`) の `/` より前が lane の値のときだけ返す (L6 §8.4 の 1)。 */
+export function laneFromEnv(value: string | undefined): string | undefined {
+  const lane = value?.split("/")[0];
+  return lane !== undefined && (LANES as readonly string[]).includes(lane) ? lane : undefined;
+}
+
+export interface RoadmapNextChild {
+  status: number | null;
+  stdout: string;
+  stderr: string;
+  /** 起動失敗・timeout などの理由 (正常終了なら undefined)。 */
+  error?: string;
+}
+
+export interface SessionStartRoadmapNextInput {
+  /** `UT_TDD_LANE` の値。 */
+  laneEnv: string | undefined;
+  /** 取得の注入点 (L6 §8.4 の 2。既定は子 process の `ut-tdd roadmap next --lane <lane>`)。 */
+  roadmapNext: (lane: string) => RoadmapNextChild;
+  stdout: (text: string) => void;
+  stderr: (text: string) => void;
+}
+
+/**
+ * `session start` からの `roadmap next` (L6 §8.4、L7 `026`)。lane を決められなければ呼ばない。
+ * 例外・終了コード 1 / 2 / 3・10 秒の超過のどれでも例外を投げず、`session start` を続行させる
+ * (終了コードは継承しない)。失敗は標準エラーの 1 行 `roadmap next: skipped (<理由>)` に留める。
+ */
+export function runSessionStartRoadmapNext(input: SessionStartRoadmapNextInput): void {
+  const lane = laneFromEnv(input.laneEnv);
+  if (lane === undefined) return;
+  try {
+    const child = input.roadmapNext(lane);
+    input.stdout(child.stdout);
+    input.stderr(child.stderr);
+    const reason = child.error ?? (child.status === 0 ? undefined : `exit ${child.status}`);
+    if (reason !== undefined) input.stderr(`roadmap next: skipped (${reason})\n`);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    input.stderr(`roadmap next: skipped (${reason.split(/\r?\n/)[0]})\n`);
+  }
+}
+
+/** 既定の注入点: 同じ CLI の `roadmap next` を子 process で、10 秒の上限つきで起動する。 */
+export function spawnRoadmapNext(
+  repoRoot: string,
+  lane: string,
+  entry: string = process.argv[1] ?? "",
+): RoadmapNextChild {
+  const run = spawnSync(process.execPath, [entry, "roadmap", "next", "--lane", lane], {
+    cwd: repoRoot,
+    encoding: "utf8",
+    timeout: SESSION_START_ROADMAP_NEXT_TIMEOUT_MS,
+    windowsHide: true,
+  });
+  const error = run.error
+    ? (run.error as NodeJS.ErrnoException).code === "ETIMEDOUT"
+      ? "timeout"
+      : run.error.message
+    : undefined;
+  return { status: run.status, stdout: run.stdout ?? "", stderr: run.stderr ?? "", error };
+}
+
+/** `session start` の配線 (cli.ts から 1 行で呼ぶ)。 */
+export function sessionStartRoadmapNext(repoRoot: string): void {
+  runSessionStartRoadmapNext({
+    laneEnv: process.env.UT_TDD_LANE,
+    roadmapNext: (lane) => spawnRoadmapNext(repoRoot, lane),
+    stdout: (text) => process.stdout.write(text),
+    stderr: (text) => process.stderr.write(text),
+  });
 }

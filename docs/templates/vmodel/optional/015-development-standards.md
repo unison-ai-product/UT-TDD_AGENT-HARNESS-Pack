@@ -5,8 +5,8 @@ source_id: [ZIP-DOC-015]
 source_entries:
   - zip_entry: "vmodel-docgen-clean/templates/15_開発標準・規約書.yaml"
     sha256: "sha256:3633280fbdad6e3b2a3e342bd5ef35e5feb7a0944acb2be05d9cda269ddeb6fa"
-disposition: "merge → docs/governance/coding-rules.md"
-port_index: docs/templates/vmodel/README.md
+disposition: "merge → dev/docs/governance/coding-rules.md"
+port_index: product/parts/templates/README.md
 issue: <Issue 番号>
 ---
 

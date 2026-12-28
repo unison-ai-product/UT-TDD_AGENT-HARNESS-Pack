@@ -37,7 +37,15 @@ const PORTABILITY_SAMPLES: readonly PortabilitySample[] = [
 
 const packWorkflow = (step: string): string => {
   const template = readFileSync(
-    join(process.cwd(), "docs", "templates", "github", "common", "pack-harness-check.yml"),
+    join(
+      process.cwd(),
+      "product",
+      "parts",
+      "templates",
+      "github",
+      "common",
+      "pack-harness-check.yml",
+    ),
     "utf8",
   );
   const marker = "    steps:\n";
@@ -153,7 +161,7 @@ describe("U-PACKBUN-006: BAN lint detection power (PLAN-L7-522 §3.3)", () => {
     const parsed = JSON.parse(readFileSync(join(process.cwd(), "package.json"), "utf8")) as {
       scripts: Record<string, string>;
     };
-    expect(parsed.scripts.build).toBe("node scripts/build-node.mjs");
+    expect(parsed.scripts.build).toBe("node dev/scripts/build-node.mjs");
   });
 });
 
@@ -178,7 +186,10 @@ describe("U-PACKBUN-006 structural supplements (PLAN-L7-522 §3.3)", () => {
 
   it("freezes the runtime-portability Bun debt allowlist paths and pins", () => {
     const registry = JSON.parse(
-      readFileSync(join(process.cwd(), "docs", "governance", "bun-debt-allowlist.json"), "utf8"),
+      readFileSync(
+        join(process.cwd(), "dev", "docs", "governance", "bun-debt-allowlist.json"),
+        "utf8",
+      ),
     ) as {
       schema_version: string;
       rules: Record<"spawn" | "import" | "global", Record<string, number>>;
@@ -186,18 +197,18 @@ describe("U-PACKBUN-006 structural supplements (PLAN-L7-522 §3.3)", () => {
     expect(registry.schema_version).toBe("bun-debt-allowlist.v1");
     expect(registry.rules.spawn).toEqual({
       "src/cli/distribution.ts": 2,
-      "tests/dependency-drift.test.ts": 1,
-      "tests/runtime-portability.test.ts": 11,
-      "tests/doctor-setup-smoke.test.ts": 1,
-      "tests/doctor.test.ts": 1,
+      "dev/tests/dependency-drift.test.ts": 1,
+      "dev/tests/runtime-portability.test.ts": 11,
+      "dev/tests/doctor-setup-smoke.test.ts": 1,
+      "dev/tests/doctor.test.ts": 1,
       "src/lint/runtime-portability.ts": 4,
     });
     expect(registry.rules.import).toEqual({
-      "tests/runtime-portability.test.ts": 5,
+      "dev/tests/runtime-portability.test.ts": 5,
     });
     expect(registry.rules.global).toEqual({
-      "tests/runtime-portability.test.ts": 7,
-      "tests/doctor-test-repository-isolation.test.ts": 2,
+      "dev/tests/runtime-portability.test.ts": 7,
+      "dev/tests/doctor-test-repository-isolation.test.ts": 2,
       "src/lint/runtime-portability.ts": 3,
     });
   });

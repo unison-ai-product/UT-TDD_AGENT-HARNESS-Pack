@@ -1,11 +1,15 @@
+import { checkReviewDispatchOrphans } from "../feedback/review-dispatch-orphan.ts";
 import { acceptanceHumanStepLintResult } from "../lint/acceptance-human-step.ts";
 import { checkAdvisoryGateAging } from "../lint/advisory-strict-gate-aging.ts";
 import { checkCodeSize } from "../lint/code-size-inputs.ts";
+import { checkDependencyRegistry } from "../lint/dependency-registry-inputs.ts";
 import { checkDesignDocOwnerRepo } from "../lint/design-doc-owner-inputs.ts";
 import { checkDocSplit } from "../lint/doc-split-inputs.ts";
 import { checkErasableSyntax } from "../lint/erasable-syntax.ts";
 import { checkImportSpecifiers } from "../lint/import-specifier.ts";
 import type { LintResult } from "../lint/lint-result.ts";
+import { checkRaciTableRepo } from "../lint/raci-table-inputs.ts";
+import { checkSchemaInventory } from "../lint/schema-inventory-inputs.ts";
 import { checkTestRepositoryIsolation } from "./analyze-test-repository-isolation.ts";
 import { checkClaudeVersionFloor } from "./claude-version-floor-check.ts";
 import {
@@ -96,7 +100,7 @@ import {
   checkOracleTestTrace,
   checkTrackedCanonical,
 } from "./source-trace.ts";
-import { checkToolchainPin } from "./toolchain.ts";
+import { checkConsumerToolchain, checkToolchainPin } from "./toolchain.ts";
 import { checkWindowsHide } from "./windows-hide.ts";
 import {
   checkFrontendDesignCoverage,
@@ -175,6 +179,55 @@ function dependencyAndDbGroup(
   };
 }
 
+function dependencyAndReviewGroups(
+  deps: DoctorDeps,
+  options: DoctorOptions,
+  state: DoctorCheckDefinitionGroupState,
+): DoctorCheckDefinitionGroup[] {
+  return [
+    dependencyAndDbGroup(deps, options, state),
+    {
+      id: "review-dispatch",
+      definitions: [
+        full("review-dispatch-orphan", () => checkReviewDispatchOrphans(deps.repoRoot)),
+      ],
+    },
+  ];
+}
+
+function rulesAndProcessGroup(deps: DoctorDeps): DoctorCheckDefinitionGroup {
+  return {
+    id: "rules-and-process",
+    definitions: [
+      full("coding-rules", () => checkCodingRules(deps.repoRoot)),
+      full("design-language", () => checkDesignLanguage(deps.repoRoot)),
+      full("design-doc-owner", () => checkDesignDocOwnerRepo(deps.repoRoot)),
+      full("raci-table", () => checkRaciTableRepo(deps.repoRoot)),
+      full("dependency-registry", () => checkDependencyRegistry(deps.repoRoot)),
+      full("ddd-tdd-rules", () => checkDddTddRules(deps.repoRoot)),
+      full("runtime-portability", () => checkRuntimePortability(deps.repoRoot)),
+      full("import-specifier", () => checkImportSpecifiers(deps.repoRoot)),
+      full("erasable-syntax", () => checkErasableSyntax(deps.repoRoot)),
+      full("rule-drift", () => checkRuleDrift(deps.repoRoot)),
+      full("model-id-doc-drift", () => checkModelIdDocDrift(deps.repoRoot)),
+      full("gate-confirm", () => checkGateConfirm(deps.repoRoot)),
+      full("gate-id-format", () => checkGateIdFormat(deps.repoRoot)),
+      full("placeholder-deps", () => checkPlaceholderDeps(deps.repoRoot)),
+      full("g1-trace", () => checkTraceGate(deps.repoRoot, "G1-trace")),
+      full("g3-trace", () => checkTraceGate(deps.repoRoot, "G3-trace")),
+      full("rule-automation-closure", () => checkRuleAutomationClosure(deps.repoRoot)),
+      full("drive-model-passage", () => checkDriveModelPassage(deps.repoRoot)),
+      full("db-currency", () => checkDbCurrency(deps.repoRoot)),
+      full("schema-inventory", () => checkSchemaInventory(deps.repoRoot)),
+      full("gate-run-coverage", () => checkGateRunCoverage(deps.repoRoot)),
+      full("fr-roadmap-coverage", () => checkFrRoadmapCoverage(deps.repoRoot)),
+      full("telemetry-closure", () => checkTelemetryClosure(deps.repoRoot)),
+      full("cycle-p4-verification", () => checkCycleP4Verification(deps.repoRoot)),
+      full("l14-close-audit", () => checkL14CloseAudit(deps.repoRoot)),
+    ],
+  };
+}
+
 export function buildDoctorCheckDefinitionGroups(
   deps: DoctorDeps,
   options: DoctorOptions = {},
@@ -201,33 +254,7 @@ export function buildDoctorCheckDefinitionGroups(
         full("branch-kind-check", () => checkBranchKind(deps.repoRoot)),
       ],
     },
-    {
-      id: "rules-and-process",
-      definitions: [
-        full("coding-rules", () => checkCodingRules(deps.repoRoot)),
-        full("design-language", () => checkDesignLanguage(deps.repoRoot)),
-        full("design-doc-owner", () => checkDesignDocOwnerRepo(deps.repoRoot)),
-        full("ddd-tdd-rules", () => checkDddTddRules(deps.repoRoot)),
-        full("runtime-portability", () => checkRuntimePortability(deps.repoRoot)),
-        full("import-specifier", () => checkImportSpecifiers(deps.repoRoot)),
-        full("erasable-syntax", () => checkErasableSyntax(deps.repoRoot)),
-        full("rule-drift", () => checkRuleDrift(deps.repoRoot)),
-        full("model-id-doc-drift", () => checkModelIdDocDrift(deps.repoRoot)),
-        full("gate-confirm", () => checkGateConfirm(deps.repoRoot)),
-        full("gate-id-format", () => checkGateIdFormat(deps.repoRoot)),
-        full("placeholder-deps", () => checkPlaceholderDeps(deps.repoRoot)),
-        full("g1-trace", () => checkTraceGate(deps.repoRoot, "G1-trace")),
-        full("g3-trace", () => checkTraceGate(deps.repoRoot, "G3-trace")),
-        full("rule-automation-closure", () => checkRuleAutomationClosure(deps.repoRoot)),
-        full("drive-model-passage", () => checkDriveModelPassage(deps.repoRoot)),
-        full("db-currency", () => checkDbCurrency(deps.repoRoot)),
-        full("gate-run-coverage", () => checkGateRunCoverage(deps.repoRoot)),
-        full("fr-roadmap-coverage", () => checkFrRoadmapCoverage(deps.repoRoot)),
-        full("telemetry-closure", () => checkTelemetryClosure(deps.repoRoot)),
-        full("cycle-p4-verification", () => checkCycleP4Verification(deps.repoRoot)),
-        full("l14-close-audit", () => checkL14CloseAudit(deps.repoRoot)),
-      ],
-    },
+    rulesAndProcessGroup(deps),
     {
       id: "runtime-surface",
       definitions: [
@@ -240,7 +267,11 @@ export function buildDoctorCheckDefinitionGroups(
         full("codex-hook-adapter", () => checkCodexHookAdapter(deps.repoRoot)),
         full("codex-wrapper-parity", () => checkCodexWrapperParity(deps)),
         full("windows-hide", () => checkWindowsHide(deps.repoRoot)),
-        fullAndToolchain("toolchain-pin", () => checkToolchainPin(deps.repoRoot)),
+        fullAndToolchain("toolchain-pin", () =>
+          options.profile === "consumer-toolchain"
+            ? checkConsumerToolchain(deps.repoRoot)
+            : checkToolchainPin(deps.repoRoot),
+        ),
         fullAndToolchain("claude-version-floor", () =>
           checkClaudeVersionFloor({ probePathClaude: deps.probePathClaude }),
         ),
@@ -279,15 +310,19 @@ export function buildDoctorCheckDefinitionGroups(
         ),
       ],
     },
-    dependencyAndDbGroup(deps, options, state),
+    ...dependencyAndReviewGroups(deps, options, state),
     {
       id: "workflow-and-final",
       definitions: [
         full("improvement-backlog", () => checkImprovementBacklog(deps.repoRoot)),
-        full("right-lung-doc-governance", () => checkRightLungDocGovernance(deps.repoRoot)),
-        full("g8-integration-workflow", () => checkG8IntegrationWorkflow(deps.repoRoot)),
-        full("g9-system-workflow", () => checkG9SystemWorkflow(deps.repoRoot)),
-        full("g10-ux-workflow", () => checkG10UxWorkflow(deps.repoRoot)),
+        full("right-lung-doc-governance", () =>
+          checkRightLungDocGovernance(deps.repoRoot, options.hMove),
+        ),
+        full("g8-integration-workflow", () =>
+          checkG8IntegrationWorkflow(deps.repoRoot, options.hMove),
+        ),
+        full("g9-system-workflow", () => checkG9SystemWorkflow(deps.repoRoot, options.hMove)),
+        full("g10-ux-workflow", () => checkG10UxWorkflow(deps.repoRoot, options.hMove)),
         full("lint-wiring", () => checkLintWiring(deps.repoRoot)),
         full("proposal-document-coverage", () => checkProposalDocumentCoverage(deps.repoRoot)),
         full("frontend-design-coverage", () => checkFrontendDesignCoverage(deps.repoRoot)),

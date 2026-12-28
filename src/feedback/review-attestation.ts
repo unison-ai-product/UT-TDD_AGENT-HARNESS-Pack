@@ -14,8 +14,15 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { ensureDir } from "../shared/fs.ts";
+import {
+  isReviewAuthorship,
+  isReviewFamily,
+  type ReviewAuthorship,
+  type ReviewFamily,
+} from "../shared/review-family.ts";
+import { type ReviewContextNamespaces, strictReviewerDenial } from "./review-context-namespace.ts";
 import type { ReviewReceipt } from "./review-dispatch.ts";
-import { extractVerdict, type ReviewVerdictName } from "./review-verdict-contract.ts";
+import { extractRoleVerdict } from "./review-verdict-contract.ts";
 import {
   appendReviewCustodyAudit,
   assertReviewVerdictPath,
@@ -34,8 +41,8 @@ import {
 
 export { REVIEW_VERDICT_FILE_ENV } from "./review-verdict-contract.ts";
 
-export interface ReviewAttestation {
-  provider: "codex" | "claude";
+export interface ReviewAttestation extends Partial<ReviewContextNamespaces> {
+  provider: ReviewFamily;
   role: string;
   model: string;
   pr: number;
@@ -48,12 +55,11 @@ export interface ReviewAttestation {
   invocationNonce?: string;
 }
 
-export interface ReviewAttestationRequest {
+export interface ReviewAttestationRequest extends ReviewAuthorship {
   memoryId: string;
   pr: number;
   exactHead: string;
   reviewRevision: string;
-  authorFamily: "codex" | "claude";
   /** author の model (自己申告、#2480)。identity (v2) と request digest に含まれる。 */
   authorModel?: string;
   requestedAt: string;
@@ -69,7 +75,6 @@ export type ReviewVerdictProjectionResult =
   | { ok: false; reason: string };
 
 const HEAD_PATTERN = /^[0-9a-f]{40}$/;
-const PROVIDERS = ["codex", "claude"] as const;
 const ISO_TIMESTAMP_PATTERN =
   /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(Z|[+-]\d{2}:\d{2})$/;
 
@@ -92,14 +97,14 @@ export function isValidReviewRequest(value: ReviewAttestationRequest): boolean {
     value.pr > 0 &&
     HEAD_PATTERN.test(value.exactHead) &&
     isNonEmptyString(value.reviewRevision) &&
-    PROVIDERS.includes(value.authorFamily) &&
+    isReviewAuthorship(value) &&
     isTimestamp(value.requestedAt)
   );
 }
 
 function isValidAttestation(value: ReviewAttestation): boolean {
   return (
-    PROVIDERS.includes(value.provider) &&
+    isReviewFamily(value.provider) &&
     isNonEmptyString(value.role) &&
     isNonEmptyString(value.model) &&
     Number.isSafeInteger(value.pr) &&
@@ -162,7 +167,7 @@ function writeStrictReceiptWithCompletion(input: {
   repoRoot: string;
   request: ReviewAttestationRequest;
   attempt: number;
-  provider: "codex" | "claude";
+  provider: ReviewFamily;
   model: string;
   verdictPath: string;
   verdictDigest: string;
@@ -367,30 +372,6 @@ function rejectedVerdict(
   return recorded ?? { ok: false, reason };
 }
 
-/**
- * request の `authorFamily` を解決する。
- *
- * **provider (レビュアー族) を引数に取らないことが本質である。** 「著者族 = レビュアー族の反対」
- * と導出すると、D1 の同族レビュー検出
- * (`receipt.reviewerFamily === request.authorFamily`、`review-dispatch.ts`) が**恒偽**になり、
- * 「Claude が書いた成果物を Claude がレビューした」場合でも機構が発火しない。
- * 強制しているように見えて実際には検出不能という fail-open になる。
- *
- * よって著者族は provider から**独立した事実**、すなわち委譲を実行している runtime から取る。
- * 判別できない場合は `null` を返し、呼び出し側で fail-close させる (推測しない)。
- */
-export function resolveReviewAuthorFamily(input: {
-  explicit?: string;
-  currentRuntime: "codex" | "claude" | null;
-}): "codex" | "claude" | null {
-  if (input.explicit !== undefined) {
-    return PROVIDERS.includes(input.explicit as (typeof PROVIDERS)[number])
-      ? (input.explicit as "codex" | "claude")
-      : null;
-  }
-  return input.currentRuntime;
-}
-
 export function issueReviewRequest(input: {
   repoRoot: string;
   request: ReviewAttestationRequest;
@@ -478,10 +459,8 @@ export function projectReviewVerdict(input: {
   if (strictCustody && !isStrictReviewRequest(input.request)) {
     return rejectedVerdict(input, "verdict_identity_mismatch");
   }
-  const expectedProvider = input.request.authorFamily === "codex" ? "claude" : "codex";
-  if (strictCustody && input.attestation.provider !== expectedProvider) {
-    return rejectedVerdict(input, "same_family_reviewer_denied");
-  }
+  const reviewerDenial = strictCustody && strictReviewerDenial(input.request, input.attestation);
+  if (reviewerDenial) return rejectedVerdict(input, reviewerDenial);
   let expectedAttempt: number | undefined;
   if (strictCustody) {
     const match = /[\\/]attempt-([1-9][0-9]*)[\\/]verdict\.txt$/.exec(input.verdictFile);
@@ -528,7 +507,7 @@ export function projectReviewVerdict(input: {
         return rejectedVerdict(input, "verdict_identity_mismatch");
     }
   }
-  const extracted = extractVerdict(verdictText);
+  const extracted = extractRoleVerdict(verdictText, input.attestation.role);
   if (!extracted.ok) return rejectedVerdict(input, extracted.reasons[0] ?? "verdict_invalid");
 
   const receipt: ReviewReceipt = {
@@ -538,8 +517,7 @@ export function projectReviewVerdict(input: {
     reviewRevision: input.attestation.reviewRevision,
     reviewerFamily: input.attestation.provider,
     kind: "verdict",
-    verdict: extracted.value.verdict as ReviewVerdictName,
-    blockingFindings: extracted.value.blockingFindings,
+    ...extracted.value,
     at: input.attestation.completedAt,
   };
   if (strictCustody) {
@@ -595,8 +573,7 @@ function parseReviewVerdictEnvelope(
     return { ok: false, reason: "verdict_identity_mismatch" };
   }
   const provider = values.get("reviewer_provider");
-  if (provider !== "codex" && provider !== "claude")
-    return { ok: false, reason: "verdict_identity_mismatch" };
+  if (!isReviewFamily(provider)) return { ok: false, reason: "verdict_identity_mismatch" };
   return {
     ok: true,
     value: {

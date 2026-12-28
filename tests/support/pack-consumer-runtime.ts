@@ -2,6 +2,7 @@ import { spawn, spawnSync } from "node:child_process";
 import {
   chmodSync,
   cpSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -31,6 +32,12 @@ import { derivePackPublicationAssets } from "../../src/setup/pack-publication-as
 import { buildPackPublicationStagingPlan } from "../../src/setup/pack-publication-staging.ts";
 import { digestMaterializedReleaseEntries } from "../../src/setup/release-materializer.ts";
 import { gitTextTrimmed as git } from "./git.ts";
+import {
+  cloneCleanPack,
+  ensureSharedFixture,
+  ensureSharedFixtureAsync,
+  isSharedFixturePath,
+} from "./shared-clean-pack.ts";
 import { headSnapshotRoot } from "./workspace-roots.ts";
 
 export const fixtureRoots: string[] = [];
@@ -71,11 +78,16 @@ function walk(root: string): string[] {
   return paths.sort();
 }
 
-export function createCleanPack(
-  repository = "unison-ai-product/UT-TDD_AGENT-HARNESS-Pack",
+export const DEFAULT_CLEAN_PACK_REPOSITORY = "unison-ai-product/UT-TDD_AGENT-HARNESS-Pack";
+
+/**
+ * 実体を 1 から作る clean Pack (HEAD snapshot を複製して git init/add/commit)。
+ * 共有 fixture (shared-clean-pack.ts) の template 作成と、等価性検証の基準にだけ使う。
+ */
+export function materializeCleanPack(
+  root: string,
+  repository = DEFAULT_CLEAN_PACK_REPOSITORY,
 ): string {
-  const root = mkdtempSync(join(tmpdir(), "ut-tdd-pack-parity-pack-"));
-  fixtureRoots.push(root);
   const sourceRoot = headSnapshotRoot();
   const sourcePaths = walk(sourceRoot);
   const plan = buildCleanDistributionPlan({ paths: sourcePaths, sourceTag: "v0.2.0-canary.1" });
@@ -103,6 +115,46 @@ export function createCleanPack(
   return root;
 }
 
+/** test file ごとに private な clean Pack。共有 template からの軽量 clone (書き込んでも他へ影響しない)。 */
+export function createCleanPack(repository = DEFAULT_CLEAN_PACK_REPOSITORY): string {
+  const root = mkdtempSync(join(tmpdir(), "ut-tdd-pack-parity-pack-"));
+  fixtureRoots.push(root);
+  const template = sharedCleanPackRoot();
+  cloneCleanPack(template, root, repository);
+  // 依存 (untracked) は template の install 結果を複製する。npm ci の再実行より安く、private に保てる。
+  cpSync(join(template, "node_modules"), join(root, "node_modules"), { recursive: true });
+  return root;
+}
+
+/**
+ * 読み取り専用で参照する clean Pack (依存 install 済み、shard で 1 つ)。
+ * 書き込む・削除する test は createCleanPack() を使うこと。
+ */
+export function createReadOnlyCleanPack(): string {
+  return sharedCleanPackRoot();
+}
+
+/** shard で 1 回だけ作る template (clean Pack + npm ci 済み依存)。 */
+export function sharedCleanPackRoot(): string {
+  return ensureSharedFixture("clean-pack", (dir) => {
+    materializeCleanPack(dir);
+    installDependencies(dir);
+  });
+}
+
+/**
+ * global setup から呼ぶ先行 build。test file の hook 上限 (fixture 準備の許容時間) を共有 fixture の
+ * 初回作成に使わないため、worker 起動前に 1 回だけ作る。
+ */
+export async function prebuildSharedFixtures(): Promise<void> {
+  let start = Date.now();
+  sharedCleanPackRoot();
+  console.log(`[shared-fixture] clean-pack ${Date.now() - start}ms`);
+  start = Date.now();
+  await sealedGenerationRoot();
+  console.log(`[shared-fixture] sealed-generation ${Date.now() - start}ms`);
+}
+
 export function createConsumerProject(repository: string): string {
   // PLAN-L7-628 §6.2: consumer_root は 8.3 alias を解決した canonical path で記録する。
   const root = realpathSync.native(mkdtempSync(join(tmpdir(), "ut-tdd-pack-parity-consumer-")));
@@ -118,7 +170,7 @@ export function createConsumerProject(repository: string): string {
   return root;
 }
 
-function installDependencies(root: string): void {
+export function installDependencies(root: string): void {
   const result =
     process.platform === "win32"
       ? spawnSync(
@@ -148,21 +200,43 @@ export async function writeConsumerRuntimeInput(
   packRoot: string,
   consumerRoot: string,
 ): Promise<string> {
+  if (!isSharedFixturePath(packRoot) && !existsSync(join(packRoot, "node_modules")))
+    installDependencies(packRoot);
+  const sealedRoot = await sealedGenerationRoot();
+  const compiledEsm = readFileSync(join(sealedRoot, "ut-tdd.mjs"));
+  const receiptBytes = readFileSync(join(sealedRoot, "receipt.json"));
+  return writeRuntimeInputFile(consumerRoot, compiledEsm, receiptBytes);
+}
+
+/** 共有 root があれば shard で 1 回だけ作った sealed generation を再利用する。 */
+async function sealedGenerationRoot(): Promise<string> {
+  const dir = await ensureSharedFixtureAsync("sealed", async (target) => {
+    await buildSealedGeneration(target);
+  });
+  return join(dir, "sealed-generation");
+}
+
+export async function buildSealedGeneration(sealedParent: string): Promise<string> {
   const checkout = mkdtempSync(join(tmpdir(), "ut-tdd-pack-parity-producer-"));
   fixtureRoots.push(checkout);
-  installDependencies(packRoot);
   // The clean Pack deliberately excludes governance provenance. Build the
   // producer bytes from the detached execution snapshot (where npm deps are
   // installed), then feed them to the Pack setup CLI as release materializer
   // input. This is strictly pre-boundary fixture construction.
   const generation = await buildExactHeadNodeGeneration(checkout);
-  const sealedRoot = join(checkout, "sealed-generation");
+  const sealedRoot = join(sealedParent, "sealed-generation");
   mkdirSync(sealedRoot, { recursive: true });
   cpSync(generation.compiledCliPath, join(sealedRoot, "ut-tdd.mjs"));
   cpSync(join(generation.generationPath, "receipt.json"), join(sealedRoot, "receipt.json"));
   removeFixtureTree(generation.generationPath);
-  const compiledEsm = readFileSync(join(sealedRoot, "ut-tdd.mjs"));
-  const receiptBytes = readFileSync(join(sealedRoot, "receipt.json"));
+  return sealedRoot;
+}
+
+function writeRuntimeInputFile(
+  consumerRoot: string,
+  compiledEsm: Buffer,
+  receiptBytes: Buffer,
+): string {
   const receipt = JSON.parse(receiptBytes.toString("utf8")) as {
     generation_id: string;
     subject_revision: string;

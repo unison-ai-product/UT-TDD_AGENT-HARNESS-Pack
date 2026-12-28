@@ -1,6 +1,6 @@
 /**
  * 残ったプロセスの回収 (reap) の記録 (registry) の読み書き (issue #1459)。
- * 契約: docs/design/harness/L6-function-design/process-reap.md §3。
+ * 契約: dev/docs/design/harness/L6-function-design/process-reap.md §3。
  * 記録は main worktree の `.ut-tdd/state/process-registry/` に 1 プロセス 1 ファイルで置く。
  */
 import { randomUUID } from "node:crypto";

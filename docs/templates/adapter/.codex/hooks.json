@@ -3,7 +3,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "spawn_agent|spawn_agents_on_csv",
+        "matcher": "collaborationspawn_agent|spawn_agent|spawn_agents_on_csv",
         "hooks": [
           {
             "type": "command",

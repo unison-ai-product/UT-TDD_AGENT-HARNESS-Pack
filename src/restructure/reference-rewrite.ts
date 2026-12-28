@@ -1,4 +1,5 @@
 import { posix } from "node:path";
+import { occurrenceKey } from "./occurrence-key.ts";
 
 export interface ByteRewrite {
   offset: number;
@@ -12,14 +13,20 @@ export interface RewriteMove {
   kind: "file" | "dir";
 }
 
-export interface RewriteCandidate extends ByteRewrite {
+export interface RewriteInputHit {
   file: string;
   blob: string;
+  offset: number;
+  end: number;
   kind: string;
   from: string;
   text: string;
   resolvedPath?: string;
+  resolvedText?: string;
+  replacement?: string | Buffer;
 }
+
+export type RewriteCandidate = RewriteInputHit & ByteRewrite;
 
 export interface RewriteResolution {
   file: string;
@@ -37,9 +44,9 @@ export interface PlannedRewrite {
   replacement: string;
 }
 
-export type ReferenceRewritePlan =
+export type ReferenceRewritePlan<Hit extends RewriteInputHit = RewriteCandidate> =
   | { ok: true; edits: readonly PlannedRewrite[] }
-  | { ok: false; reason: "rewrite_unresolved"; unresolved: readonly RewriteCandidate[] };
+  | { ok: false; reason: "rewrite_unresolved"; unresolved: readonly Hit[] };
 
 export type RewriteBlobResult =
   | { ok: true; bytes: Buffer; applied: number }
@@ -85,22 +92,25 @@ export function rewriteBlob(source: Buffer, rewrites: readonly ByteRewrite[]): R
   return { ok: true, bytes: Buffer.concat(chunks), applied: edits.length };
 }
 
-export function planReferenceRewrites(
-  hits: readonly RewriteCandidate[],
-  moves: readonly RewriteMove[],
-  resolutions: readonly RewriteResolution[],
-): ReferenceRewritePlan {
-  const resolutionByKey = new Map(
-    resolutions.map(
-      (resolution) =>
-        [`${resolution.file}\0${resolution.blob}\0${resolution.offset}`, resolution] as const,
-    ),
+export interface PlanReferenceRewritesInput<Hit extends RewriteInputHit> {
+  readonly hits: readonly Hit[];
+  readonly moves: readonly RewriteMove[];
+  readonly resolutions: readonly RewriteResolution[];
+}
+
+export function planReferenceRewrites<Hit extends RewriteInputHit>(
+  input: PlanReferenceRewritesInput<Hit>,
+): ReferenceRewritePlan<Hit> {
+  const { hits, moves, resolutions } = input;
+  const resolutionByKey = new Map<string, RewriteResolution>(
+    resolutions.map((resolution) => [occurrenceKey(resolution), resolution] as const),
   );
   const edits: PlannedRewrite[] = [];
-  const unresolved: RewriteCandidate[] = [];
+  const unresolved: Hit[] = [];
   for (const hit of hits) {
+    const key = occurrenceKey(hit);
     if (hit.kind === "blocked_link" || hit.kind === "blocked_binary") continue;
-    const resolution = resolutionByKey.get(`${hit.file}\0${hit.blob}\0${hit.offset}`);
+    const resolution = resolutionByKey.get(key);
     if (resolution) {
       if (resolution.action === "keep") continue;
       if (resolution.replacement === undefined || hit.kind === "path" || hit.kind === "relative") {
@@ -147,7 +157,7 @@ export function planReferenceRewrites(
       const isModuleSpecifier = /\.(?:ts|tsx|js|mjs|cjs)$/.test(hit.file);
       const isRelativeSpecifier = relative.startsWith("./") || relative.startsWith("../");
       const replacement = isModuleSpecifier && !isRelativeSpecifier ? `./${relative}` : relative;
-      if (replacement !== hit.text) {
+      if (replacement !== (hit.resolvedText ?? hit.text)) {
         edits.push({
           file: hit.file,
           blob: hit.blob,

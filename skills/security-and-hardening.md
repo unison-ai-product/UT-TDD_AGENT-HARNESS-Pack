@@ -55,14 +55,14 @@ an Issue crosses the accept gate.
 - A Retrofit or Refactor Issue must demonstrate the hardened surface is not
   expanded.
 - The `pre-push` secret scan fails after a dependency change.
-- A harness release (L11/L12) requires a full hardening attestation.
+- A harness release (L12) requires a full hardening attestation.
 
 ## Hardening sweep checklist
 
 Run in order before accept gate:
 
 ```
-git push --dry-run        # pre-push hook scans pushed blobs under docs/ and .ut-tdd/{audit,logs,memory}/ only; src/ and skills/ are NOT covered (guardrail is a decision ledger, not a scanner)
+git push --dry-run        # pre-push hook scans pushed blobs under docs/ and .ut-tdd/{audit,logs,memory}/ only; src/ and product/parts/skills/ are NOT covered (guardrail is a decision ledger, not a scanner)
 npm run lint              # Biome check: includes security-adjacent lint rules
 npm run test              # Vitest: confirm no fixture file leaks credentials
 ut-tdd doctor             # structural governance: no orphaned hook or agent path
@@ -116,7 +116,7 @@ For every new or updated entry in `package.json`:
 
 ## Hardening attestation record
 
-For Retrofit/Refactor Issues and L11/L12 gates, write:
+For Retrofit/Refactor Issues and L12 gates, write:
 
 ```
 .ut-tdd/audit/<issue-number>-hardening.json

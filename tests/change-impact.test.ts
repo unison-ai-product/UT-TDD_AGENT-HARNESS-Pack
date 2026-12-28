@@ -39,6 +39,47 @@ describe("change-impact lint", () => {
     expect(changeImpactMessages(result)[0]).toContain("OK");
   });
 
+  it("recognizes moved harness design and test roots without treating other dev paths as artifacts", () => {
+    const moved = analyzeChangeImpact({
+      changedFiles: [
+        "src/lint/foo.ts",
+        "dev/docs/design/harness/L6-function-design/foo.md",
+        "dev/tests/foo.test.ts",
+      ],
+    });
+    expect(moved).toMatchObject({
+      hasDesignUpdate: true,
+      hasTestUpdate: true,
+      missingDesign: false,
+      missingTest: false,
+      ok: true,
+    });
+
+    const nonTarget = analyzeChangeImpact({
+      changedFiles: [
+        "src/lint/foo.ts",
+        "dev/docs/design-other/foo.md",
+        "dev/testsExtra/foo.test.ts",
+        "docs/design/harness/.md",
+        "dev/docs/design/harness/.md",
+        "tests/.test.ts",
+        "dev/tests/.test.ts",
+      ],
+    });
+    expect(nonTarget).toMatchObject({
+      hasDesignUpdate: false,
+      hasTestUpdate: false,
+      missingDesign: true,
+      missingTest: true,
+      ok: false,
+    });
+
+    const movedTestDesignOnly = analyzeChangeImpact({
+      changedFiles: ["src/lint/foo.ts", "dev/docs/test-design/harness/L7-x.md"],
+    });
+    expect(movedTestDesignOnly.hasTestUpdate).toBe(true);
+  });
+
   it("ignores documentation-only changes", () => {
     const result = analyzeChangeImpact({
       changedFiles: ["docs/design/harness/L6-function-design/foo.md"],
@@ -97,7 +138,7 @@ describe("change-impact lint", () => {
         { path: "tests/lint-rule.test.ts", text: 'import { rule } from "../src/lint/rule"; rule;' },
         {
           path: "tests/doctor.test.ts",
-          text: 'import { doctor } from "../src/doctor/index.ts"; doctor;',
+          text: 'import { doctor } from "../../src/doctor/index.ts"; doctor;',
         },
       ],
     });
@@ -126,7 +167,7 @@ describe("change-impact lint", () => {
         { path: "tests/lint-rule.test.ts", text: 'import { rule } from "../src/lint/rule"; rule;' },
         {
           path: "tests/doctor.test.ts",
-          text: 'import { doctor } from "../src/doctor/index.ts"; doctor;',
+          text: 'import { doctor } from "../../src/doctor/index.ts"; doctor;',
         },
       ],
     });

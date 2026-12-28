@@ -10,10 +10,12 @@
  * local JSON/HMAC、同一 OS user が使える鍵は、この port の実装として受理してはならない。
  */
 
+import type { ReviewFamily } from "../../shared/review-family.ts";
+
 export interface VerifiedProviderIdentity {
   /** 承認済み authority が発行した identity であることを型で示す closed tag。 */
   readonly kind: "verified_provider_identity";
-  readonly family: "claude" | "codex";
+  readonly family: ReviewFamily;
   /** 束縛先 subject。custody receipt と一致しない identity は昇格に使えない。 */
   readonly repository: string;
   readonly prNumber: number;

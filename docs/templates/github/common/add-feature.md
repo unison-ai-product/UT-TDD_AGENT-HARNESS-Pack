@@ -1,6 +1,6 @@
 ---
 name: Add-feature
-about: 機能追加 (Add-feature bottom-up: L6 機能設計 → L7 実装 → Reverse back-fill)
+about: 機能追加 (Add-feature bottom-up: L6 機能設計 → L7 単体テストと実装 → Reverse back-fill)
 labels: add-feature
 ---
 

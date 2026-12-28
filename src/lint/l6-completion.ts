@@ -2,6 +2,8 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import { parse as parseYaml } from "yaml";
 import { resolveVModelRoots } from "../shared/design-root.ts";
+import { layerFileDirs, unionDualRootDocs } from "../shared/dual-root-docs.ts";
+import { logicalDocFile, readOptionalDoc } from "../shared/logical-scan.ts";
 import { hasDbcTable } from "./shared.ts";
 
 export interface L6CompletionDoc {
@@ -22,6 +24,7 @@ export interface L6CompletionInputs {
 export interface L6CompletionResult {
   totalDocs: number;
   draftDocs: string[];
+  unconfirmedL7PairDocs: string[];
   missingDocIssues: string[];
   missingDocPairArtifacts: string[];
   missingL7DocRefs: string[];
@@ -32,7 +35,14 @@ export interface L6CompletionResult {
   ready: boolean;
 }
 
-const ELIGIBLE_L7_PATH_RE = /^docs\/test-design\/harness\/L7-[^/\\]+\.md$/;
+// L7 test-design の置き場は、旧配置の直下と新配置の L7 dir の 2 形だけ (再帰しない)。
+const GATE_DESIGN_PATH = "dev/docs/governance/gate-design.md";
+const L7_DOC_DIRS = layerFileDirs("docs/test-design/harness", 7);
+const L7_FILE_RE = /^L7-[^/\\]+\.md$/;
+
+function isEligibleL7Path(path: string): boolean {
+  return L7_DOC_DIRS.some((dir) => path.startsWith(dir) && L7_FILE_RE.test(path.slice(dir.length)));
+}
 
 type Frontmatter = Record<string, unknown>;
 
@@ -99,7 +109,7 @@ function l7Body(text: string): string {
 }
 
 function isEligibleL7Doc(doc: L6CompletionDoc): boolean {
-  if (!ELIGIBLE_L7_PATH_RE.test(doc.path) || !/^---\r?\n/.test(doc.text)) return false;
+  if (!isEligibleL7Path(doc.path) || !/^---\r?\n/.test(doc.text)) return false;
   const frontmatter = frontmatterOf(doc.text);
   return frontmatter?.artifact_type === "test_design" && frontmatter.executed_at_layer === "L7";
 }
@@ -138,7 +148,7 @@ export function analyzeL6Completion(inputs: L6CompletionInputs): L6CompletionRes
   const hasExplicitL7Docs = inputs.l7Docs !== undefined;
   const l7Docs = inputs.l7Docs ?? [
     {
-      path: "docs/test-design/harness/L7-unit-test-design.md",
+      path: "dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md",
       text: inputs.l7Text,
     },
   ];
@@ -159,9 +169,7 @@ export function analyzeL6Completion(inputs: L6CompletionInputs): L6CompletionRes
   const missingDocPairArtifacts = inputs.l6Docs
     .filter((doc) => {
       const pairPath = docPairArtifactOf(doc.text);
-      return (
-        pairPath === null || !ELIGIBLE_L7_PATH_RE.test(pairPath) || !eligibleL7Docs.has(pairPath)
-      );
+      return pairPath === null || !isEligibleL7Path(pairPath) || !eligibleL7Docs.has(pairPath);
     })
     .map((doc) => doc.path)
     .sort();
@@ -186,10 +194,19 @@ export function analyzeL6Completion(inputs: L6CompletionInputs): L6CompletionRes
     const pairDoc = eligibleL7Docs.get(pairPath);
     if (pairDoc !== undefined) selectedPairDocs.set(pairPath, pairDoc);
   }
-  const selectedPairStatuses = [...selectedPairDocs.values()].map((doc) =>
-    hasExplicitL7Docs ? frontmatterStatusOf(doc.text) : statusOf(doc.text),
-  );
+  const selectedPairDocStatuses = [...selectedPairDocs.values()].map((doc) => ({
+    fileName: basename(doc.path),
+    status: hasExplicitL7Docs ? frontmatterStatusOf(doc.text) : statusOf(doc.text),
+  }));
+  const selectedPairStatuses = selectedPairDocStatuses.map(({ status }) => status);
   const draftPairDocs = selectedPairStatuses.filter((status) => status !== "confirmed");
+  const unconfirmedL7PairDocs = [
+    ...new Set(
+      selectedPairDocStatuses
+        .filter(({ status }) => status !== "confirmed")
+        .map(({ fileName }) => fileName),
+    ),
+  ].sort();
   const l7Status =
     hasExplicitL7Docs && selectedPairStatuses.length > 0
       ? selectedPairStatuses.every((status) => status === "confirmed")
@@ -219,6 +236,7 @@ export function analyzeL6Completion(inputs: L6CompletionInputs): L6CompletionRes
   return {
     totalDocs: inputs.l6Docs.length,
     draftDocs,
+    unconfirmedL7PairDocs,
     missingDocIssues,
     missingDocPairArtifacts,
     missingL7DocRefs,
@@ -228,6 +246,23 @@ export function analyzeL6Completion(inputs: L6CompletionInputs): L6CompletionRes
     freezeInputReady,
     ready,
   };
+}
+
+/** 実在する L7 の置き場を全て読む。harness の置き場が無い consumer では、解決した root の直下を読む。 */
+function loadL7Docs(repoRoot: string, testDesignRoot: string): L6CompletionDoc[] {
+  const harnessDirs = L7_DOC_DIRS.filter((dir) => existsSync(join(repoRoot, dir)));
+  const dirs = harnessDirs.length > 0 ? harnessDirs : [`${testDesignRoot}/`];
+  const docs = dirs.flatMap((dir) =>
+    (existsSync(join(repoRoot, dir)) ? readdirSync(join(repoRoot, dir)) : [])
+      .filter((name) => L7_FILE_RE.test(name))
+      .map((name) => ({
+        path: `${dir}${name}`,
+        text: readFileSync(join(repoRoot, dir, name), "utf8"),
+      })),
+  );
+  // 新旧の両方に同じ文書があり内容が違えば、ここで例外になる。同じ内容なら、対がどちらを指しても読めるよう両方を残す。
+  unionDualRootDocs(repoRoot, docs);
+  return docs;
 }
 
 export function loadL6CompletionInputs(repoRoot: string): L6CompletionInputs {
@@ -246,22 +281,14 @@ export function loadL6CompletionInputs(repoRoot: string): L6CompletionInputs {
         text,
       };
     });
-  const l7Dir = join(repoRoot, roots.testDesignRoot);
-  const l7Docs = (existsSync(l7Dir) ? readdirSync(l7Dir) : [])
-    .filter((name) => /^L7-.*\.md$/.test(name))
-    .map((name) => {
-      const path = join(l7Dir, name);
-      return { path: `${roots.testDesignRoot}/${name}`, text: readFileSync(path, "utf8") };
-    });
+  const l7Docs = loadL7Docs(repoRoot, roots.testDesignRoot);
   const l7Text = l7Docs.find((doc) => basename(doc.path) === "L7-unit-test-design.md")?.text ?? "";
   return {
     l6Docs,
     l6Plans: [],
     l7Text,
     l7Docs,
-    gateText: existsSync(join(repoRoot, "docs", "governance", "gate-design.md"))
-      ? readFileSync(join(repoRoot, "docs", "governance", "gate-design.md"), "utf8")
-      : "",
+    gateText: readOptionalDoc(repoRoot, GATE_DESIGN_PATH) ?? "",
   };
 }
 
@@ -270,7 +297,7 @@ export function canLoadL6CompletionInputs(repoRoot: string): boolean {
   return (
     existsSync(join(repoRoot, roots.designRoot, "L6-function-design")) &&
     existsSync(join(repoRoot, roots.testDesignRoot)) &&
-    existsSync(join(repoRoot, "docs", "governance", "gate-design.md"))
+    logicalDocFile(repoRoot, GATE_DESIGN_PATH) !== null
   );
 }
 
@@ -281,6 +308,11 @@ export function l6CompletionMessages(result: L6CompletionResult): string[] {
   const messages = [
     `l6-completion — not ready (docs=${result.totalDocs}, draft_docs=${result.draftDocs.length}, l7=${result.l7Status ?? "missing"}, g6=${result.g6Status ?? "missing"})`,
   ];
+  if (result.unconfirmedL7PairDocs.length > 0) {
+    messages.push(
+      `l6-completion — selected L7 pair docs not confirmed: ${result.unconfirmedL7PairDocs.join(", ")}`,
+    );
+  }
   messages.push(
     `l6-completion — freeze-inputs ${result.freezeInputReady ? "OK" : "not ready"} (trace/substance before status flip)`,
   );

@@ -10,9 +10,10 @@ import {
   loadPreviousCodeSizeBaseline,
   loadRenamedCodeFiles,
 } from "../src/lint/code-size-inputs.ts";
+import { c1GovJson, logicalTest } from "./support/placed-repo-path.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
-const BASELINE = "docs/governance/code-size-baseline.json";
+const BASELINE = c1GovJson("code-size-baseline");
 
 function git(root: string, ...args: string[]): string {
   return execFileSync("git", ["-C", root, ...args], {
@@ -219,7 +220,7 @@ describe("code size gate filesystem and git adapter candidate oracles", () => {
 
   it("U-CODESIZE-004(message): reports lines=501/500 through the check messages", () => {
     expect(messagesFor("src/x.ts", lines(501))).toContain("lines=501/500");
-    expect(messagesFor("tests/x.test.ts", lines(501))).toContain("lines=501/500");
+    expect(messagesFor(logicalTest("x.test.ts"), lines(501))).toContain("lines=501/500");
     expect(messagesFor("src/x.ts", lines(500))).not.toContain("code-size-required");
   });
 
@@ -238,7 +239,7 @@ describe("code size gate filesystem and git adapter candidate oracles", () => {
     expect(feature).toContain("beta");
     expect(feature).not.toContain("alpha");
     expect(feature).toContain("src/feature/");
-    expect(feature).toContain("tests/");
+    expect(feature).toContain(logicalTest(""));
     // (b) over by 1: at least one statement, the last one
     const tailMessage = messagesFor(
       "src/feature/y.ts",
@@ -246,9 +247,9 @@ describe("code size gate filesystem and git adapter candidate oracles", () => {
     );
     expect(tailMessage).toContain("tail (5 行)");
     expect(tailMessage).not.toContain("head");
-    // (c) tests: a describe statement is named by its title and only tests/ is suggested
+    // (c) tests: a describe statement is named by its title and only dev/tests/ is suggested
     const describeText = `${statement("filler", limit + 10 - 30)}describe("末尾の題", () => {\n${body(28)}});\n`;
-    const testsMessage = messagesFor("tests/x.test.ts", describeText);
+    const testsMessage = messagesFor(logicalTest("x.test.ts"), describeText);
     expect(testsMessage).toContain("describe: 末尾の題");
     expect(testsMessage).not.toContain("src/");
     // (d) functions over the limit, longest first, anonymous ones by line number

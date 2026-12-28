@@ -1,10 +1,11 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import YAML from "yaml";
 import { checkL8DiscrepancyGateDoctor } from "../src/doctor/process-quality.ts";
 import { FULL_DOCTOR_OUTPUT_IDS } from "../src/doctor/profiles.ts";
+import { logicalName } from "../src/shared/logical-scan.ts";
 import {
   DiscrepancyRegisterUnreadable,
   loadDiscrepancyRegister,
@@ -12,7 +13,7 @@ import {
 import { checkDiscrepancyRegister } from "../src/vmodel-contract/application/discrepancy-register.ts";
 import { type DsrRegister, dsrOk, dsrRow } from "./support/discrepancy-register-fixture.ts";
 
-// L7: docs/test-design/harness/L7-l8-discrepancy-register-test-design.md (#2481)。
+// L7: dev/docs/test-design/harness/L7-unit/L7-l8-discrepancy-register-test-design.md (#2481)。
 // 001〜013 は純関数、014・015 は loader と doctor check。
 
 function run(mutate: (reg: DsrRegister) => void) {
@@ -21,11 +22,14 @@ function run(mutate: (reg: DsrRegister) => void) {
   return checkDiscrepancyRegister(reg);
 }
 
+// 一時 repo は導入先の形なので、台帳は論理名で置く。
+const REGISTER = logicalName("dev/docs/process/l8-discrepancy-register.yaml");
+
 function repoWith(text?: string): string {
   const root = mkdtempSync(join(tmpdir(), "dsr-"));
-  mkdirSync(join(root, "docs", "process"), { recursive: true });
+  mkdirSync(join(root, dirname(REGISTER)), { recursive: true });
   if (text !== undefined) {
-    writeFileSync(join(root, "docs", "process", "l8-discrepancy-register.yaml"), text);
+    writeFileSync(join(root, REGISTER), text);
   }
   return root;
 }
@@ -170,9 +174,9 @@ describe("L8 discrepancy register (loader and doctor)", () => {
   it("CANDIDATE-U-DSR-014: loader reads the register or throws", () => {
     const good = YAML.stringify(dsrOk());
     expect(loadDiscrepancyRegister(repoWith(good))).toEqual(dsrOk());
-    // 他の file (docs/process 配下の別名) だけがある repo では読めない扱いになる (path 固定)。
+    // 他の file (dev/docs/process 配下の別名) だけがある repo では読めない扱いになる (path 固定)。
     const other = repoWith();
-    writeFileSync(join(other, "docs", "process", "other.yaml"), good);
+    writeFileSync(join(other, dirname(REGISTER), "other.yaml"), good);
     expect(() => loadDiscrepancyRegister(other)).toThrow(DiscrepancyRegisterUnreadable);
     expect(() => loadDiscrepancyRegister(repoWith())).toThrow(DiscrepancyRegisterUnreadable);
     expect(() => loadDiscrepancyRegister(repoWith(": : [unclosed"))).toThrow(

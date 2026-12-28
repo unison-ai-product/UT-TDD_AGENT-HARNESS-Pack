@@ -19,8 +19,8 @@ Sources of truth:
 - concept v3.1 section 2.5 and 2.6
 - requirements v1.2 section 1.3, 1.6, 1.8, 6.8.9
 - FR-L1-25
-- `skills/refactoring.md` (旧 `docs/skills/` は ADR-004 訂正で `skills/` へ移行済、PLAN-L7-459 H3)
-- `docs/governance/vmodel-refactor-qa-release-gates.md`
+- `product/parts/skills/refactoring.md` (旧 `docs/skills/` は ADR-004 訂正で `product/parts/skills/` へ移行済、PLAN-L7-459 H3)
+- `dev/docs/governance/vmodel-refactor-qa-release-gates.md`
 - `src/workflow/contracts.ts#assertRefactorInvariant`
 
 ## 1. Entry Contract
@@ -41,7 +41,7 @@ changes a public CLI/API contract, changes `.ut-tdd/` state schema, changes
 to Add-feature, Retrofit, Troubleshoot, or Incident.
 
 ZIP 108 trigger thresholds are part of this entry contract and are kept in
-`docs/governance/vmodel-refactor-qa-release-gates.md`: cyclomatic complexity
+`dev/docs/governance/vmodel-refactor-qa-release-gates.md`: cyclomatic complexity
 over 15 per function, duplicate code over 5%, unit test runtime over 10 minutes,
 or two regressions in the last three changes for the same module. These
 thresholds create Refactor candidates; they do not automatically authorize a
@@ -49,7 +49,7 @@ behaviour change.
 
 These thresholds are Refactor trigger points, not design upper limits. The
 design limits and guidelines live in the section "量・分割・Refactor の目安" of
-`docs/governance/coding-rules.md`; do not copy its values here. Because PLAN
+`dev/docs/governance/coding-rules.md`; do not copy its values here. Because PLAN
 authoring is frozen (#1166), read "PLAN" below as "Refactor Issue and design
 document" for new work; existing PLAN wording is kept as is.
 

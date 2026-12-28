@@ -1,4 +1,5 @@
 import {
+  aggregateSuccessSteps,
   FAIL_FAST_IF_CLASSIFY,
   FAIL_FAST_NEEDS,
   githubExpression,
@@ -13,6 +14,7 @@ import {
 } from "./github-ci-windows-shard.ts";
 
 const FULL = githubExpression("needs.classify.outputs.lane == 'full'");
+export const EARLY_L6_COMPLETION_COMMAND = `node --input-type=module -e 'import { checkL6Completion } from "./src/doctor/process-quality.ts"; const result = checkL6Completion(process.cwd()); for (const message of result.messages) console.log(message); if (!result.ok) process.exitCode = 1;'`;
 const DOC = githubExpression("needs.classify.outputs.lane == 'doc'");
 const ALWAYS = githubExpression("always()");
 const DOC_DOCTOR = "node src/cli.ts doctor --profile source-doc-lane";
@@ -41,9 +43,155 @@ function canonicalPermissions(value: unknown): Record<string, unknown> | null {
   );
 }
 
+/**
+ * harness-check-static は `issues: read` (FR-081)、harness-check-pr-discipline は `statuses: write`
+ * (`harness-policy` status の投稿、#2556 段 A) だけを足す。他の job は job 単位の permissions を持たない。
+ */
+function jobPermissionsValid(name: string, permissions: unknown): boolean {
+  const expected =
+    name === "harness-check-static"
+      ? { contents: "read", issues: "read" }
+      : name === "harness-check-pr-discipline"
+        ? { contents: "read", statuses: "write" }
+        : null;
+  return (
+    expected === null ||
+    JSON.stringify(canonicalPermissions(permissions)) === JSON.stringify(expected)
+  );
+}
+
 const step = (name: string, fields: Record<string, unknown>) => ({ name, ...fields });
 const run = (name: string, command: string, condition?: string) =>
   step(name, { ...(condition ? { if: condition } : {}), run: command });
+
+function sourcePrDisciplineSteps(common: readonly object[]): object[] {
+  return [
+    ...common,
+    step("oracle baseline ratchet (required on every PR)", {
+      if: githubExpression("github.event_name == 'pull_request'"),
+      env: {
+        ORACLE_RATCHET_EVENT_NAME: githubExpression("github.event_name"),
+        ORACLE_RATCHET_MERGE_SHA: githubExpression("github.sha"),
+      },
+      run: "node dev/scripts/oracle-baseline-ratchet.mjs",
+    }),
+    step("branch-type guard (commitlint / poc / hotfix)", {
+      env: {
+        HEAD_REF: githubExpression("github.head_ref || github.ref_name"),
+        BASE_REF: githubExpression("github.base_ref || 'main'"),
+        PR_TITLE: githubExpression(
+          "github.event_name == 'pull_request' && github.event.pull_request.title || ''",
+        ),
+        PR_BODY: githubExpression("github.event.pull_request.body || ''"),
+      },
+      run: `printf '%s\\n' "$PR_BODY" > .ut-tdd-pr-body.txt
+node src/cli.ts github guard --head-ref "$HEAD_REF" --base-ref "$BASE_REF" --pr-title "$PR_TITLE" --pr-body-file .ut-tdd-pr-body.txt`,
+    }),
+    step("design-protection (実装 PR の設計書書き換え拒否、fail-close)", {
+      if: githubExpression("github.event_name == 'pull_request'"),
+      env: { BASE_SHA: `${githubExpression("github.sha")}^1` },
+      run: `node src/cli.ts github design-protection --base "$BASE_SHA" --head "${githubExpression("github.sha")}"`,
+    }),
+    step("privacy scan (email の形、fail-close)", {
+      env: {
+        EVENT_NAME: githubExpression("github.event_name"),
+        BASE_SHA: githubExpression("github.event.pull_request.base.sha"),
+        HEAD_SHA: githubExpression("github.event.pull_request.head.sha"),
+      },
+      run: `node src/cli.ts privacy-scan check --mode tree --fail-close
+if [ "$EVENT_NAME" = "pull_request" ]; then
+  node src/cli.ts privacy-scan check --mode diff --base "$BASE_SHA" --head "$HEAD_SHA" --fail-close
+fi`,
+    }),
+    step("harness-policy (段 A)", {
+      if: githubExpression("github.event_name == 'pull_request'"),
+      env: {
+        GH_TOKEN: githubExpression("github.token"),
+        BASE_SHA: `${githubExpression("github.sha")}^1`,
+        PR_HEAD_SHA: githubExpression("github.event.pull_request.head.sha"),
+        PR_NUMBER: githubExpression("github.event.pull_request.number"),
+      },
+      run: `node dev/scripts/harness-policy-stage-a.mjs --base "$BASE_SHA" --head "${githubExpression("github.sha")}" --pr "$PR_NUMBER" --pr-head-sha "$PR_HEAD_SHA"`,
+    }),
+    ...unitDoneSteps("harness-check-pr-discipline"),
+  ];
+}
+
+function sourceStaticSteps(common: readonly object[]): object[] {
+  return [
+    ...common,
+    run("l6-completion-early", EARLY_L6_COMPLETION_COMMAND, FULL),
+    run("typecheck (tsc --noEmit)", "npm run typecheck", FULL),
+    run(
+      "doc lane checks (readability / rule-drift)",
+      `npm run test:doc-lane -- ${UNIT_REPORT_ARGS}`,
+      DOC,
+    ),
+    unitReportUploadStep("harness-check-static", LINUX_UNIT_REPORT),
+    run("doc lane source doctor", DOC_DOCTOR, DOC),
+    run("lint (biome)", "npm run lint"),
+    step("autofix check (FR-084、読み取り専用・fail-close)", {
+      env: {
+        EVENT_NAME: githubExpression("github.event_name"),
+        PR_BASE_SHA: githubExpression("github.event.pull_request.base.sha"),
+        PUSH_BEFORE_SHA: githubExpression("github.event.before"),
+      },
+      run: `if [ "$EVENT_NAME" = "pull_request" ]; then
+  AUTOFIX_BASE="$PR_BASE_SHA"
+else
+  AUTOFIX_BASE="$PUSH_BEFORE_SHA"
+fi
+node src/cli.ts autofix --check --base "$AUTOFIX_BASE"
+`,
+    }),
+    run(
+      "audit quality (gate findings)",
+      "node src/cli.ts audit quality --include-tests --limit 20",
+      FULL,
+    ),
+    step("roadmap check (FR-081)", {
+      env: { GH_TOKEN: githubExpression("github.token") },
+      run: "node src/cli.ts roadmap check",
+    }),
+    run("derived regenerate check (FR-080)", REGENERATE_CHECK),
+    ...unitDoneSteps("harness-check-static", LINUX_UNIT_REPORT),
+  ];
+}
+
+function sourceLinuxSteps(common: readonly object[]): object[] {
+  return [
+    ...common,
+    run("db rebuild (deterministic projection)", DB_REBUILD, FULL),
+    step("doctor (governance hard gates)", {
+      if: FULL,
+      env: {
+        UT_TDD_DOCTOR_RESULT_FILE: `${githubExpression("runner.temp")}/ut-tdd-doctor-result.json`,
+      },
+      run: 'node src/cli.ts doctor --result-file "$UT_TDD_DOCTOR_RESULT_FILE"',
+    }),
+    step("test — 全回帰 (vitest run)", {
+      if: FULL,
+      env: LINUX_FULL_REGRESSION_ENV,
+      run: `npm run test:vitest-snapshot -- --reporter=default ${UNIT_REPORT_ARGS}`,
+    }),
+    unitReportUploadStep("harness-check-linux", LINUX_UNIT_REPORT),
+    run(
+      "job summary (UT-TDD projection)",
+      'node src/cli.ts github summary >> "$GITHUB_STEP_SUMMARY"',
+      ALWAYS,
+    ),
+    ...harnessLaneEvidenceSteps("linux", "needs.classify.outputs.lane"),
+    ...unitDoneSteps("harness-check-linux", LINUX_UNIT_REPORT),
+    ...aggregateSuccessSteps({
+      aggregate: "windows-lane",
+      slot: "linux",
+      evidenceFile: "lane-evidence.json",
+      successFile: "lane-success.json",
+      writeName: "write Linux harness lane aggregate success marker",
+      uploadName: "upload Linux harness lane aggregate success marker",
+    }),
+  ];
+}
 
 export function sourceLinuxStepManifests(
   common: readonly object[],
@@ -53,108 +201,10 @@ export function sourceLinuxStepManifests(
     classify: [
       ...common,
       step("classify changed files (doc lane vs full, fail-close)", classifyFields),
-      ...harnessLaneEvidenceSteps("linux"),
     ],
-    "harness-check-pr-discipline": [
-      ...common,
-      step("oracle baseline ratchet (required on every PR)", {
-        if: githubExpression("github.event_name == 'pull_request'"),
-        env: {
-          ORACLE_RATCHET_EVENT_NAME: githubExpression("github.event_name"),
-          ORACLE_RATCHET_MERGE_SHA: githubExpression("github.sha"),
-        },
-        run: "node scripts/oracle-baseline-ratchet.mjs",
-      }),
-      step("branch-type guard (commitlint / poc / hotfix)", {
-        env: {
-          HEAD_REF: githubExpression("github.head_ref || github.ref_name"),
-          BASE_REF: githubExpression("github.base_ref || 'main'"),
-          PR_TITLE: githubExpression(
-            "github.event_name == 'pull_request' && github.event.pull_request.title || ''",
-          ),
-          PR_BODY: githubExpression("github.event.pull_request.body || ''"),
-        },
-        run: `printf '%s\\n' "$PR_BODY" > .ut-tdd-pr-body.txt
-node src/cli.ts github guard --head-ref "$HEAD_REF" --base-ref "$BASE_REF" --pr-title "$PR_TITLE" --pr-body-file .ut-tdd-pr-body.txt`,
-      }),
-      step("design-protection (実装 PR の設計書書き換え拒否、fail-close)", {
-        if: githubExpression("github.event_name == 'pull_request'"),
-        env: { BASE_SHA: `${githubExpression("github.sha")}^1` },
-        run: `node src/cli.ts github design-protection --base "$BASE_SHA" --head "${githubExpression("github.sha")}"`,
-      }),
-      step("privacy scan (email の形、fail-close)", {
-        env: {
-          EVENT_NAME: githubExpression("github.event_name"),
-          BASE_SHA: githubExpression("github.event.pull_request.base.sha"),
-          HEAD_SHA: githubExpression("github.event.pull_request.head.sha"),
-        },
-        run: `node src/cli.ts privacy-scan check --mode tree --fail-close
-if [ "$EVENT_NAME" = "pull_request" ]; then
-  node src/cli.ts privacy-scan check --mode diff --base "$BASE_SHA" --head "$HEAD_SHA" --fail-close
-fi`,
-      }),
-      ...unitDoneSteps("harness-check-pr-discipline"),
-    ],
-    "harness-check-static": [
-      ...common,
-      run("typecheck (tsc --noEmit)", "npm run typecheck", FULL),
-      run(
-        "doc lane checks (readability / rule-drift)",
-        `npm run test:doc-lane -- ${UNIT_REPORT_ARGS}`,
-        DOC,
-      ),
-      unitReportUploadStep("harness-check-static", LINUX_UNIT_REPORT),
-      run("doc lane source doctor", DOC_DOCTOR, DOC),
-      run("lint (biome)", "npm run lint"),
-      step("autofix check (FR-084、読み取り専用・fail-close)", {
-        env: {
-          EVENT_NAME: githubExpression("github.event_name"),
-          PR_BASE_SHA: githubExpression("github.event.pull_request.base.sha"),
-          PUSH_BEFORE_SHA: githubExpression("github.event.before"),
-        },
-        run: `if [ "$EVENT_NAME" = "pull_request" ]; then
-  AUTOFIX_BASE="$PR_BASE_SHA"
-else
-  AUTOFIX_BASE="$PUSH_BEFORE_SHA"
-fi
-node src/cli.ts autofix --check --base "$AUTOFIX_BASE"
-`,
-      }),
-      run(
-        "audit quality (gate findings)",
-        "node src/cli.ts audit quality --include-tests --limit 20",
-        FULL,
-      ),
-      step("roadmap check (FR-081)", {
-        env: { GH_TOKEN: githubExpression("github.token") },
-        run: "node src/cli.ts roadmap check",
-      }),
-      run("derived regenerate check (FR-080)", REGENERATE_CHECK),
-      ...unitDoneSteps("harness-check-static", LINUX_UNIT_REPORT),
-    ],
-    "harness-check-linux": [
-      ...common,
-      run("db rebuild (deterministic projection)", DB_REBUILD, FULL),
-      step("doctor (governance hard gates)", {
-        if: FULL,
-        env: {
-          UT_TDD_DOCTOR_RESULT_FILE: `${githubExpression("runner.temp")}/ut-tdd-doctor-result.json`,
-        },
-        run: 'node src/cli.ts doctor --result-file "$UT_TDD_DOCTOR_RESULT_FILE"',
-      }),
-      step("test — 全回帰 (vitest run)", {
-        if: FULL,
-        env: LINUX_FULL_REGRESSION_ENV,
-        run: `npm run test:vitest-snapshot -- --reporter=default ${UNIT_REPORT_ARGS}`,
-      }),
-      unitReportUploadStep("harness-check-linux", LINUX_UNIT_REPORT),
-      run(
-        "job summary (UT-TDD projection)",
-        'node src/cli.ts github summary >> "$GITHUB_STEP_SUMMARY"',
-        ALWAYS,
-      ),
-      ...unitDoneSteps("harness-check-linux", LINUX_UNIT_REPORT),
-    ],
+    "harness-check-pr-discipline": sourcePrDisciplineSteps(common),
+    "harness-check-static": sourceStaticSteps(common),
+    "harness-check-linux": sourceLinuxSteps(common),
   };
 }
 
@@ -347,15 +397,12 @@ export function sourceLinuxPolicyProblems(
     const expectedKeys =
       name === "classify"
         ? ["runs-on", "outputs", "steps"]
-        : name === "harness-check-static"
+        : name === "harness-check-static" || name === "harness-check-pr-discipline"
           ? ["runs-on", "needs", "permissions", "steps"]
           : failFast
             ? ["runs-on", "needs", "steps", "if"]
             : ["runs-on", "needs", "steps"];
-    const permissionsValid =
-      name !== "harness-check-static" ||
-      JSON.stringify(canonicalPermissions(job?.permissions)) ===
-        JSON.stringify({ contents: "read", issues: "read" });
+    const permissionsValid = jobPermissionsValid(name, job?.permissions);
     const steps = input.stepsOf(job);
     if (!job) {
       problems.push({ job: name, reason: "missing_runtime_leg", detail: `jobs.${name}` });

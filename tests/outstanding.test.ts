@@ -7,7 +7,10 @@ import {
   computeOutstandingWork,
   outstandingSummaryLine,
 } from "../src/lint/outstanding.ts";
-import { analyzePlaceholderDeps, loadPlaceholderDepsDocs } from "../src/lint/placeholder-deps.ts";
+import {
+  analyzePlaceholderDeps,
+  loadPlaceholderDepsDocs,
+} from "../src/lint/placeholder-deps.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 // IMP-139: open defer の additive surface 回帰。

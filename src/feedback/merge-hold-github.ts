@@ -30,32 +30,40 @@ function runJson(runGh: ExecFileSync, args: string[]): unknown {
 
 function readIssue(runGh: ExecFileSync, number: number): HoldIssueFact | null {
   try {
-    const parsed = runJson(runGh, ["issue", "view", String(number), "--json", "state,labels"]) as {
-      state?: unknown;
-      labels?: unknown;
-    } | null;
-    const labels = labelNames(parsed?.labels);
-    if (labels === null || (parsed?.state !== "OPEN" && parsed?.state !== "CLOSED")) return null;
-    return { number, state: parsed.state, labels };
+    return parseIssueFact(runJson(runGh, ISSUE_VIEW_ARGS(number)) as never, number);
   } catch {
     return null;
   }
 }
 
-/** PR のラベルと、PR が Closes / Refs する Issue のラベル・state を読む。失敗は unreadable に入れる。 */
-export function readGhHoldFacts(pr: number, runGh: ExecFileSync): HoldFacts {
-  let view: { labels?: unknown; body?: unknown; closingIssuesReferences?: unknown } | null;
-  try {
-    view = runJson(runGh, [
-      "pr",
-      "view",
-      String(pr),
-      "--json",
-      "labels,body,closingIssuesReferences",
-    ]) as typeof view;
-  } catch {
-    return { prLabels: [], issues: [], unreadable: [], labelsReadable: false };
-  }
+type HoldViewJson = {
+  labels?: unknown;
+  body?: unknown;
+  closingIssuesReferences?: unknown;
+} | null;
+
+const UNREADABLE_FACTS: HoldFacts = {
+  prLabels: [],
+  issues: [],
+  unreadable: [],
+  labelsReadable: false,
+};
+
+function parseIssueFact(parsed: { state?: unknown; labels?: unknown } | null, number: number) {
+  const labels = labelNames(parsed?.labels);
+  // 参照番号が PR のとき gh は MERGED を返す。終端状態で OPEN でないので CLOSED と同じに扱う (hold にならない)。
+  const state =
+    parsed?.state === "OPEN"
+      ? "OPEN"
+      : parsed?.state === "CLOSED" || parsed?.state === "MERGED"
+        ? "CLOSED"
+        : null;
+  if (labels === null || state === null) return null;
+  return { number, state, labels } satisfies HoldIssueFact;
+}
+
+/** PR view の JSON から、読むべき Issue 番号を取り出す。形が不正なら読めない事実 (labelsReadable=false)。 */
+function planIssueReads(view: HoldViewJson): { prLabels: string[]; numbers: number[] } | HoldFacts {
   const prLabels = labelNames(view?.labels);
   const closing = Array.isArray(view?.closingIssuesReferences)
     ? (view.closingIssuesReferences as ({ number?: unknown } | null)[])
@@ -73,12 +81,68 @@ export function readGhHoldFacts(pr: number, runGh: ExecFileSync): HoldFacts {
   for (const ref of closing) {
     if (typeof ref?.number === "number") numbers.add(ref.number);
   }
+  return { prLabels, numbers: [...numbers].sort((a, b) => a - b) };
+}
+
+const PR_VIEW_ARGS = (pr: number) => [
+  "pr",
+  "view",
+  String(pr),
+  "--json",
+  "labels,body,closingIssuesReferences",
+];
+const ISSUE_VIEW_ARGS = (number: number) => [
+  "issue",
+  "view",
+  String(number),
+  "--json",
+  "state,labels",
+];
+
+/** PR のラベルと、PR が Closes / Refs する Issue のラベル・state を読む。失敗は unreadable に入れる。 */
+export function readGhHoldFacts(pr: number, runGh: ExecFileSync): HoldFacts {
+  let view: HoldViewJson;
+  try {
+    view = runJson(runGh, PR_VIEW_ARGS(pr)) as HoldViewJson;
+  } catch {
+    return UNREADABLE_FACTS;
+  }
+  const plan = planIssueReads(view);
+  if ("labelsReadable" in plan) return plan;
   const issues: HoldIssueFact[] = [];
   const unreadable: number[] = [];
-  for (const number of [...numbers].sort((a, b) => a - b)) {
+  for (const number of plan.numbers) {
     const issue = readIssue(runGh, number);
     if (issue === null) unreadable.push(number);
     else issues.push(issue);
   }
-  return { prLabels, issues, unreadable, labelsReadable: true };
+  return { prLabels: plan.prLabels, issues, unreadable, labelsReadable: true };
+}
+
+/** `readGhHoldFacts` の非同期版 (実体の gh 実行は gh-command.ts の runGh)。判定は同じ。 */
+export async function readGhHoldFactsAsync(
+  pr: number,
+  runGhAsync: (args: readonly string[]) => Promise<string>,
+): Promise<HoldFacts> {
+  let view: HoldViewJson;
+  try {
+    view = JSON.parse(await runGhAsync(PR_VIEW_ARGS(pr))) as HoldViewJson;
+  } catch {
+    return UNREADABLE_FACTS;
+  }
+  const plan = planIssueReads(view);
+  if ("labelsReadable" in plan) return plan;
+  const issues: HoldIssueFact[] = [];
+  const unreadable: number[] = [];
+  for (const number of plan.numbers) {
+    let issue: HoldIssueFact | null;
+    try {
+      issue = parseIssueFact(JSON.parse(await runGhAsync(ISSUE_VIEW_ARGS(number))), number);
+    } catch {
+      issue = null;
+    }
+    if (issue === null) unreadable.push(number);
+    else issues.push(issue);
+  }
+  return { prLabels: plan.prLabels, issues, unreadable, labelsReadable: true };
 }

@@ -396,8 +396,8 @@ export function assertNodeSliceAdmitted(input: NodeSliceAdmissionInput): SliceAd
 export const admitSlice = admitNodeSlice;
 export const verifyNodeSliceAdmission = admitNodeSlice;
 
-// This is deliberately a closed, historical input set.  It is not another
-// trust root and it is never accepted by the normal D0/F0a registry route.
+// Closed historical input set: not another trust root, never accepted by the normal D0/F0a registry
+// route. Paths are joined so the restructure codemod keeps the old layout these commits had (#2868).
 export const LEGACY_D0_SOURCE_HEAD = "8b339ec75dffd72ef4701431305065986e01b2ea";
 export const LEGACY_D0_MERGE_COMMIT = "f38974da31eb243f53c7cae392a3108a1db765dd";
 export const LEGACY_D0_INTEGRITY_DIGEST =
@@ -557,7 +557,7 @@ const LEGACY_F0A_GIT_ROWS: readonly LegacyGitRow[] = [
     content_digest: "sha256:de95274175f588a95f91bb0e9bb7492c0abc5d833b29791926c49ac97a22f04d",
   },
   {
-    path: "docs/governance/repository-structure.md",
+    path: ["docs", "governance", "repository-structure.md"].join("/"),
     blob_oid: "c1942b0b76f734d44c2beba60ca3bcea3f62b031",
     content_digest: "sha256:62453b2b3a5592f23499d032b380fbecd46b140d44d05b8cc2cad6f2ddd67052",
   },
@@ -577,12 +577,12 @@ const LEGACY_F0A_GIT_ROWS: readonly LegacyGitRow[] = [
     content_digest: "sha256:be0d7443bfa88696d37dfc4894f5bcfd4c0fea281f88fe97885e294ee8cc8311",
   },
   {
-    path: "tests/hook-native-launcher.test.ts",
+    path: ["tests", "hook-native-launcher.test.ts"].join("/"),
     blob_oid: "1841c944a0339d3b948650fb17d04a03cf2e3904",
     content_digest: "sha256:6a3a6632049882252e1d04671367ddd3892616a90fd987d76698f8fe4e85f060",
   },
   {
-    path: "tests/toolchain-pin.test.ts",
+    path: ["tests", "toolchain-pin.test.ts"].join("/"),
     blob_oid: "67d3c84e5870b2b226d97843a3df3d267390ba0a",
     content_digest: "sha256:4d8b6aade2879d54d9f36574462a4d164d5348b91a3cdddc8db1b92e8a4f3211",
   },
@@ -625,7 +625,7 @@ function legacyD0Records(repoRoot: string): LegacyD0Record[] {
     source = JSON.parse(
       gitBytes(repoRoot, [
         `show`,
-        `${LEGACY_D0_MERGE_COMMIT}:docs/governance/plan-admission-receipts.json`,
+        `${LEGACY_D0_MERGE_COMMIT}:${["docs", "governance", "plan-admission-receipts.json"].join("/")}`,
       ]).toString("utf8"),
     ) as { records?: unknown[] };
   } catch {

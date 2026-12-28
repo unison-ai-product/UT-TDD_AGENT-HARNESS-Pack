@@ -56,11 +56,8 @@ V-model / TDD ガバナンス、`doctor`、ハンドオーバー、provider ア�
 2. 入れたいリポジトリで、次を実行します (Windows の PowerShell でもそのまま使えるように、1 行で書いています)。`<consumer anchor>` には、その版の release notes にある consumer anchor (`sha256:...`) を入れてください。
 
 ```sh
-echo ".ut-tdd/" >> .git/info/exclude   # runtime の状態を git の差分に出さない
 node <フォルダ>/<版>.ut-tdd.mjs setup --solo --consumer-runtime-release <フォルダ> --expected-consumer-digest <consumer anchor>
 ```
-
-Windows PowerShell では、1 行目の代わりに `Add-Content -Encoding ascii .git/info/exclude ".ut-tdd/"` を使ってください (`>>` だと UTF-16 で書き込まれ、git が読めません)。
 
 setup は、asset の SHA-256 が consumer anchor と一致することを確かめてから、runtime を `.ut-tdd/` に入れます。
 一致しなければ (`consumer_runtime_anchor_mismatch`)、何も書かずに止まります。
@@ -80,16 +77,16 @@ setup の再実行は**非破壊**です。あなたが所有するファイル�
 
 > [!WARNING]
 > 最新の canary 版には、次の既知の制約があります。版ごとの変更点と解消状況は、各版の release notes を見てください。
-> - release asset から入れた環境では、`ut-tdd status` の更新通知が動きません。`update: check skipped (harness package.json unreadable)` と表示されます ([#867](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/867))。
-> - 一度入れた runtime を、新しい版の asset で上書き (その場で更新) することはできません。setup が `consumer_runtime_update_unsupported` で止まり、元の版のまま残ります ([#930](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/930))。新しい版へ移るには、[新しい clone へ入れ直す手順](docs/reference/setup-guide.md#新しい-clone-へ入れ直す手順) に従ってください。
+> - release asset から入れた環境では、`ut-tdd status` の更新通知が動きません。`update: check skipped (no canonical remote (package.json repository missing and harness root has no .git))` と表示されます (`release_tag` を持たない旧い配布物、canary.14 / 15 などでは `update: check skipped (harness version unknown)`) ([#867](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/867))。
+> - その場での版上げは main root で行います。linked worktree は旧版のまま残るので、`setup --worktree <path> --update` で切り替えます。専用の rollback command と、切り替え後の自動の rollback はありません ([#481](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/481))。手で戻す手順は [セットアップガイド §3](docs/reference/setup-guide.md#戻し方) にあります。
 > - hybrid (Claude と Codex の併用) では、相手ランタイムの返事が、対話中のセッションに自動では届きません (Pack の Issue #13)。送る側は、返事を書いたあとに `ut-tdd memory add --notify-claude ...` で知らせてください (導入先の `AGENTS.md` にも同じ案内が入ります)。受け取る側が自分で気づく仕組みは、まだありません ([#1970](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1970))。
-> - 記録用 hook の所要時間が長い環境があります (Pack の Issue #12)。hook の上限は 30 秒に上げ、SessionStart の処理は軽くしました ([#1938](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1938))。ただし、hook の中身の軽量化は途中です ([#1057](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1057))。負荷の高い環境では、まだ上限を超えて cancel されることがあります。
+> - 記録用 hook の所要時間が長い環境があります (Pack の Issue #12)。hook の上限は 60 秒です。ただし、hook の中身の軽量化は途中です ([#1057](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1057))。負荷の高い環境では、まだ上限を超えて cancel されることがあります。
 
 ## 🔄 バージョン更新
 
 新しい版は、Pack の [Releases](https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS-Pack/releases) で公開します。変更点は、各版の release notes に書きます。
 新しい版を知るには、GitHub で Pack リポジトリを **Watch → Custom → Releases** に設定してください。公開したときに通知が届きます。
-その場での更新はできないため、新しい版へは入れ直します (上の「いまの版の制約」を見てください)。
+導入済みの runtime は、main root で新しい版の asset の setup を流すと、その場で版上げできます。手順、版上げの前に保存するもの、戻し方は [セットアップガイド §3](docs/reference/setup-guide.md#3-新しい版への対応) にあります。
 
 ## 🐞 バグ報告
 
@@ -128,7 +125,6 @@ setup の再実行は**非破壊**です。あなたが所有するファイル�
 | `ut-tdd task classify --text "…"` | タスク難易度の分類 |
 | `ut-tdd skill suggest --text "…"` | 自由記述に対するスキル提案 |
 | `ut-tdd team suggest --task "…"` | チーム起動要否の判定 |
-| `ut-tdd team run --definition <yaml>` | チーム launch plan の構築 / 実行 |
 | `ut-tdd codex --role <role> --task "…"` / `ut-tdd claude …` | provider 委譲 (worker / reviewer)。`--execute` で実 CLI 起動、既定は dry-run |
 | `ut-tdd route eval --signal <signal>` | signal を mode / 推奨コマンドへ routing |
 | `ut-tdd handover` | ハンドオーバー (機械 + 明示) の生成 |
@@ -186,7 +182,7 @@ AI には、ありがちな悪癖があります。UT-TDD Agent Harness は、�
 
 設計の降下(左腕)とテストの上昇(右腕)が **pair-freeze** で1対1に対応します。
 
-設計の降下 (L0 要求から L7 実装まで) と、テストの上昇 (L8 結合から L14 運用検証まで) が対応します。図は下の「図の元 (mermaid)」にあります。
+設計の降下 (L0 要求から L7 実装まで) と、テストの上昇 (L8 as-built 仕様書から L14 運用検証まで) が対応します。図は下の「図の元 (mermaid)」にあります。
 
 ### 駆動モデル
 
@@ -207,7 +203,7 @@ AI には、ありがちな悪癖があります。UT-TDD Agent Harness は、�
   <img src="docs/reference/readme-assets/team-light.svg" alt="task から team suggest、se (Codex)、tl (Claude)、qa、harness.db へ作業が流れる図" width="100%">
 </picture>
 
-`team suggest` が trivial / simple と判定したタスクは単独の agent で、standard 以上は `team run` で se (Codex が実装) → tl (Claude がクロスレビュー) → qa (検証) の順に流します。
+`team suggest` が trivial / simple と判定したタスクは単独の agent で、standard 以上は `ut-tdd codex|claude --role` で se (Codex が実装) → tl (Claude がクロスレビュー) → qa (検証) の順に流します。
 
 worker と reviewer を**別 provider**(Codex ↔ Claude)に割り当て、同一モデルによる自己承認を防ぎます。
 
@@ -243,10 +239,11 @@ flowchart TB
 
 ```mermaid
 flowchart TB
-    L0["L0 企画"]:::d --> L1["L1 要求"]:::d --> L3["L3 要件"]:::d --> L46["L4–L6 設計"]:::d --> L7["L7 実装"]:::impl --> L89["L8–L9 結合 / システム試験"]:::t --> L1012["L10–L12 受入 / 本番"]:::t --> L1314["L13–L14 運用検証"]:::t
+    L0["L0 企画"]:::d --> L1["L1 要求"]:::d --> L3["L3 要件"]:::d --> L46["L4–L6 設計"]:::d --> L7["L7 実装"]:::impl --> L89["L8 as-built / L9–L10 結合・システム試験"]:::t --> L1012["L11–L12 UX 検証・受入"]:::t --> L1314["L13–L14 運用検証"]:::t
     L0 -. pair-freeze .-> L1314
-    L1 -. pair .-> L1012
-    L3 -. pair .-> L89
+    L1 -. pair .-> L1314
+    L3 -. pair .-> L1012
+    L46 -. pair .-> L89
     L46 -. pair .-> L7
 
     classDef d fill:#1d4ed8,stroke:#93c5fd,color:#fff;
@@ -258,7 +255,7 @@ flowchart TB
 flowchart LR
     T([task]) --> S{{team suggest}}
     S -->|trivial / simple| Z["single agent"]:::single
-    S -->|standard / complex / critical| R["team run"]:::run
+    S -->|standard / complex / critical| R["codex / claude --role"]:::run
     R --> SE["👷 se · Codex<br/>(実装)"]:::codex
     SE -->|serialize_after| TL["🔎 tl · Claude<br/>(クロスレビュー)"]:::claude
     TL --> QA["✅ qa<br/>(検証)"]:::qa
@@ -277,7 +274,7 @@ flowchart LR
 
 ## 🔧 開発者向け: ハーネス自体を開発するとき
 
-ここから先は、ハーネス自体を開発・検証する人向けです。source 開発 repo の checkout 上では、`node src/cli.ts <command>` または `scripts/ut-tdd <command>` で直接実行します。
+ここから先は、ハーネス自体を開発・検証する人向けです。source 開発 repo の checkout 上では、`node src/cli.ts <command>` で直接実行します。
 
 ### コマンド早見表 (source 開発者向け)
 
@@ -288,7 +285,7 @@ flowchart LR
 | `ut-tdd distribution sync-pack --repo-dir <Pack checkout>` | 既存 Pack checkout へ clean artifact set だけを同期 (余剰ファイルは `--prune-local` 明示時のみ削除) |
 | `ut-tdd distribution package --out .ut-tdd/release` | clean 配布 tarball / sha256 / manifest をローカル生成 (署名・公開は外部承認が必要) |
 
-Pack 反映は source 開発 repo から直接 push しません。`sync-pack` は Pack checkout へファイルをコピーし、`git status` / `commit` / `push` の次コマンドを表示するだけです。`docs/plans`、`docs/design`、`docs/test-design`、`.ut-tdd`、dogfood 監査 doc、runtime DB、開発 UI は Pack artifact に入りません。`docs/skills/*` は Pack では root `skills/*` に写像されます。
+Pack 反映は source 開発 repo から直接 push しません。`sync-pack` は Pack checkout へファイルをコピーし、`git status` / `commit` / `push` の次コマンドを表示するだけです。`docs/plans`、`docs/design`、`docs/test-design`、`.ut-tdd`、dogfood 監査 doc、runtime DB、開発 UI は Pack artifact に入りません。source の `product/parts/skills/*` は、Pack では root の `skills/*` に入ります。
 
 <details>
 <summary><b>ハーネス自体を開発・検証するとき (Pack checkout)</b></summary>
@@ -324,17 +321,10 @@ full `doctor` (フラグなし) は、対象 repository に UT-TDD の設計 doc
 <br>
 
 ```sh
-scripts/ut-tdd doctor
-scripts/ut-tdd db rebuild --json
-scripts/ut-tdd telemetry scan --json
-scripts/ut-tdd team suggest --task "production security schema migration" --mode hybrid --json
-scripts/ut-tdd team run --definition .ut-tdd/teams/team.yaml --mode hybrid --json
-```
-
-`--execute` は、provider CLI を実際に起動すべきときだけ使います:
-
-```sh
-scripts/ut-tdd team run --definition .ut-tdd/teams/team.yaml --mode hybrid --execute
+node src/cli.ts doctor
+node src/cli.ts db rebuild --json
+node src/cli.ts telemetry scan --json
+node src/cli.ts team suggest --task "production security schema migration" --mode hybrid --json
 ```
 
 </details>
@@ -373,10 +363,10 @@ members:
 
 <br>
 
-タスクの出所が自由記述テキストのときは、`team run` の前に `team suggest` を使います:
+タスクの出所が自由記述テキストのときは、委譲の前に `team suggest` を使います:
 
 ```sh
-scripts/ut-tdd team suggest --task "subagent runtime adapter refactor" --json
+node src/cli.ts team suggest --task "subagent runtime adapter refactor" --json
 ```
 
 ポリシーは決定論的です:
@@ -387,7 +377,7 @@ scripts/ut-tdd team suggest --task "subagent runtime adapter refactor" --json
 - `hybrid` 以外のモードでは `should_launch=false` と `trigger="unavailable"` を返します。ハーネスはクロス provider レビューを黙って偽装しません。
 - `complex` と `critical` の推奨では、レビュアー作業を実装の後ろに直列化します。`critical` ではさらに QA 検証者を追加します。
 
-返される `definition` は `.ut-tdd/teams/<name>.yaml` として保存するか、`team run` が使うのと同じスキーマに渡せます。
+返される `definition` は助言です。実際の委譲は `ut-tdd codex --role <role>` / `ut-tdd claude --role <role>` で行います (`team run` と team 定義の保存・実行経路は退役しました)。
 
 </details>
 
@@ -448,7 +438,7 @@ npm run test:db
 npm run test:cli
 npm run test
 npm run test:node-fallback
-scripts/ut-tdd doctor
+node src/cli.ts doctor
 ```
 
 **ヒント**: plan やドキュメントの変更後に `.ut-tdd/harness.db` が古くなっている場合、`doctor` は失敗する想定です。

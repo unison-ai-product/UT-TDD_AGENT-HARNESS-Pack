@@ -1,6 +1,6 @@
 /**
  * Privacy scan (issue #1391): pure judgement over already-loaded units.
- * Contract: docs/design/harness/L6-function-design/privacy-scan.md (§3 email shape and
+ * Contract: dev/docs/design/harness/L6-function-design/privacy-scan.md (§3 email shape and
  * exclusions, §4 denylist, §6 baseline, §7 findings, §8 closed output vocabulary).
  * No filesystem, git, or environment access lives here (see privacy-scan-inputs.ts).
  */

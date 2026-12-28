@@ -1,0 +1,114 @@
+{
+  "schema_version": "g8-integration-evidence-v1",
+  "gate": "G8",
+  "profile": "consumer-integration-minimum",
+  "plan_id": "PLAN-CONSUMER-01",
+  "selected_it_ids": [
+    "IT-CONSUMER-01",
+    "IT-CONSUMER-02",
+    "IT-CONSUMER-03",
+    "IT-CONSUMER-04",
+    "IT-CONSUMER-05",
+    "IT-CONSUMER-06"
+  ],
+  "mandatory_it_ids": [
+    "IT-CONSUMER-01",
+    "IT-CONSUMER-02",
+    "IT-CONSUMER-03",
+    "IT-CONSUMER-04",
+    "IT-CONSUMER-05",
+    "IT-CONSUMER-06"
+  ],
+  "deferred_it_ids": [],
+  "commands": [
+    {
+      "command_id": "cmd-consumer-integration",
+      "command": "node tests/consumer-integration-check.mjs",
+      "runner": "node",
+      "scope": "consumer fixture",
+      "exit_code": 0,
+      "evidence_path": "tests/fixtures/g8-consumer/command-output.txt",
+      "output_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "it_ids": [
+        "IT-CONSUMER-01",
+        "IT-CONSUMER-02",
+        "IT-CONSUMER-03",
+        "IT-CONSUMER-04",
+        "IT-CONSUMER-05",
+        "IT-CONSUMER-06"
+      ]
+    }
+  ],
+  "coverage": [
+    {
+      "it_id": "IT-CONSUMER-01",
+      "status": "passed",
+      "evidence_paths": [
+        "tests/fixtures/g8-consumer/integration-results.txt"
+      ],
+      "command_ids": [
+        "cmd-consumer-integration"
+      ]
+    },
+    {
+      "it_id": "IT-CONSUMER-02",
+      "status": "passed",
+      "evidence_paths": [
+        "tests/fixtures/g8-consumer/integration-results.txt"
+      ],
+      "command_ids": [
+        "cmd-consumer-integration"
+      ]
+    },
+    {
+      "it_id": "IT-CONSUMER-03",
+      "status": "passed",
+      "evidence_paths": [
+        "tests/fixtures/g8-consumer/integration-results.txt"
+      ],
+      "command_ids": [
+        "cmd-consumer-integration"
+      ]
+    },
+    {
+      "it_id": "IT-CONSUMER-04",
+      "status": "passed",
+      "evidence_paths": [
+        "tests/fixtures/g8-consumer/integration-results.txt"
+      ],
+      "command_ids": [
+        "cmd-consumer-integration"
+      ]
+    },
+    {
+      "it_id": "IT-CONSUMER-05",
+      "status": "passed",
+      "evidence_paths": [
+        "tests/fixtures/g8-consumer/integration-results.txt"
+      ],
+      "command_ids": [
+        "cmd-consumer-integration"
+      ]
+    },
+    {
+      "it_id": "IT-CONSUMER-06",
+      "status": "passed",
+      "evidence_paths": [
+        "tests/fixtures/g8-consumer/integration-results.txt"
+      ],
+      "command_ids": [
+        "cmd-consumer-integration"
+      ]
+    }
+  ],
+  "exit_criteria": {
+    "all_mandatory_passed": true,
+    "failed_mandatory_count": 0,
+    "stale_defer_count": 0,
+    "doctor_check": "g8-integration-workflow"
+  },
+  "artifacts": {
+    "integration_manifest": ".ut-tdd/evidence/g8-integration/ok.json",
+    "integration_results": "tests/fixtures/g8-consumer/integration-results.txt"
+  }
+}

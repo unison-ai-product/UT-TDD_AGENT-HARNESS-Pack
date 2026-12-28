@@ -2,8 +2,8 @@
  * setup — ut-tdd setup solo/team。参加規模を検出 → solo(0-A)/team(0-B) を提案 →
  * 人間確認 → 確定 phase を記録 → phase 別の GitHub 設定を出し分け生成。
  *
- * 設計 (①): docs/design/harness/L6-function-design/setup-solo-team.md (PLAN-L6-05 add-design)。
- * テスト設計 (③): docs/test-design/harness/L7-unit-test-design.md §1.7 U-SETUP-001〜007。
+ * 設計 (①): dev/docs/design/harness/L6-function-design/setup-solo-team.md (PLAN-L6-05 add-design)。
+ * テスト設計 (③): dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md §1.7 U-SETUP-001〜007。
  * PLAN: PLAN-L7-03-setup-solo-team (add-impl)。
  *
  * セキュリティ不変条件 (CLAUDE.md エスカレーション境界):
@@ -28,8 +28,14 @@ import {
   type Confirm,
   type GhRunner,
 } from "./branch-protection.ts";
-import { preserveConsumerCiPins } from "./consumer-ci-pins.ts";
+import {
+  CONSUMER_CI_WORKFLOW_PATH,
+  type ConsumerCiPins,
+  preserveConsumerCiPins,
+  updateConsumerCiPins,
+} from "./consumer-ci-pins.ts";
 import { replayCanary7ClaudeGuardMigration } from "./consumer-claude-guard-migration.ts";
+import { mergeHarnessHooks } from "./consumer-hook-merge.ts";
 import { isConsumerLocalRuntimeAdmission } from "./consumer-local-runtime-admission.ts";
 import {
   buildConsumerNodeRuntimeBundle,
@@ -39,6 +45,7 @@ import {
   installConsumerNodeRuntimeOnFilesystem,
   renderConsumerNodeWrapper,
 } from "./consumer-node-runtime.ts";
+import { omitRemovedFiles } from "./consumer-removed-files.ts";
 import type {
   ConsumerRuntimeReleaseInstallInput,
   ConsumerRuntimeReleaseInstallResult,
@@ -55,7 +62,6 @@ import {
   createSetupConsumerRuntimeInput,
   ensureConsumerRuntimeReplayForSetup as ensureReplayForSetup,
   parseConsumerRuntimeReceipt,
-  readCommittedConsumerRuntimePrior,
   recordSchemaOptions,
   sameCanonicalSetupPath,
 } from "./consumer-runtime-install.ts";
@@ -80,16 +86,12 @@ export {
   AUTHORING_TEMPLATE_INVENTORY,
   type AuthoringArtifactSetValidation,
   type AuthoringInventoryValidation,
-  type AuthoringProjectionError,
-  type AuthoringProjectionResult,
   type AuthoringTemplateFamily,
   type AuthoringTemplateInventoryEntry,
   authoringArtifactPath,
   authoringInventoryRequiredPaths,
   authoringSourcePath,
   isAuthoringArtifactPath,
-  projectTrackedTeamBlob,
-  type TrackedGitBlob,
   validateAuthoringArtifactSet,
   validateAuthoringTemplateInventory,
 } from "./authoring-template-inventory.ts";
@@ -243,10 +245,13 @@ export {
 import type { EnsureHooksPathResult } from "../git/hooks-path.ts";
 import {
   embeddedSkillAssets,
-  ensureSkillAssetsIgnored,
+  ensureRuntimeStateIgnored,
   materializeSkillAssets,
 } from "../shared/embedded-skills.ts";
 import { readRegularFileSync } from "../shared/fs.ts";
+import { isConsumerRuntimeUntouched } from "./consumer-runtime-failure.ts";
+import { readActiveConsumerRuntime } from "./consumer-runtime-recovery.ts";
+import { captureRuntimeTree, restoreRuntimeTree } from "./runtime-tree-snapshot.ts";
 import { BUILTIN_GITHUB_TEMPLATES, COMMON_FILES, type TemplateSet } from "./templates.ts";
 
 export type { Confirm, GhRunner };
@@ -307,6 +312,8 @@ export interface SetupArgs {
   enableGitHooks?: boolean;
   teams?: TeamSlugs;
   consumerRuntime?: SetupConsumerRuntimeInput;
+  /** Release から導入したときの版と digest。生成 CI に同じ版を入れさせる。 */
+  consumerCiPins?: ConsumerCiPins;
 }
 
 /** Consumer-side composition for a verified, offline Pack Release runtime. */
@@ -339,13 +346,30 @@ export async function installConsumerRuntimeRelease(
     tag: release.tag,
     generationId: generation.generation_id,
   });
-  const prior = hasActiveConsumerRuntime(runtimeRoot)
-    ? readCommittedConsumerRuntimePrior({ consumerRoot, runtimeRoot })
-    : undefined;
+  const installed = {
+    consumerRoot,
+    releaseDirectory: input.releaseDirectory,
+    releaseId: aggregate.plan.releaseId,
+    tag: input.tag,
+    expectedConsumerDigest: input.expectedConsumerDigest,
+    executingModulePath: input.executingModulePath,
+    expectedPin: createConsumerRuntimePin({
+      releaseId: aggregate.plan.releaseId,
+      artifactSetDigest: generation.artifact_digest,
+      compiledEsmDigest: generation.compiled_esm_digest,
+      entryPath: input.executingModulePath,
+    }),
+  };
+  const { fault } = input;
+  const ciPins = { version: input.tag, digest: input.expectedConsumerDigest };
+  const refreshFiles = (): string[] =>
+    input.setupDeps ? refreshGeneratedFiles(input.setupDeps(), ciPins) : [];
+  const { prior, rebuild } = readActiveConsumerRuntime({
+    ...{ consumerRoot, runtimeRoot, operationId },
+    productId: release.product_id,
+  });
   if (prior) {
     const previous = prior.bundle.identity;
-    if (previous.product_id !== release.product_id)
-      throw new Error("consumer_runtime_receipt_mismatch");
     if (previous.release_id === aggregate.plan.releaseId) {
       if (
         previous.artifact_set_digest !== generation.artifact_digest ||
@@ -356,24 +380,15 @@ export async function installConsumerRuntimeRelease(
       const replay = { runtimeRoot, generationId: previous.generation_id, operationId };
       ensureReplayForSetup(recordSchemaOptions(input), replay);
       if (input.runtimeOnly) ensureConsumerRuntimeLauncher(consumerRoot);
-      if (!input.expectedPin && !input.isLinkedWorktree)
-        replayCanary7ClaudeGuardMigration(consumerRoot);
-      return cacheAlreadyInstalledRuntime({
-        consumerRoot,
-        releaseDirectory: input.releaseDirectory,
-        releaseId: aggregate.plan.releaseId,
-        tag: input.tag,
-        expectedConsumerDigest: input.expectedConsumerDigest,
-        executingModulePath: input.executingModulePath,
-        expectedPin: createConsumerRuntimePin({
-          releaseId: aggregate.plan.releaseId,
-          artifactSetDigest: generation.artifact_digest,
-          compiledEsmDigest: generation.compiled_esm_digest,
-          entryPath: input.executingModulePath,
-        }),
-      });
+      let written: readonly string[] = [];
+      if (!input.expectedPin && !input.isLinkedWorktree) {
+        const migrated = replayCanary7ClaudeGuardMigration(consumerRoot);
+        written = [...new Set([...migrated, ...refreshFiles()])];
+      }
+      const existingRuntime = cacheAlreadyInstalledRuntime(installed);
+      return written.length > 0 ? { ...existingRuntime, written } : existingRuntime;
     }
-    if (input.expectedPin || input.isLinkedWorktree)
+    if ((input.expectedPin || input.isLinkedWorktree) && !input.updateWorktree)
       throw new Error("consumer_runtime_update_unsupported");
   }
 
@@ -382,6 +397,7 @@ export async function installConsumerRuntimeRelease(
     consumerRoot,
     runtimeRoot,
     operationId,
+    attempt: rebuild?.attempt,
     releaseId: aggregate.plan.releaseId,
     sourceRevision: release.source_revision,
     materializerVersion: release.materializer_version,
@@ -403,38 +419,41 @@ export async function installConsumerRuntimeRelease(
     admission,
     compiledEsm: compiledEsmBytes,
     nodeBootstrapReceipt: receiptBytes,
-    ...(prior ? { prior } : {}),
+    ...(prior ? { prior } : { rebuild }),
     ...recordSchemaOptions(input),
   });
   return completeConsumerRuntimeInstallation({
-    consumerRoot,
-    releaseDirectory: input.releaseDirectory,
-    releaseId: aggregate.plan.releaseId,
-    tag: input.tag,
-    expectedConsumerDigest: input.expectedConsumerDigest,
-    executingModulePath: input.executingModulePath,
-    expectedPin: createConsumerRuntimePin({
-      releaseId: aggregate.plan.releaseId,
-      artifactSetDigest: generation.artifact_digest,
-      compiledEsmDigest: generation.compiled_esm_digest,
-      entryPath: input.executingModulePath,
-    }),
+    ...installed,
     setup: () => {
-      if (prior) return updateConsumerRuntimeOnly(runtimeInput, consumerRoot, input.fault);
+      if (prior && !input.updateWorktree)
+        return updateConsumerRuntimeOnly(runtimeInput, consumerRoot, { fault, refreshFiles });
       if (input.runtimeOnly)
         return installConsumerRuntimeOnly(runtimeInput, consumerRoot, input.fault);
       if (!input.setupDeps) throw new Error("consumer_runtime_setup_dependencies_missing");
-      return runSetupAsync(
+      return installThroughSetup(
+        consumerRoot,
         {
           phase: "0-A",
           dryRun: false,
           applyBranchProtection: false,
           consumerRuntime: runtimeInput,
+          consumerCiPins: ciPins,
         },
         input.setupDeps(),
       );
     },
   });
+}
+
+/** 初回導入と作り直しでも、commit 済みの古い hook を移す。移さないと 1 回目の doctor が赤になる。 */
+async function installThroughSetup(
+  consumerRoot: string,
+  args: SetupArgs,
+  deps: SetupDeps,
+): Promise<SetupResult> {
+  const result = await runSetupAsync(args, deps);
+  const migrated = replayCanary7ClaudeGuardMigration(consumerRoot);
+  return { ...result, written: [...new Set([...result.written, ...migrated])] };
 }
 
 export const setupConsumerWorktreeRuntime = (
@@ -450,10 +469,6 @@ export const setupConsumerWorktreeRuntime = (
         }),
     }),
   );
-
-function hasActiveConsumerRuntime(runtimeRoot: string): boolean {
-  return existsSync(join(runtimeRoot, "activation", "active.json"));
-}
 
 function assertLauncherCompatible(
   prior: { readonly bundle: ConsumerNodeRuntimeBundle; readonly history: Uint8Array },
@@ -530,6 +545,7 @@ export async function installConsumerRuntimeFromSetup(
       if (input.verifySealedAggregate) input.verifySealedAggregate();
     },
     ...recordSchemaOptions(input),
+    rebuild: input.rebuild,
   });
   return { bundle, result };
 }
@@ -733,12 +749,45 @@ export function emitSetup(plan: SetupPlan, templates: TemplateSet, deps: SetupDe
       // confirm は isInteractive 時のみ (nodeConfirm の blocking readSync が、stdin が開いたまま
       // 無音の非対話環境 (CI runner / tool shell) で無限待ちになる)。非対話は既存保護 = skip が
       // 既定 (非破壊導入の invariant、PLAN-L7-361)。
-      if (deps.isInteractive !== true) continue;
-      if (!deps.confirm(`${r.path} は既存です。上書きしますか？`)) continue;
+      if (deps.isInteractive !== true || !deps.confirm(`${r.path} は既存です。上書きしますか？`)) {
+        const merged = mergeHarnessHooks(r.path, existing, r.content);
+        if (merged !== null) {
+          deps.writeText(abs, merged);
+          written.push(r.path);
+        }
+        continue;
+      }
     }
     deps.writeText(abs, preserveConsumerCiPins(r.path, existing, r.content));
     written.push(r.path);
   }
+  return written;
+}
+
+/** skill assets を書き、`.gitignore` の管理範囲を更新する。`.gitignore` を書いたら true。 */
+function writeSkillAssets(deps: SetupDeps): boolean {
+  materializeSkillAssets(deps.repoRoot, embeddedSkillAssets());
+  const path = join(deps.repoRoot, GITIGNORE_PATH);
+  const existing = deps.readText(path);
+  const next = ensureRuntimeStateIgnored(existing);
+  if (next === existing) return false;
+  deps.writeText(path, next);
+  return true;
+}
+
+/**
+ * 版上げ後に、同じ版の CI が新しい checkout で行う setup と同じ生成物を main root にも書く。
+ * 利用者のファイルは非対話の setup と同じ規則で残す (管理ブロックの中と、無いファイルだけを書く)。
+ */
+function refreshGeneratedFiles(deps: SetupDeps, ciPins: ConsumerCiPins): string[] {
+  const newWorkflow = deps.readText(join(deps.repoRoot, CONSUMER_CI_WORKFLOW_PATH)) === null;
+  const written = emitSetup(planSetup("0-A", { dryRun: false }), deps.templates, {
+    ...deps,
+    isInteractive: false,
+  });
+  for (const path of updateConsumerCiPins(deps, ciPins, newWorkflow))
+    if (!written.includes(path)) written.push(path);
+  if (writeSkillAssets(deps)) written.push(GITIGNORE_PATH);
   return written;
 }
 
@@ -812,19 +861,14 @@ export function runSetup(args: SetupArgs, deps: SetupDeps): SetupResult {
   if (!args.dryRun) {
     recordSetupState({ phase, decidedAt: deps.now(), decidedBy, signals: scale }, deps);
   }
-  const plan = planSetup(phase, { teams: args.teams, dryRun: args.dryRun });
+  const newWorkflow = deps.readText(join(deps.repoRoot, CONSUMER_CI_WORKFLOW_PATH)) === null;
+  const planned = planSetup(phase, { teams: args.teams, dryRun: args.dryRun });
+  const { plan, notices: removedNotices } = omitRemovedFiles(planned, deps, projectIdentity);
   const emitted = emitSetup(plan, deps.templates, deps);
-  const ignoreWritten = !args.dryRun
-    ? (() => {
-        materializeSkillAssets(deps.repoRoot, embeddedSkillAssets());
-        const path = join(deps.repoRoot, GITIGNORE_PATH);
-        const existing = deps.readText(path);
-        const next = ensureSkillAssetsIgnored(existing);
-        if (next === existing) return false;
-        deps.writeText(path, next);
-        return true;
-      })()
-    : false;
+  if (!args.dryRun && args.consumerCiPins)
+    for (const path of updateConsumerCiPins(deps, args.consumerCiPins, newWorkflow))
+      if (!emitted.includes(path)) emitted.push(path);
+  const ignoreWritten = !args.dryRun && writeSkillAssets(deps);
   const written =
     projectIdentity?.ok && projectIdentity.created ? [projectIdentity.path, ...emitted] : emitted;
   if (ignoreWritten) written.push(GITIGNORE_PATH);
@@ -832,6 +876,7 @@ export function runSetup(args: SetupArgs, deps: SetupDeps): SetupResult {
     ? { applied: false, reason: "dry-run" }
     : applyBranchProtection(plan, deps, { apply: args.applyBranchProtection });
   const notices = [
+    ...removedNotices,
     "commitlint の依存は consumer 側で選択して導入してください: npm install --save-dev @commitlint/cli @commitlint/config-conventional",
   ];
   if (deps.readText(join(deps.repoRoot, "commitlint.config.js")) !== null) {
@@ -882,6 +927,7 @@ export async function runSetupAsync(args: SetupArgs, deps: SetupDeps): Promise<S
     const result = runSetup(args, deps);
     return { ...result, consumerRuntime };
   } catch (error) {
+    if (isConsumerRuntimeUntouched(error)) throw error;
     let setupRestoreError: unknown;
     let runtimeRestoreError: unknown;
     try {
@@ -946,11 +992,6 @@ type SetupSnapshot = {
   readonly files: ReadonlyMap<string, SetupFileSnapshot>;
   readonly directories: ReadonlyMap<string, SetupDirectorySnapshot>;
 };
-type RuntimeTreeEntry =
-  | { readonly kind: "directory"; readonly mode: number }
-  | { readonly kind: "file"; readonly bytes: Buffer; readonly mode: number };
-type RuntimeTreeSnapshot = { readonly entries: ReadonlyMap<string, RuntimeTreeEntry> } | null;
-
 function setupTargetPaths(): readonly string[] {
   const paths = new Set<string>([PROJECT_IDENTITY_PATH, STATE_PATH, GITIGNORE_PATH]);
   for (const phase of ["0-A", "0-B"] as const)
@@ -1003,68 +1044,6 @@ function restoreSetupFiles(snapshot: SetupSnapshot): void {
     mkdirSync(path, { recursive: true });
     chmodSync(path, value.mode ?? 0o755);
   }
-}
-
-function captureRuntimeTree(root: string): RuntimeTreeSnapshot {
-  if (!existsSync(root)) return null;
-  const rootStat = statSync(root);
-  if (!rootStat.isDirectory()) throw new Error("consumer_runtime_setup_snapshot");
-  const entries = new Map<string, RuntimeTreeEntry>();
-  entries.set("", { kind: "directory", mode: rootStat.mode & 0o777 });
-  const visit = (path: string, relativePath: string): void => {
-    for (const name of readdirSync(path)) {
-      const child = join(path, name);
-      const childRelative = join(relativePath, name);
-      const file = readRegularFileSync(child);
-      if (file.kind === "file") {
-        entries.set(childRelative, { kind: "file", bytes: file.bytes, mode: file.mode });
-        continue;
-      }
-      const stat = statSync(child);
-      if (!stat.isDirectory()) throw new Error("consumer_runtime_setup_snapshot");
-      entries.set(childRelative, { kind: "directory", mode: stat.mode & 0o777 });
-      visit(child, childRelative);
-    }
-  };
-  visit(root, "");
-  return { entries };
-}
-
-function restoreRuntimeTree(root: string, snapshot: RuntimeTreeSnapshot): void {
-  makeRuntimeTreeWritable(root);
-  rmSync(root, { recursive: true, force: true });
-  if (snapshot === null) return;
-  // Recreate the topology writable first. Sealed bundle directories are
-  // intentionally read-only (0555); applying those modes before restoring
-  // their files makes the rollback fail on POSIX.
-  mkdirSync(root, { recursive: true, mode: 0o755 });
-  for (const [relativePath, value] of [...snapshot.entries.entries()]
-    .filter(([path, entry]) => path !== "" && entry.kind === "directory")
-    .sort(([left], [right]) => left.length - right.length)) {
-    if (value.kind !== "directory") continue;
-    const path = join(root, relativePath);
-    mkdirSync(path, { recursive: false, mode: 0o755 });
-  }
-  for (const [relativePath, value] of snapshot.entries) {
-    if (value.kind !== "file") continue;
-    const path = join(root, relativePath);
-    mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, value.bytes, { mode: value.mode });
-    chmodSync(path, value.mode);
-  }
-  for (const [relativePath, value] of snapshot.entries) {
-    if (value.kind !== "directory") continue;
-    chmodSync(join(root, relativePath), value.mode);
-  }
-}
-
-function makeRuntimeTreeWritable(path: string): void {
-  if (!existsSync(path)) return;
-  const stat = statSync(path);
-  if (stat.isDirectory()) {
-    chmodSync(path, 0o755);
-    for (const name of readdirSync(path)) makeRuntimeTreeWritable(join(path, name));
-  } else if (stat.isFile()) chmodSync(path, 0o644);
 }
 
 // ── node 実 deps (real I/O / gh / confirm / templates) ──────────────────────

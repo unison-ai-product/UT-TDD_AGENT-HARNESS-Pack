@@ -7,9 +7,11 @@
  * `review-custody.ts` の domain に置く。CLI surface (`src/cli.ts`) は D2 の所有なので
  * 触らない。
  */
+
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "../github/gh-command.ts";
+import { isReviewFamily } from "../shared/review-family.ts";
 import { createGhAttestationVerifier } from "./adapters/gh-attestation-verifier.ts";
 import {
   admitReviewCustody,
@@ -103,8 +105,8 @@ function requestIdentity(input: {
   headSha: string;
 }): ReviewRequestIdentity {
   const authorFamily = requireText({ env: input.env, name: "UT_TDD_CUSTODY_AUTHOR_FAMILY" });
-  if (authorFamily !== "claude" && authorFamily !== "codex") {
-    throw new Error("UT_TDD_CUSTODY_AUTHOR_FAMILY must be claude or codex");
+  if (!isReviewFamily(authorFamily)) {
+    throw new Error("UT_TDD_CUSTODY_AUTHOR_FAMILY must be codex, claude, or gemini");
   }
   return {
     schemaVersion: "review-request/v1",
@@ -123,11 +125,11 @@ function draftFromEnvironment(input: {
   const reviewerFamily = requireText({ env, name: "UT_TDD_CUSTODY_REVIEWER_FAMILY" });
   const authorFamily = requireText({ env, name: "UT_TDD_CUSTODY_AUTHOR_FAMILY" });
   const verdict = requireText({ env, name: "UT_TDD_CUSTODY_VERDICT" });
-  if (reviewerFamily !== "claude" && reviewerFamily !== "codex") {
-    throw new Error("UT_TDD_CUSTODY_REVIEWER_FAMILY must be claude or codex");
+  if (!isReviewFamily(reviewerFamily)) {
+    throw new Error("UT_TDD_CUSTODY_REVIEWER_FAMILY must be codex, claude, or gemini");
   }
-  if (authorFamily !== "claude" && authorFamily !== "codex") {
-    throw new Error("UT_TDD_CUSTODY_AUTHOR_FAMILY must be claude or codex");
+  if (!isReviewFamily(authorFamily)) {
+    throw new Error("UT_TDD_CUSTODY_AUTHOR_FAMILY must be codex, claude, or gemini");
   }
   if (verdict !== "PASS" && verdict !== "PASS-WEAK" && verdict !== "FLAG") {
     throw new Error("UT_TDD_CUSTODY_VERDICT must be PASS, PASS-WEAK, or FLAG");

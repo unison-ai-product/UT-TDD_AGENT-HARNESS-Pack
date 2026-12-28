@@ -45,6 +45,7 @@ interface CheckResult {
   classification: "implementation" | "non-implementation" | "unknown";
   implementationPaths: string[];
   violations: Violation[];
+  restructure?: { reasons: { code: string }[] };
   error?: { code: string; detail: string };
 }
 
@@ -228,7 +229,7 @@ describe("design-protection contract Red", () => {
 
   it("U-DPROT-006: scripts-only change もimplementationに分類する", async () => {
     const api = await loadGate();
-    expect(api.classifyPullRequestChanges([{ kind: "modified", path: "scripts/b.sh" }])).toBe(
+    expect(api.classifyPullRequestChanges([{ kind: "modified", path: "dev/scripts/b.sh" }])).toBe(
       "implementation",
     );
     const result = await api.checkDesignProtection({
@@ -236,7 +237,7 @@ describe("design-protection contract Red", () => {
       headRef: "head",
       git: new FakeGit(
         diffFor([
-          { kind: "modified", path: "scripts/b.sh" },
+          { kind: "modified", path: "dev/scripts/b.sh" },
           { kind: "modified", path: "docs/design/harness/x.md" },
         ]),
       ),
@@ -268,8 +269,8 @@ describe("design-protection contract Red", () => {
       { kind: "modified", path: "docs/design/harness/x.md" },
       { kind: "modified", path: "docs/test-design/harness/y.md" },
       { kind: "deleted", path: "docs/design/harness/old.md" },
-      { kind: "added", path: "tests/z.test.ts" },
-      { kind: "modified", path: "tests/existing.test.ts" },
+      { kind: "added", path: "dev/tests/z.test.ts" },
+      { kind: "modified", path: "dev/tests/existing.test.ts" },
     ]);
     expect(result).toMatchObject({
       ok: true,
@@ -423,22 +424,21 @@ describe("design-protection contract Red", () => {
       const violationPaths = result.violations.map((violation) => violation.path);
       expect(violationPaths).toEqual(sorted(violationPaths));
 
-      const plainRun = runCli(root, [
-        "github",
-        "design-protection",
-        "--base",
-        base,
-        "--head",
-        head,
+      const plain = runCli(root, ["github", "design-protection", "--base", base, "--head", head]);
+      expect(plain.error?.message ?? "", "production CLI must start").toBe("");
+      expect(plain.status).toBe(1);
+      const lines = plain.stdout.trim().split(/\r?\n/);
+      // 再編の定数 (RESTRUCTURE_MOVE_PIN) に値があるときだけ、JSON の理由と同じ数の理由行が増える。
+      const reasons = lines.filter((line) => line.startsWith("  [restructure-"));
+      expect(reasons).toHaveLength(result.restructure?.reasons.length ?? 0);
+      // 出力の全行を照合する。重複・欠落・未知の行はどれも失敗にする。
+      const violationLines = result.violations.map(({ code, path }) => `  [${code}] ${path}`);
+      expect(lines).toEqual([
+        "design-protection: BLOCK",
+        ...violationLines,
+        ...reasons,
+        "  設計書の変更は別 PR に分割してください。",
       ]);
-      expect(plainRun.error?.message ?? "", "production CLI must start").toBe("");
-      expect(plainRun.status).toBe(1);
-      expect(plainRun.stdout).toContain("design-protection: BLOCK");
-      expect(plainRun.stdout).toContain("protected-modified");
-      expect(plainRun.stdout).toContain("protected-deleted");
-      expect(plainRun.stdout).toContain("protected-renamed");
-      expect(plainRun.stdout).toContain("別 PR");
-      expect(plainRun.stdout.trim().split(/\r?\n/)).toHaveLength(5);
     } finally {
       removeRepo(root);
     }
@@ -769,7 +769,7 @@ describe("design-protection contract Red", () => {
         code: "implementation-moved-out",
       },
       {
-        change: { kind: "renamed", from: "scripts/b.sh", path: "tools/b.sh" },
+        change: { kind: "renamed", from: "dev/scripts/b.sh", path: "tools/b.sh" },
         code: "implementation-moved-out",
       },
       { change: { kind: "renamed", from: "src/a.ts", path: "src/sub/a.ts" } },

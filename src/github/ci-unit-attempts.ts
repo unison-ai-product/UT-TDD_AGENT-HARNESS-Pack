@@ -1,6 +1,6 @@
 // #2524: 失敗したジョブだけの再実行 (partial rerun) で、再実行しなかった単位の証跡をどの attempt から読むか。
-// 契約: docs/design/harness/L6-function-design/ci-unit-selection.md §13「失敗したジョブだけの再実行と attempt の解決」。
-// 純関数で、ファイル・git・時刻を読まない。I/O は ci-unit-selection-run.ts (読む側) と scripts/ci-unit-done.mjs (書く側) が担う。
+// 契約: dev/docs/design/harness/L6-function-design/ci-unit-selection.md §13「失敗したジョブだけの再実行と attempt の解決」。
+// 純関数で、ファイル・git・時刻を読まない。I/O は ci-unit-selection-run.ts (読む側) と dev/scripts/ci-unit-done.mjs (書く側) が担う。
 // 完了印 (`unit-done-*`) は、そのジョブが全 step を成功で終えた attempt の証跡である。権限を足さずに (jobs API を読まずに)、
 // 完了印と §5 の `needs` で、単位ごとに受け入れてよい attempt を証明する。
 import { createHash } from "node:crypto";

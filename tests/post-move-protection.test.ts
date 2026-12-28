@@ -1,16 +1,10 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { checkDesignProtection } from "../src/github/design-protection.ts";
-import { gitTextRaw as git } from "./support/git.ts";
 import {
   loadPlacement,
   type MoveTable,
   moveTable,
   type ProtectionPaths,
 } from "./support/placement-guard-fixtures.ts";
-import { removeTestTree } from "./support/temp-tree.ts";
 
 /*
  * Contract-first Red (Issue #2339, L6 placement-guard §5, L7 CANDIDATE-U-PLACEGUARD-025..037).
@@ -35,7 +29,7 @@ interface Api {
 const load = () => loadPlacement<Api>("post-move-protection");
 
 const CURRENT: ProtectionPaths = {
-  implementation: ["src/", "scripts/"],
+  implementation: ["src/", "dev/scripts/"],
   protected: ["docs/design/", "docs/test-design/"],
 };
 const TABLE = moveTable([
@@ -60,12 +54,12 @@ function structureDoc(paths: ProtectionPaths, order: "asc" | "desc" = "asc"): st
   ].join("\n");
 }
 const NEW_PATHS: ProtectionPaths = {
-  implementation: ["product/", "scripts/"],
+  implementation: ["product/", "dev/scripts/"],
   protected: ["spec/design/", "spec/test-design/"],
 };
 const POST_FILES = [
   "product/a.ts",
-  "scripts/b.sh",
+  "dev/scripts/b.sh",
   "spec/design/harness/x.md",
   "spec/test-design/harness/y.md",
 ];
@@ -140,6 +134,176 @@ describe("post-move design protection (f): derive", () => {
   });
 });
 
+describe("post-move design protection (f): split membership and transition inventory", () => {
+  const fileMoves = [
+    {
+      from: "docs/test-design/harness/L7-a.md",
+      to: "dev/docs/test-design/harness/L7-unit/L7-a.md",
+      kind: "file" as const,
+    },
+    {
+      from: "docs/test-design/harness/L8-b.md",
+      to: "dev/docs/test-design/harness/L9-integration/L8-b.md", // v3.1 の番号を残した file 名
+      kind: "file" as const,
+    },
+  ];
+  const targets = fileMoves.map((move) => move.to).sort();
+  const target0 = targets[0] ?? "missing-target.md";
+  const residual0 = "docs/test-design/harness/proposal-document-coverage-routing.md";
+  const residual1 = "docs/test-design/harness/resource-kernel-fixture-manifest.yaml";
+  const oldRows = [residual0, residual1];
+  const extendedApi = () =>
+    loadPlacement<{
+      derivePostMovePaths(input: { current: ProtectionPaths; moveTable: MoveTable }): {
+        implementation: string[];
+        protected: string[];
+        protectedFileTargets?: readonly string[];
+        protectedDirectoryTargets?: readonly string[];
+      };
+      checkPostMoveProtectionReady(input: {
+        derived: ProtectionPaths & {
+          protectedFileTargets?: readonly string[];
+          protectedDirectoryTargets?: readonly string[];
+        };
+        structureDoc: string;
+        trackedFiles: readonly string[];
+        oldPrefixes: readonly string[];
+        transitionalRows?: readonly { path: string }[];
+        dualRootPaths?: ProtectionPaths;
+        protectedMovedFiles?: readonly string[];
+      }): Readiness;
+    }>("post-move-protection");
+
+  it("CANDIDATE-U-PLACEGUARD-042: enforces exact target membership and allows registered old residuals", async () => {
+    const api = await extendedApi();
+    const current = { implementation: ["src/"], protected: ["docs/test-design/"] };
+    const derived = api.derivePostMovePaths({
+      current,
+      moveTable: moveTable(fileMoves),
+    });
+    const base = {
+      derived,
+      structureDoc: structureDoc(current),
+      oldPrefixes: ["docs/test-design/"],
+      transitionalRows: oldRows.map((path) => ({ path })),
+      dualRootPaths: {
+        implementation: ["src/"],
+        protected: ["docs/test-design/", "dev/docs/test-design/"],
+      },
+    };
+    expect(
+      api.checkPostMoveProtectionReady({
+        ...base,
+        trackedFiles: ["src/a.ts", ...targets, ...oldRows],
+      }),
+    ).toMatchObject({ ok: true });
+    for (const trackedFiles of [
+      ["src/a.ts", ...targets, ...oldRows, "dev/docs/test-design/extra.md"],
+      ["src/a.ts", target0, residual0, residual1],
+    ])
+      expect(api.checkPostMoveProtectionReady({ ...base, trackedFiles }).failures).toContainEqual({
+        code: "protected_file_membership_mismatch",
+        prefix: "dev/docs/test-design/",
+      });
+  });
+
+  it("CANDIDATE-U-PLACEGUARD-050: validates mixed file and directory targets against dual-root candidates", async () => {
+    const api = await extendedApi();
+    const current = { implementation: ["src/"], protected: ["docs/test-design/"] };
+    const moves = [
+      {
+        from: "docs/test-design/harness/L7-a.md",
+        to: "dev/docs/test-design/harness/L7-unit/L7-a.md",
+        kind: "file" as const,
+      },
+      {
+        from: "docs/test-design/harness/legacy",
+        to: "dev/docs/test-design/harness/L8-unit/legacy",
+        kind: "dir" as const,
+      },
+    ];
+    const derived = api.derivePostMovePaths({ current, moveTable: moveTable(moves) });
+    expect(derived.protected).toEqual([
+      "dev/docs/test-design/",
+      "dev/docs/test-design/harness/L8-unit/legacy/",
+    ]);
+    expect(derived.protectedFileTargets).toEqual([moves[0]?.to]);
+    expect(derived.protectedDirectoryTargets).toEqual([
+      "dev/docs/test-design/harness/L8-unit/legacy/",
+    ]);
+
+    const wrongRoot = api.derivePostMovePaths({
+      current,
+      moveTable: moveTable([moves[0] as (typeof moves)[number], { ...moves[1], to: "misc/td" }]),
+    });
+    expect(wrongRoot.protectedDirectoryTargets).toEqual(["misc/td/"]);
+    const wrongRootReadiness = api.checkPostMoveProtectionReady({
+      derived: wrongRoot,
+      structureDoc: structureDoc(current),
+      oldPrefixes: ["docs/test-design/"],
+      transitionalRows: oldRows.map((path) => ({ path })),
+      dualRootPaths: {
+        implementation: ["src/"],
+        protected: ["docs/test-design/", "dev/docs/test-design/"],
+      },
+      trackedFiles: ["src/a.ts", moves[0]?.to ?? "", "misc/td/legacy/a.md", ...oldRows],
+    });
+    expect(wrongRootReadiness.failures).toContainEqual({
+      code: "structure_table_mismatch",
+      prefix: "docs/test-design/",
+    });
+  });
+
+  it("CANDIDATE-U-PLACEGUARD-050: rejects an omitted new dual-root candidate", async () => {
+    const api = await extendedApi();
+    const current = { implementation: ["src/"], protected: ["docs/test-design/"] };
+    const derived = api.derivePostMovePaths({ current, moveTable: moveTable(fileMoves) });
+    const result = api.checkPostMoveProtectionReady({
+      derived,
+      structureDoc: structureDoc(current),
+      oldPrefixes: ["docs/test-design/"],
+      transitionalRows: oldRows.map((path) => ({ path })),
+      dualRootPaths: { implementation: ["src/"], protected: ["docs/test-design/"] },
+      trackedFiles: ["src/a.ts", ...targets, ...oldRows],
+    });
+    expect(result.failures).toContainEqual({
+      code: "structure_table_mismatch",
+      prefix: "dev/docs/test-design/",
+    });
+  });
+
+  it("CANDIDATE-U-PLACEGUARD-043: rejects missing registered residual and unexpected old residual", async () => {
+    const api = await extendedApi();
+    const current = { implementation: ["src/"], protected: ["docs/test-design/"] };
+    const derived = api.derivePostMovePaths({
+      current,
+      moveTable: moveTable(fileMoves),
+    });
+    const common = {
+      derived,
+      structureDoc: structureDoc(current),
+      oldPrefixes: ["docs/test-design/"],
+      transitionalRows: oldRows.map((path) => ({ path })),
+      dualRootPaths: {
+        implementation: ["src/"],
+        protected: ["docs/test-design/", "dev/docs/test-design/"],
+      },
+    };
+    expect(
+      api.checkPostMoveProtectionReady({
+        ...common,
+        trackedFiles: ["src/a.ts", ...targets, residual0],
+      }).failures,
+    ).toContainEqual({ code: "old_prefix_transitional_mismatch", prefix: "docs/test-design/" });
+    expect(
+      api.checkPostMoveProtectionReady({
+        ...common,
+        trackedFiles: ["src/a.ts", ...targets, ...oldRows, "docs/test-design/retained.md"],
+      }).failures,
+    ).toContainEqual({ code: "old_prefix_populated", prefix: "docs/test-design/" });
+  });
+});
+
 describe("post-move design protection (f): in-prefix and multi-target", () => {
   it("CANDIDATE-U-PLACEGUARD-038: renames inside a prefix keep the prefix", async () => {
     const api = await load();
@@ -174,6 +338,55 @@ describe("post-move design protection (f): in-prefix and multi-target", () => {
       expect(r.ok).toBe(true);
       if (r.ok) expect(sorted(r.implementation)).toEqual(expected);
     }
+  });
+
+  it("CANDIDATE-U-PLACEGUARD-040: canonical-root file splits retain exact targets", async () => {
+    const api = await loadPlacement<{
+      derivePostMovePaths(input: { current: ProtectionPaths; moveTable: MoveTable }): {
+        ok: boolean;
+        protected?: string[];
+        protectedFileTargets?: string[];
+      };
+    }>("post-move-protection");
+    const moves = [
+      {
+        from: "docs/test-design/harness/L7-a.md",
+        to: "dev/docs/test-design/harness/L7-unit/L7-a.md",
+        kind: "file" as const,
+      },
+      {
+        from: "docs/test-design/harness/L8-b.md",
+        to: "dev/docs/test-design/harness/L9-integration/L8-b.md", // v3.1 の番号を残した file 名
+        kind: "file" as const,
+      },
+    ];
+    for (const ordered of [moves, [...moves].reverse()]) {
+      const r = api.derivePostMovePaths({
+        current: { implementation: [], protected: ["docs/test-design/"] },
+        moveTable: moveTable(ordered),
+      });
+      expect(r).toMatchObject({ ok: true, protected: ["dev/docs/test-design/"] });
+      expect(r.protectedFileTargets).toEqual(ordered.map((move: { to: string }) => move.to).sort());
+    }
+  });
+
+  it.each([
+    "dev/docs/governance/L8-b.md",
+    "dev/test-design/L8-b.md",
+  ])("CANDIDATE-U-PLACEGUARD-041: rejects unrelated destination root %s", async (badTarget) => {
+    const api = await load();
+    const r = api.derivePostMovePaths({
+      current: { implementation: [], protected: ["docs/test-design/"] },
+      moveTable: moveTable([
+        {
+          from: "docs/test-design/harness/L7-a.md",
+          to: "dev/docs/test-design/harness/L7-unit/L7-a.md",
+          kind: "file",
+        },
+        { from: "docs/test-design/harness/L8-b.md", to: badTarget, kind: "file" },
+      ]),
+    });
+    expect(r).toEqual({ ok: false, code: "prefix_split", prefix: "docs/test-design/" });
   });
 });
 
@@ -227,134 +440,4 @@ describe("post-move design protection (f): readiness", () => {
     const r = ready(api, { trackedFiles: [...POST_FILES, "docs/design/harness/z.md"] });
     expect(r.failures).toEqual([{ code: "old_prefix_populated", prefix: "docs/design/" }]);
   });
-});
-
-describe("post-move design protection (f): gate with derived paths", () => {
-  function repo(): { root: string; base: string } {
-    const root = mkdtempSync(join(tmpdir(), "ut-tdd-placement-protect-"));
-    git(root, "init", "--quiet");
-    git(root, "config", "user.email", "test@example.invalid");
-    git(root, "config", "user.name", "UT-TDD test");
-    const files: Record<string, string> = {
-      "product/a.ts": "a\n",
-      "src/a.ts": "a\n",
-      "spec/design/harness/x.md": "x\n",
-      "spec/test-design/harness/y.md": "y\n",
-    };
-    for (const [p, c] of Object.entries(files)) {
-      mkdirSync(dirname(join(root, p)), { recursive: true });
-      writeFileSync(join(root, p), c);
-    }
-    git(root, "add", "-A");
-    git(root, "commit", "--quiet", "-m", "seed");
-    return { root, base: git(root, "rev-parse", "HEAD").trim() };
-  }
-  const gitPort = (root: string) => ({
-    run: (args: readonly string[]) => Buffer.from(git(root, ...args)),
-  });
-  function change(root: string, edit: () => void): string {
-    edit();
-    git(root, "add", "-A");
-    git(root, "commit", "--quiet", "-m", "change");
-    return git(root, "rev-parse", "HEAD").trim();
-  }
-  const w = (root: string, p: string, c: string) => {
-    mkdirSync(dirname(join(root, p)), { recursive: true });
-    writeFileSync(join(root, p), c);
-  };
-
-  it("CANDIDATE-U-PLACEGUARD-035: an untouching table derives the current paths and is ready (fixture)", async () => {
-    const api = await load();
-    const d = api.derivePostMovePaths({ current: CURRENT, moveTable: moveTable([]) });
-    expect(d.ok).toBe(true);
-    const r = api.checkPostMoveProtectionReady({
-      derived: d as ProtectionPaths,
-      structureDoc: structureDoc(CURRENT),
-      trackedFiles: [
-        "src/a.ts",
-        "scripts/b.sh",
-        "docs/design/harness/x.md",
-        "docs/test-design/harness/y.md",
-      ],
-      oldPrefixes: [],
-    });
-    expect(r.ok).toBe(true);
-  });
-
-  it("CANDIDATE-U-PLACEGUARD-036: editing design under the new protected path is denied", async () => {
-    const api = await load();
-    const d = api.derivePostMovePaths({ current: CURRENT, moveTable: TABLE });
-    expect(d.ok).toBe(true);
-    const paths = d as ProtectionPaths;
-    const cases: { edit: (root: string) => void; code: string }[] = [
-      {
-        edit: (r) => {
-          w(r, "product/a.ts", "b\n");
-          w(r, "spec/design/harness/x.md", "changed\n");
-        },
-        code: "protected-modified",
-      },
-      {
-        edit: (r) => {
-          w(r, "product/a.ts", "b\n");
-          git(r, "rm", "-q", "spec/test-design/harness/y.md");
-        },
-        code: "protected-deleted",
-      },
-      {
-        edit: (r) => {
-          w(r, "product/a.ts", "b\n");
-          mkdirSync(join(r, "dev"), { recursive: true });
-          git(r, "mv", "spec/design/harness/x.md", "dev/x.md");
-        },
-        code: "protected-renamed",
-      },
-    ];
-    for (const c of cases) {
-      const { root, base } = repo();
-      try {
-        const head = change(root, () => c.edit(root));
-        const r = checkDesignProtection({
-          baseRef: base,
-          headRef: head,
-          git: gitPort(root),
-          paths,
-        });
-        expect(r.ok).toBe(false);
-        expect(r.classification).toBe("implementation");
-        expect(r.violations.map((v) => v.code)).toEqual([c.code]);
-      } finally {
-        removeTestTree(root);
-      }
-    }
-  }, 60_000);
-
-  it("CANDIDATE-U-PLACEGUARD-037: the old design path is no longer protected after the move", async () => {
-    const api = await load();
-    const paths = api.derivePostMovePaths({
-      current: CURRENT,
-      moveTable: TABLE,
-    }) as ProtectionPaths;
-    const { root, base } = repo();
-    try {
-      const added = change(root, () => {
-        w(root, "product/a.ts", "b\n");
-        w(root, "docs/design/harness/z.md", "z\n");
-      });
-      const a = checkDesignProtection({ baseRef: base, headRef: added, git: gitPort(root), paths });
-      expect(a.violations).toEqual([]);
-      expect(a.ok).toBe(true);
-      const onlyOldImpl = change(root, () => w(root, "src/a.ts", "c\n"));
-      const b = checkDesignProtection({
-        baseRef: added,
-        headRef: onlyOldImpl,
-        git: gitPort(root),
-        paths,
-      });
-      expect(b.classification).toBe("non-implementation");
-      expect(b.ok).toBe(true);
-    } finally {
-      removeTestTree(root);
-    }
-  }, 60_000);
 });

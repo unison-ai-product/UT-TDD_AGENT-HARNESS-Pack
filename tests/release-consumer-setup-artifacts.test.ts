@@ -198,6 +198,23 @@ describe("U-RCDEV PR-3: generated setup artifacts", () => {
     expect(hasGateRunsTable(root)).toBe(true);
   });
 
+  it("B01: a fresh clone stays clean after setup reruns on the committed output", () => {
+    const root = fixture();
+    writeFileSync(join(root, ".git", "info", "exclude"), "/.test-bin/\n", "utf8");
+    expect(setup(root).status).toBe(0);
+    execFileSync("git", ["add", "-A"], { cwd: root });
+    execFileSync("git", ["commit", "-qm", "chore: add harness"], { cwd: root });
+    const clone = join(root, ".test-bin", "clone");
+    execFileSync("git", ["-c", "core.autocrlf=false", "clone", "-q", root, clone]);
+    execFileSync("git", ["remote", "set-url", "origin", "https://github.com/example/probe.git"], {
+      cwd: clone,
+    });
+
+    expect(setup(clone).status).toBe(0);
+    const status = execFileSync("git", ["status", "--porcelain"], { cwd: clone, encoding: "utf8" });
+    expect(status).toBe("");
+  });
+
   it("CANDIDATE-U-RCDEV-017: generated and source-mirrored workflow guards consumer npm checks", () => {
     const root = fixture();
     const generated = setup(root);

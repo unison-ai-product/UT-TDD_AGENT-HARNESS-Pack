@@ -13,8 +13,8 @@ import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 // CodeQL js/incomplete-multi-character-sanitization (#2527) の回帰 fence。
 // isBlankMarkdownCell が、除去結果が新たに作る comment/tag や comment 内の `>` を取り違えないことを固定する。
-const L8_DOC = "docs/test-design/harness/L8-integration-test-design.md";
-const L5_DOC = "docs/design/harness/L5-detailed-design/resource-kernel-wire-custody.md";
+const L8_DOC = "dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md";
+const L5_DOC = "dev/docs/design/harness/L5-detailed-design/resource-kernel-wire-custody.md";
 
 function loadRepoRows() {
   const root = headSnapshotRoot();

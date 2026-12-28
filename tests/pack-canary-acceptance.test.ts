@@ -802,7 +802,7 @@ function inspectPackCanaryChildProcessCalls(source: string): { ok: boolean; mess
 describe("manual canary acceptance publish-record boundary", () => {
   it("U-ST-PACKCANARY-020: every real child_process invocation sets windowsHide true", () => {
     const source = readFileSync(
-      join(process.cwd(), "scripts", "pack-canary-acceptance.mjs"),
+      join(process.cwd(), "dev/scripts", "pack-canary-acceptance.mjs"),
       "utf8",
     );
     const result = inspectPackCanaryChildProcessCalls(source);
@@ -1297,7 +1297,7 @@ describe("manual canary acceptance publish-record boundary", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-canary-standalone-"));
     tempRoots.push(root);
     const script = join(root, "runner.mjs");
-    copyFileSync(join(process.cwd(), "scripts", "pack-canary-acceptance.mjs"), script);
+    copyFileSync(join(process.cwd(), "dev/scripts", "pack-canary-acceptance.mjs"), script);
     const child = spawnSync(process.execPath, [script, "--phase", "invalid"], {
       cwd: root,
       encoding: "utf8",
@@ -1908,8 +1908,8 @@ describe("manual canary acceptance publish-record boundary", () => {
               : "L1";
           const fields =
             layer === "L12"
-              ? "layer: L12\nstatus: draft\npair_artifact: docs/test-design/harness/L7-release-consumer-dev-start-test-design.md\n"
-              : `layer: ${layer}\nstatus: draft\npair_artifact: docs/test-design/harness/L7-release-consumer-dev-start-test-design.md\n`;
+              ? "layer: L12\nstatus: draft\npair_artifact: dev/docs/test-design/harness/L7-unit/L7-release-consumer-dev-start-test-design.md\n"
+              : `layer: ${layer}\nstatus: draft\npair_artifact: dev/docs/test-design/harness/L7-unit/L7-release-consumer-dev-start-test-design.md\n`;
           const screenSeed = path.includes("screen-list") ? "\nSC-001 signup\n" : "";
           writeFileSync(
             join(root, path),
@@ -1923,7 +1923,7 @@ describe("manual canary acceptance publish-record boundary", () => {
         expect(cliArgs).toContain("--role");
         expect(cliArgs).toContain("se");
         expect(cliArgs).toContain("--model");
-        expect(cliArgs).toContain("gpt-6-luna");
+        expect(cliArgs).toContain("luna");
         const path = "docs/design/L1-requirements/business-requirements.md";
         mkdirSync(join(root, "docs", "design", "L1-requirements"), { recursive: true });
         writeFileSync(

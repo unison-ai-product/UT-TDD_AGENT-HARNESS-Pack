@@ -1,0 +1,101 @@
+{
+  "schema_version": "g10-ux-evidence-v1",
+  "gate": "G10",
+  "profile": "consumer-ux-minimum",
+  "plan_id": "PLAN-CONSUMER-01",
+  "selected_uxv_ids": [
+    "UXV-VISUAL-01",
+    "UXV-TOKEN-01",
+    "UXV-A11Y-01",
+    "UXV-VRT-01",
+    "UXV-REVIEW-01"
+  ],
+  "mandatory_uxv_ids": [
+    "UXV-VISUAL-01",
+    "UXV-TOKEN-01",
+    "UXV-A11Y-01",
+    "UXV-VRT-01",
+    "UXV-REVIEW-01"
+  ],
+  "deferred_uxv_ids": [],
+  "commands": [
+    {
+      "command_id": "cmd-consumer-ux",
+      "command": "node tests/consumer-ux-check.mjs",
+      "runner": "playwright",
+      "scope": "consumer fixture",
+      "exit_code": 0,
+      "evidence_path": "tests/fixtures/g10-consumer/command-output.txt",
+      "output_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "uxv_ids": [
+        "UXV-VISUAL-01",
+        "UXV-TOKEN-01",
+        "UXV-A11Y-01",
+        "UXV-VRT-01",
+        "UXV-REVIEW-01"
+      ]
+    }
+  ],
+  "coverage": [
+    {
+      "uxv_id": "UXV-VISUAL-01",
+      "status": "passed",
+      "evidence_paths": [
+        "tests/fixtures/g10-consumer/ux-results.txt"
+      ],
+      "command_ids": [
+        "cmd-consumer-ux"
+      ]
+    },
+    {
+      "uxv_id": "UXV-TOKEN-01",
+      "status": "passed",
+      "evidence_paths": [
+        "tests/fixtures/g10-consumer/ux-results.txt"
+      ],
+      "command_ids": [
+        "cmd-consumer-ux"
+      ]
+    },
+    {
+      "uxv_id": "UXV-A11Y-01",
+      "status": "passed",
+      "evidence_paths": [
+        "tests/fixtures/g10-consumer/ux-results.txt"
+      ],
+      "command_ids": [
+        "cmd-consumer-ux"
+      ]
+    },
+    {
+      "uxv_id": "UXV-VRT-01",
+      "status": "passed",
+      "evidence_paths": [
+        "tests/fixtures/g10-consumer/ux-results.txt"
+      ],
+      "command_ids": [
+        "cmd-consumer-ux"
+      ]
+    },
+    {
+      "uxv_id": "UXV-REVIEW-01",
+      "status": "passed",
+      "evidence_paths": [
+        "tests/fixtures/g10-consumer/ux-results.txt"
+      ],
+      "command_ids": [
+        "cmd-consumer-ux"
+      ]
+    }
+  ],
+  "exit_criteria": {
+    "all_mandatory_passed": true,
+    "failed_mandatory_count": 0,
+    "stale_defer_count": 0,
+    "doctor_check": "g10-ux-workflow"
+  },
+  "artifacts": {
+    "ux_manifest": ".ut-tdd/evidence/g10-ux/ok.json",
+    "browser_visual_a11y_results": "tests/fixtures/g10-consumer/ux-results.txt"
+  }
+}

@@ -1,6 +1,8 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import ts from "typescript";
+import { dualRootDirs, placedDocId, unionDualRootDocs } from "../shared/dual-root-docs.ts";
+import { listScopeFiles } from "../shared/logical-scan.ts";
 import { importedSourceModule, lineOf, normalizePath, sourceModule } from "./shared.ts";
 
 export type CodingRulesScope = "source" | "test";
@@ -56,7 +58,7 @@ const REQUIRED_RULE_IDS = [
 ];
 const REQUIRED_WORKFLOW_DOCS: WorkflowDocRequirement[] = [
   {
-    path: normalizePath(join("docs", "governance", "coding-rules.md")),
+    path: normalizePath(join("dev", "docs", "governance", "coding-rules.md")),
     patterns: [
       {
         pattern: /Workflow Placement/,
@@ -252,47 +254,58 @@ function collectTsDocs(
   relDir: string,
   scope: CodingRulesScope,
 ): CodingRulesDoc[] {
-  const root = join(repoRoot, relDir);
-  if (!existsSync(root)) return [];
-  const docs: CodingRulesDoc[] = [];
-  const visit = (absDir: string, relPrefix: string): void => {
-    for (const entry of readdirSync(absDir, { withFileTypes: true })) {
-      const relPath = normalizePath(join(relPrefix, entry.name));
-      const absPath = join(absDir, entry.name);
-      if (entry.isDirectory()) {
-        visit(absPath, relPath);
-        continue;
-      }
-      if (!entry.isFile() || !entry.name.endsWith(".ts")) continue;
-      docs.push({ path: relPath, text: readFileSync(absPath, "utf8"), scope });
-    }
-  };
-  visit(root, relDir);
-  return docs.sort((a, b) => a.path.localeCompare(b.path));
+  return listScopeFiles(repoRoot, relDir, /\.ts$/)
+    .map((path) => ({ path, text: readFileSync(join(repoRoot, path), "utf8"), scope }))
+    .sort((a, b) => a.path.localeCompare(b.path));
 }
 
 export function loadCodingRuleDocs(repoRoot: string = process.cwd()): CodingRulesDoc[] {
-  return [...collectTsDocs(repoRoot, "src", "source"), ...collectTsDocs(repoRoot, "tests", "test")];
+  return [
+    ...collectTsDocs(repoRoot, "src", "source"),
+    ...collectTsDocs(repoRoot, "dev/tests", "test"),
+  ];
+}
+
+function loadDualRootMarkdown(
+  repoRoot: string,
+  path: string,
+  oldRoot: string,
+): { path: string; text: string } | null {
+  const roots = dualRootDirs(oldRoot);
+  const matchingRoot = roots.find((root) => path === root || path.startsWith(`${root}/`));
+  const suffix = matchingRoot ? path.slice(matchingRoot.length).replace(/^\//, "") : path;
+  const docs = roots.flatMap((root) => {
+    const candidatePath = normalizePath(join(root, suffix));
+    const absPath = join(repoRoot, candidatePath);
+    return existsSync(absPath)
+      ? [{ path: candidatePath, text: readFileSync(absPath, "utf8") }]
+      : [];
+  });
+  return unionDualRootDocs(repoRoot, docs)[0] ?? null;
 }
 
 export function loadCodingRulePolicy(repoRoot: string = process.cwd()): CodingRulesPolicy | null {
-  const path = normalizePath(join("docs", "governance", "coding-rules.md"));
-  const absPath = join(repoRoot, path);
-  if (!existsSync(absPath)) return null;
-  const text = readFileSync(absPath, "utf8");
+  const doc = loadDualRootMarkdown(
+    repoRoot,
+    normalizePath(join("docs", "governance", "coding-rules.md")),
+    "docs/governance",
+  );
+  if (!doc) return null;
+  const { path, text } = doc;
   const ruleIds = [...text.matchAll(/^\s*-\s+id:\s*([a-z0-9-]+)\s*$/gm)].map((m) => m[1]);
   return { path, ruleIds };
 }
 
 export function loadCodingWorkflowDocs(repoRoot: string = process.cwd()): CodingWorkflowDoc[] {
+  const docs = REQUIRED_WORKFLOW_DOCS.flatMap((requirement) => {
+    const oldRoot = requirement.path.includes("/process/") ? "docs/process" : "docs/governance";
+    const doc = loadDualRootMarkdown(repoRoot, requirement.path, oldRoot);
+    return doc ? [{ ...doc, exists: true }] : [];
+  });
+  const unique = new Map(docs.map((doc) => [placedDocId(doc.path), doc]));
   return REQUIRED_WORKFLOW_DOCS.map((requirement) => {
-    const absPath = join(repoRoot, requirement.path);
-    const exists = existsSync(absPath);
-    return {
-      path: requirement.path,
-      text: exists ? readFileSync(absPath, "utf8") : "",
-      exists,
-    };
+    const id = placedDocId(requirement.path);
+    return unique.get(id) ?? { path: requirement.path, text: "", exists: false };
   });
 }
 
@@ -300,7 +313,7 @@ function policyViolations(policy: CodingRulesPolicy | null): CodingRuleViolation
   if (!policy) {
     return [
       {
-        path: normalizePath(join("docs", "governance", "coding-rules.md")),
+        path: normalizePath(join("dev", "docs", "governance", "coding-rules.md")),
         line: 1,
         rule: "coding-policy-missing",
         message: "Coding-rule SSoT document is missing.",
@@ -332,10 +345,10 @@ function policyViolations(policy: CodingRulesPolicy | null): CodingRuleViolation
 }
 
 function workflowViolations(docs: CodingWorkflowDoc[]): CodingRuleViolation[] {
-  const byPath = new Map(docs.map((doc) => [doc.path, doc]));
+  const byPath = new Map(docs.map((doc) => [placedDocId(doc.path), doc]));
   const violations: CodingRuleViolation[] = [];
   for (const requirement of REQUIRED_WORKFLOW_DOCS) {
-    const doc = byPath.get(requirement.path);
+    const doc = byPath.get(placedDocId(requirement.path));
     if (!doc?.exists) {
       violations.push({
         path: requirement.path,

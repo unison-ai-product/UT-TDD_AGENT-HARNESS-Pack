@@ -43,7 +43,7 @@ const load = () => loadPlacement<Api>("old-path-absence");
 
 const TABLE = moveTable([
   { from: "lib", to: "core", kind: "dir" },
-  { from: "tools/a.sh", to: "scripts/a.sh", kind: "file" },
+  { from: "tools/a.sh", to: "dev/scripts/a.sh", kind: "file" },
 ]);
 
 function tree(files: Record<string, string | null>): TreeReader {
@@ -51,8 +51,8 @@ function tree(files: Record<string, string | null>): TreeReader {
 }
 const CLEAN = {
   "core/x.ts": "export {}\n",
-  "scripts/a.sh": "echo core/x.ts\n",
-  "docs/b.md": "see core/x.ts and scripts/a.sh\n",
+  "dev/scripts/a.sh": "echo core/x.ts\n",
+  "docs/b.md": "see core/x.ts and dev/scripts/a.sh\n",
 };
 const run = (
   api: Api,

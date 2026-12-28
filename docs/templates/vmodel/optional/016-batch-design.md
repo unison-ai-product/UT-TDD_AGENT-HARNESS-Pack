@@ -6,7 +6,7 @@ source_entries:
   - zip_entry: "vmodel-docgen-clean/templates/16_バッチ設計書.yaml"
     sha256: "sha256:8e7bc864992462a62faa58441af33ac23329db2c71933e5f516b551d2c7847d1"
 disposition: "reference → DOC-L4-BATCH"
-port_index: docs/templates/vmodel/README.md
+port_index: product/parts/templates/README.md
 issue: <Issue 番号>
 ---
 

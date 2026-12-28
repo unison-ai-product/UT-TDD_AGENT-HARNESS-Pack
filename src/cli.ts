@@ -1,20 +1,12 @@
 #!/usr/bin/env node
 /**
  * UT-TDD Agent Harness CLI (TypeScript core, ADR-001).
- * 薄い OS 別 entrypoint (scripts/ut-tdd, ut-tdd.ps1) が本 core を呼ぶ。
+ * 薄い OS 別 entrypoint (dev/scripts/ut-tdd, ut-tdd.ps1) が本 core を呼ぶ。
  * status / doctor / vmodel lint / gate / runtime adapter を集約する。
  */
 import "./runtime/windows-hide.ts";
-import { execFileSync, spawn, spawnSync } from "node:child_process";
-import {
-  appendFileSync,
-  existsSync,
-  readdirSync,
-  readFileSync,
-  realpathSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { appendFileSync, existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,13 +15,20 @@ import { parse as parseYaml } from "yaml";
 import { catalogAutomationAssets } from "./assets/catalog.ts";
 import { loadBranchAudit, renderBranchAudit } from "./audit/branches.ts";
 import { renderQualityAudit, runQualityAudit } from "./audit/quality.ts";
+import { registerClaudeWakeForSessionStart } from "./cli/claude-session-start-wake.ts";
+import { registerCodexLaneHooks } from "./cli/codex-lane-hooks.ts";
 import {
-  adapterExecutionEnv,
-  executeAdapterPlanForCli,
-  registerDelegationCommands,
-} from "./cli/delegation.ts";
+  advisorFallbackDecision,
+  advisorPrimaryDecision,
+  taskRoutePlan,
+  writeAdvisorDryRun,
+} from "./cli/codex-launch.ts";
+import { registerDbStatusCommand } from "./cli/db-status.ts";
+import { executeAdapterPlanForCli, registerDelegationCommands } from "./cli/delegation.ts";
 import { registerDistributionCommands } from "./cli/distribution.ts";
 import { registerFeedbackCommands } from "./cli/feedback.ts";
+import { loadGateChecklist, resolveGateModes } from "./cli/gate-support.ts";
+import { registerGithubGuardCommands } from "./cli/github-guards.ts";
 import {
   hookTargetPaths,
   parseHookInput,
@@ -38,9 +37,14 @@ import {
 import { registerGuardrailCommands } from "./cli/guardrail.ts";
 import { registerIssueCommands } from "./cli/issue.ts";
 import { registerLintGateCommands } from "./cli/lint-gates.ts";
+import { registerMemoryRetireCommand } from "./cli/memory-retire.ts";
+import { notifyClaudeFromMemory, parseNoticeKindOption } from "./cli/notify-claude.ts";
 import { registerPrMergeCommands } from "./cli/pr-merge.ts";
 import { registerReapCommands } from "./cli/reap.ts";
 import { registerLiveReviewCommands } from "./cli/review-live.ts";
+import { sessionStartRoadmapNext } from "./cli/roadmap-next.ts";
+import { attemptEscalationBlock } from "./cli/session-start-escalation.ts";
+import { type SkillNewOptions, scaffoldFromOptions } from "./cli/skill-new.ts";
 import { contextSuggest } from "./context/doc-router.ts";
 import {
   DOCTOR_RUN_PROFILE_IDS,
@@ -51,14 +55,12 @@ import { runDoctor, runDoctorMeasured } from "./doctor/index.ts";
 import { writeDoctorResultEnvelopeFile } from "./doctor/result-file.ts";
 import { acquireDoctorLock, doctorLockBlockedMessage } from "./doctor/singleton-lock.ts";
 import { appendDesignDecision, DESIGN_DECISION_LOG_PATH } from "./elicitation/record.ts";
-import { computeSkillMetrics } from "./feedback/engine.ts";
 import { registerForwardWorkflowCommands } from "./forward/adapters/cli-registrar.ts";
-import { evaluateGateReview, loadReviewChecklistIfPresent } from "./gate/review-tier.ts";
+import { evaluateGateReview } from "./gate/review-tier.ts";
 import { formatGateRunEvidenceWarning, writeGateRunEvidence } from "./gate/run-evidence.ts";
 import { evaluateStaticGate } from "./gate/static.ts";
 import { runHookReadOnlyGit } from "./git/hook-read-only-git.ts";
 import { runChangeLaneClassification, SystemGitDiffNamesPort } from "./github/change-lane.ts";
-import { runDesignProtectionCommand } from "./github/design-protection.ts";
 import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "./github/gh-command.ts";
 import { evaluateGithubOpsGuardWithCommitInput } from "./github/guard-commit-range.ts";
 import { collectJobSummary, renderJobSummary } from "./github/job-summary.ts";
@@ -76,16 +78,7 @@ import {
   renderSessionStartDigest,
   selectSessionStartDigest,
 } from "./handover/session-start-digest.ts";
-// Final retirement admission reuses the independent detector through the CLI runtime graph.
-import {
-  admitFinalBunRetirement,
-  type BunRetirementAdmissionReceipt,
-  type BunRetirementF0bReceipt,
-  type BunRetirementF0cReceipt,
-  type BunRetirementQ0Receipt,
-  collectFinalRetirementFindings,
-  collectFinalRetirementSurfaceInventory,
-} from "./lint/bun-final-retirement.ts";
+import { collectFinalRetirementFindings } from "./lint/bun-final-retirement.ts";
 import {
   type NodeBanF0cAggregateBinding,
   type NodeBanTestProbeOutcome,
@@ -96,13 +89,12 @@ import { loadChangedFiles, loadStagedFiles } from "./lint/change-impact.ts";
 import { parseNodeGenerationCiEvidence } from "./lint/node-generation-ci-policy.ts";
 import { emitGuardWithRedTeam } from "./redteam/guard-output.ts";
 import { writeVModelTemplates } from "./setup/vmodel-template-writer.ts";
+import { resolveLogicalRootDoc } from "./shared/dual-root-docs.ts";
 import { materializeSkillAssets } from "./shared/embedded-skills.ts";
 
 export { collectFinalRetirementFindings };
 
 import { reportSetupProjectIdentity } from "./cli/setup-identity-report.ts";
-import { SystemGitCommandPort } from "./github/git-diff.ts";
-import { PROJECT_IDENTITY_ORIGIN_RECOVERY_COMMANDS } from "./kernel/project-identity.ts";
 import { computeOutstandingWork, outstandingSummaryLine } from "./lint/outstanding.ts";
 import {
   analyzeRelationImpact,
@@ -130,33 +122,24 @@ import {
   renderMemoryHealth,
   writeMemory,
 } from "./memory/service.ts";
-import { type AdapterProvider, buildProviderInvocation } from "./runtime/adapter.ts";
-import { type AgentGuardInput, evaluateAgentGuard } from "./runtime/agent-guard.ts";
+import type { AdapterProvider } from "./runtime/adapter.ts";
 import {
   nodeAgentSlotsDeps,
-  recordGuardFire,
   releaseOldestGuardSlot,
   sweepStaleGuardSlots,
 } from "./runtime/agent-slots.ts";
 import {
-  attemptsFromSessionEvents,
-  evaluateAttemptEscalation,
-  renderEscalationSignals,
-  selectPrecedingSessionFile,
-} from "./runtime/attempt-escalation.ts";
-import {
-  buildClaudeProviderInboxEntry,
   type ClaudeInboxPullRequestObservation,
   isClaudeMemoryWakeTarget,
   parseClaudeInboxPullRequestObservation,
-  publishClaudeInboxEntry,
   recoverAndSummarizeClaudeInboxForSessionStart,
   resolveClaudeWakeDelay,
-  resolveLiveClaudeTarget,
   waitForClaudeMemory,
 } from "./runtime/claude-memory-wake.ts";
+import { appendStatusPiggyback, statusSessionStartBlock } from "./runtime/claude-status-notice.ts";
 import { emitClaudeVersionWarning } from "./runtime/claude-version-warning.ts";
-import { detectMode, nextActionForMode, type RuntimeDetection } from "./runtime/detect.ts";
+import { codexLaneNoticeForHook } from "./runtime/codex-model/lane-notice.ts";
+import { detectMode, nextActionForMode } from "./runtime/detect.ts";
 import { beginE4GuardReceipt } from "./runtime/e4-guard-receipt.ts";
 import { scanDanglingStops } from "./runtime/forced-stop.ts";
 import {
@@ -169,6 +152,7 @@ import { createPostToolUseInput } from "./runtime/post-tool-use-input.ts";
 import {
   isLinkedWorktreeCheckout,
   requireProjectMemoryRoot,
+  resolveDbRebuildRoots,
   resolveProjectMemoryRoot,
 } from "./runtime/project-memory-root.ts";
 import {
@@ -183,13 +167,7 @@ import {
   classifyRuntimeImageProcess,
   NodeOnlyProcessObserver,
 } from "./runtime/runtime-image-observer.ts";
-import {
-  dispatch,
-  nodeDeps,
-  parseSessionEvents,
-  type SessionHookInput,
-  safeName,
-} from "./runtime/session-log.ts";
+import { dispatch, nodeDeps, type SessionHookInput } from "./runtime/session-log.ts";
 import {
   evaluateProviderMemoryTargets,
   evaluateWorkGuardTargets,
@@ -224,9 +202,7 @@ import {
   recommendSkillsForText,
   resolveRuntimeSessionId,
 } from "./skill-engine/recommend.ts";
-import { type SkillCategory, scaffoldSkill } from "./skill-engine/scaffold.ts";
 import { defaultHarnessDbPath, openHarnessDb } from "./state-db/index.ts";
-import { harnessDbStatus } from "./state-db/maintenance.ts";
 import { migrate } from "./state-db/migration.ts";
 import {
   projectModelEvaluations,
@@ -241,26 +217,9 @@ import {
 } from "./state-db/stop-refresh.ts";
 import { loadRuntimeSessionUsage, summarizeRunUsage } from "./state-db/token-tracker.ts";
 import { classifyProposalDocumentCoverage, classifyTask } from "./task/classify.ts";
-import {
-  type Provider,
-  type RouterRole,
-  roster,
-  route,
-  routeTeamMembers,
-  routeToAdapterPlan,
-} from "./task/tier-router.ts";
-import {
-  ADVISOR_DECISION_KINDS,
-  type AdvisorDecisionKind,
-  buildAdvisorDecision,
-} from "./team/advisor-policy.ts";
+import { type Provider, type RouterRole, roster, route } from "./task/tier-router.ts";
+import { ADVISOR_DECISION_KINDS, type AdvisorDecisionKind } from "./team/advisor-policy.ts";
 import { recommendTeamLaunch } from "./team/launch-policy.ts";
-import {
-  buildTeamRunPlan,
-  executeTeamRunPlan,
-  loadTeamDefinition,
-  type MemberPlacement,
-} from "./team/run.ts";
 import { analyzeTraceImpact } from "./trace/impact.ts";
 import { formatVmodelInjection, resolveVmodelInjection } from "./vmodel/injection.ts";
 import { lintVmodel } from "./vmodel/lint.ts";
@@ -334,7 +293,10 @@ function resolveTaskText(opts: { task?: string; taskFile?: string }): string | n
   return opts.task ?? null;
 }
 
-function readHookInput(defaultEvent: string, sessionId?: string): SessionHookInput {
+function readHookInput(
+  defaultEvent: string,
+  sessionId?: string,
+): { input: SessionHookInput; hookSessionId?: string } {
   const raw = process.stdin.isTTY ? "" : readStdin();
   const normalized = raw.replace(/^\uFEFF/, "").trim();
   let parsed: SessionHookInput = {};
@@ -345,10 +307,14 @@ function readHookInput(defaultEvent: string, sessionId?: string): SessionHookInp
       parsed = {};
     }
   }
+  const hookSessionId = typeof parsed.session_id === "string" ? parsed.session_id : undefined;
   return {
-    ...parsed,
-    hook_event_name: parsed.hook_event_name ?? defaultEvent,
-    session_id: sessionId ?? parsed.session_id ?? "ut-tdd-cli",
+    input: {
+      ...parsed,
+      hook_event_name: parsed.hook_event_name ?? defaultEvent,
+      session_id: sessionId ?? hookSessionId ?? "ut-tdd-cli",
+    },
+    hookSessionId,
   };
 }
 
@@ -389,36 +355,10 @@ function runSessionStartSideEffects({
   // 並列 provider ごとに DB / memory を再読する必要がなく、lifecycle dispatch
   // (SessionStart/Stop) は呼び出し側で継続するため、JSON 経路では省略する。
   if (json) return;
-  surfaceSessionStartDigestToStdout(
-    repoRoot,
-    attemptEscalationBlock(repoRoot, input.session_id),
-    "stdout",
-  );
-}
-
-/**
- * 引き継ぎ (SessionStart) 時に **直前 session** の連続失敗ループ (Iron Law escalation) を surface
- * する (PLAN-RECOVERY-05 item 2、Q2=b)。harness.db には書かず、直前 session の jsonl ログを都度
- * 再導出する (core rebuild の入力境界を広げない)。現セッションを除いた最新 1 ファイルのみを読むため
- * 古い失敗は再浮上しない。独立した fail-open: ログ不在 / 破損で runtime を止めない。
- */
-function attemptEscalationBlock(repoRoot: string, currentSessionId?: string): string {
-  try {
-    const dir = join(repoRoot, ".ut-tdd", "logs", "session");
-    if (!existsSync(dir)) return "";
-    const files = readdirSync(dir)
-      .filter((name) => name.endsWith(".jsonl"))
-      .map((name) => ({ name, mtimeMs: statSync(join(dir, name)).mtimeMs }));
-    const currentName = currentSessionId ? `${safeName(currentSessionId)}.jsonl` : undefined;
-    const preceding = selectPrecedingSessionFile(files, currentName);
-    if (!preceding) return "";
-    const events = parseSessionEvents(readFileSync(join(dir, preceding), "utf8"));
-    const signals = evaluateAttemptEscalation(attemptsFromSessionEvents(events));
-    return renderEscalationSignals(signals);
-  } catch {
-    // fail-open: escalation surface は best-effort。
-    return "";
-  }
+  const project = requireProjectMemoryRoot(repoRoot);
+  const escalationBlock = attemptEscalationBlock(repoRoot, input.session_id);
+  surfaceSessionStartDigestToStdout(repoRoot, project, { escalationBlock });
+  process.stdout.write(statusSessionStartBlock({ repoRoot, sessionId: input.session_id, project }));
 }
 
 function recentHeadCommits(repoRoot: string, limit = 5): string[] {
@@ -440,8 +380,8 @@ function recentHeadCommits(repoRoot: string, limit = 5): string[] {
 function readMemoryThroughService(
   repoRoot: string,
   options: MemoryQueryOptions = {},
+  project = requireProjectMemoryRoot(repoRoot),
 ): MemoryReadResult {
-  const project = requireProjectMemoryRoot(repoRoot);
   let db: ReturnType<typeof openHarnessDb> | undefined;
   try {
     db = openHarnessDb(defaultHarnessDbPath(project.canonicalProjectRoot), {
@@ -481,11 +421,14 @@ function observeClaudeInboxPullRequest(
 
 function surfaceSessionStartDigestToStdout(
   repoRoot: string,
-  escalationBlock = "",
-  outputTo: "stdout" | "stderr" = "stdout",
+  project: ReturnType<typeof requireProjectMemoryRoot>,
+  {
+    escalationBlock = "",
+    outputTo = "stdout",
+  }: { escalationBlock?: string; outputTo?: "stdout" | "stderr" } = {},
 ): void {
   // memory は DB 障害と独立に正本ファイルから読む (PLAN-L7-468 欠陥 3)。
-  const memory = readMemoryThroughService(repoRoot, { limit: 5 });
+  const memory = readMemoryThroughService(repoRoot, { limit: 5 }, project);
   let unclaimedInbox: ReturnType<typeof recoverAndSummarizeClaudeInboxForSessionStart> | undefined;
   try {
     unclaimedInbox = recoverAndSummarizeClaudeInboxForSessionStart({ repoRoot });
@@ -1055,11 +998,16 @@ session
   .description("record SessionStart through the shared session-log core")
   .option("--session <id>", SESSION_OPTION_DESCRIPTION)
   .action((opts: { session?: string }) => {
-    const input = readHookInput(HOOK_EVENT_SESSION_START, opts.session);
+    const { input, hookSessionId } = readHookInput(HOOK_EVENT_SESSION_START, opts.session);
     const repoRoot = requireRuntimeRepoRoot();
     const deps = nodeDeps(repoRoot, gitHead);
     dispatch(input, deps, HOOK_EVENT_SESSION_START);
+    if (input.hook_event_name === HOOK_EVENT_SESSION_START && hookSessionId) {
+      registerClaudeWakeForSessionStart(repoRoot, hookSessionId, input.source);
+    }
     runSessionStartSideEffects({ repoRoot, input, deps });
+    sessionStartRoadmapNext(repoRoot);
+    process.stdout.write(codexLaneNoticeForHook(repoRoot, HOOK_EVENT_SESSION_START, input));
     process.stdout.write(`session-log: start ${input.session_id ?? "ut-tdd-cli"}\n`);
   });
 
@@ -1068,7 +1016,7 @@ session
   .description("record session end and surface handover bypass warnings")
   .option("--session <id>", SESSION_OPTION_DESCRIPTION)
   .action((opts: { session?: string }) => {
-    const input = readHookInput("Stop", opts.session);
+    const { input } = readHookInput("Stop", opts.session);
     const repoRoot = requireRuntimeRepoRoot();
     dispatch(input, nodeDeps(repoRoot, gitHead), "Stop");
     writeHandoverWarnings();
@@ -1100,10 +1048,7 @@ session
       process.stderr.write("session-log: db refresh skipped (bun-runtime-refused)\n");
       return;
     }
-    const result = runCoalescedStopRefresh({
-      repoRoot,
-      generation: opts.generation,
-    });
+    const result = runCoalescedStopRefresh({ repoRoot, generation: opts.generation });
     const r = result.runs.at(-1);
     if (!result.owned || !r) {
       process.stderr.write("session-log: db refresh skipped (stale-generation)\n");
@@ -1126,7 +1071,7 @@ hook
   .description("wait for a HARNESS memory notification and rewake an idle Claude session")
   .action(async () => {
     if (!isClaudeMemoryWakeTarget(process.env)) return;
-    const input = readHookInput("Stop");
+    const { input } = readHookInput("Stop");
     const repoRoot = requireRuntimeRepoRoot({ allowCwdFallback: true });
     const result = await waitForClaudeMemory({
       repoRoot,
@@ -1136,7 +1081,8 @@ hook
       pullRequestState: (pr) => observeClaudeInboxPullRequest(repoRoot, pr),
     });
     if (result.kind === "delivered" && result.message) {
-      process.stderr.write(`${result.message}\n`);
+      const text = appendStatusPiggyback(result.message, { repoRoot, sessionId: input.session_id });
+      process.stderr.write(`${text}\n`);
       process.exitCode = 2;
     } else if (result.kind === "denied") {
       process.stderr.write(`claude-memory-wake: denied (${result.reason})\n`);
@@ -1159,7 +1105,7 @@ hook
       command?: string;
       outcome?: "ok" | "error";
     }) => {
-      const input = readHookInput("PostToolUse", opts.session);
+      const { input } = readHookInput("PostToolUse", opts.session);
       const repoRoot = requireRuntimeRepoRoot({ allowCwdFallback: true });
       const postInput = createPostToolUseInput(input, opts);
       dispatch(postInput, nodeDeps(repoRoot, gitHead), "PostToolUse");
@@ -1181,37 +1127,7 @@ hook
     },
   );
 
-hook
-  .command("agent-guard")
-  .description(
-    "PreToolUse(Agent|Task): enforce generic subagent types and explicit non-fable model; exits: 0=pass, 1=error, 2=blocked",
-  )
-  .action(() => {
-    const repoRoot = requireRuntimeRepoRoot();
-    const finishReceipt = beginE4GuardReceipt("agent-guard");
-    const input = parseHookInput<AgentGuardInput>(readStdin());
-    if (!input) {
-      process.stderr.write("[ut-tdd-guard] BLOCK: malformed hook JSON (fail-close)\n");
-      process.exitCode = 2;
-      return;
-    }
-    const decision = evaluateAgentGuard(input, {
-      allowRaw: process.env.UT_TDD_ALLOW_RAW_AGENT === "1",
-    });
-    if (decision.message) process.stderr.write(`${decision.message}\n`);
-    if (decision.code === 0 && input.tool_input?.subagent_type) {
-      try {
-        recordGuardFire(
-          { agentKind: input.tool_input.subagent_type },
-          nodeAgentSlotsDeps(repoRoot),
-        );
-      } catch {
-        // Slot telemetry is advisory; guard enforcement already passed.
-      }
-    }
-    finishReceipt?.(input, decision.code, decision.message);
-    process.exitCode = decision.code;
-  });
+registerCodexLaneHooks(hook, { readStdin });
 
 hook
   .command("work-guard")
@@ -1436,59 +1352,26 @@ providerHandover
 const db = program
   .command("db")
   .description("harness.db projection state (PLAN-L7-44 工程表、span ① foundation)");
-db.command("status")
-  .description(
-    "harness.db の schema version / table / 行数 / orphan を報告 (read-only、新規作成しない)",
-  )
-  .option("--json", "JSON output")
-  .action((opts: { json?: boolean }) => {
-    const s = harnessDbStatus(process.cwd());
-    if (opts.json) {
-      process.stdout.write(`${JSON.stringify(s, null, 2)}\n`);
-      return;
-    }
-    if (!s.initialized) {
-      process.stdout.write(
-        `db status: not initialized (${s.path})\n  → 'ut-tdd db rebuild' で schema を作成\n`,
-      );
-      return;
-    }
-    const stale = s.schemaVersion !== s.expectedVersion ? ` (expected ${s.expectedVersion})` : "";
-    process.stdout.write(
-      `db status: schema v${s.schemaVersion}${stale}, tables ${s.tableCount}, rows ${s.totalRows}, orphan trace_edges ${s.orphanTraceEdges}\n`,
-    );
-    if (s.missingTables.length > 0) {
-      process.stdout.write(`  \u26A0 missing tables: ${s.missingTables.join(", ")}\n`);
-    }
-  });
+registerDbStatusCommand(db);
 db.command("rebuild")
   .description("harness.db schema と deterministic projection を再構築")
   .option("--json", "JSON output")
   .action((opts: { json?: boolean }) => {
-    // Memory projection must come from the canonical project root: a linked worktree cwd
-    // would otherwise project its own legacy .ut-tdd/memory (PLAN-L7-566 PR-2, P-MEMCUT-006).
-    // The process.cwd() fallback below exists for the nested-snapshot-clone case (a real `git
-    // clone` of a snapshot tree, U-TESTHYGIENE-043) where the clone has git topology (it is a
-    // clone, so `git rev-parse` resolves) but no usable project identity of its own. Measured on
-    // Windows CI (run 35216823766): that case yields reason "project_identity_unavailable", not
-    // "git_topology_unavailable" — a nested clone is a git repo, so git-dir/git-common-dir both
-    // resolve fine, only `loadProjectIdentityFromHead` comes back empty. A linked worktree always
-    // has a git-dir distinct from its git-common-dir (`isLinkedWorktreeCheckout`), so gating the
-    // fallback on "not a linked worktree" keeps the P-MEMCUT-006 negatives fail-closed: a linked
-    // worktree with an unresolvable or drifted identity must never fall back to `process.cwd()`
-    // and silently project its own legacy memory. "project_identity_drift" (a resolvable but
-    // *disagreeing* identity) stays fail-closed unconditionally in both topologies — drift is
-    // never the nested-snapshot case, it always means two distinct, resolvable identities.
+    // Memory comes from the canonical root (P-MEMCUT-006); the DB path and every other input come
+    // from the executing worktree, so a linked worktree never writes the primary harness.db (#2483).
+    // The cwd fallback is only for a nested snapshot clone (U-TESTHYGIENE-043: git topology resolves,
+    // project identity does not). A linked worktree with unavailable or drifted identity must stay
+    // fail-closed and never fall back to cwd; "project_identity_drift" is fail-closed in both topologies.
     const projectRoot = resolveProjectMemoryRoot(process.cwd());
-    let dbRebuildRepoRoot: string;
+    let roots: ReturnType<typeof resolveDbRebuildRoots>;
     if (projectRoot.ok) {
-      dbRebuildRepoRoot = projectRoot.canonicalProjectRoot;
+      roots = resolveDbRebuildRoots(projectRoot);
     } else if (
       (projectRoot.reason === "git_topology_unavailable" ||
         projectRoot.reason === "project_identity_unavailable") &&
       !isLinkedWorktreeCheckout(process.cwd())
     ) {
-      dbRebuildRepoRoot = process.cwd();
+      roots = { repoRoot: process.cwd(), memoryRepoRoot: process.cwd() };
     } else {
       process.stderr.write(
         `ut-tdd db rebuild: refusing to project memory (project_memory_root reason=` +
@@ -1498,7 +1381,7 @@ db.command("rebuild")
       process.exitCode = 1;
       return;
     }
-    const r = rebuildHarnessDb({ repoRoot: dbRebuildRepoRoot });
+    const r = rebuildHarnessDb(roots);
     if (opts.json) {
       process.stdout.write(`${JSON.stringify(r, null, 2)}\n`);
       return;
@@ -1616,28 +1499,6 @@ program
         process.stdout.write(
           `${row.subject_type} ${row.subject_id} ${row.path} (${row.reason}, score=${row.score})\n`,
         );
-      }
-    } finally {
-      db.close();
-    }
-  });
-
-const metrics = program.command("metrics").description("harness.db quality metrics");
-metrics
-  .command("skill")
-  .description("compute skill firing and acceptance metrics")
-  .option("--json", "JSON output")
-  .action((opts: { json?: boolean }) => {
-    const db = openHarnessDb(defaultHarnessDbPath(process.cwd()), { repoRoot: process.cwd() });
-    try {
-      const rows = computeSkillMetrics(db);
-      if (opts.json) process.stdout.write(`${JSON.stringify(rows, null, 2)}\n`);
-      else {
-        for (const row of rows) {
-          process.stdout.write(
-            `${row.plan_id} ${row.skill_id}: firing=${row.firing_rate} acceptance=${row.acceptance_rate}\n`,
-          );
-        }
       }
     } finally {
       db.close();
@@ -1765,58 +1626,28 @@ skill
   .option("--description <text>", "one-line trigger/description")
   .option("--force", "overwrite an existing file on name collision")
   .option("--json", "JSON output")
-  .action(
-    (opts: {
-      name: string;
-      category: string;
-      skillType?: string;
-      layers?: string;
-      driveModels?: string;
-      domainTags?: string;
-      industry?: string;
-      description?: string;
-      force?: boolean;
-      json?: boolean;
-    }) => {
-      const repoRoot = process.cwd();
-      const splitList = (value?: string): string[] =>
-        (value ?? "")
-          .split(",")
-          .map((v) => v.trim())
-          .filter(Boolean);
-      const result = scaffoldSkill(
-        {
-          name: opts.name,
-          category: opts.category as SkillCategory,
-          skillType: opts.skillType,
-          layers: splitList(opts.layers),
-          driveModels: splitList(opts.driveModels),
-          domainTags: splitList(opts.domainTags),
-          industry: opts.industry,
-          description: opts.description,
-        },
-        { exists: (rel) => existsSync(join(repoRoot, rel)) },
-      );
-      const collision = result.findings.some((f) => f.startsWith("name-collision"));
-      const otherFindings = result.findings.filter((f) => !f.startsWith("name-collision"));
-      // 衝突以外の finding (unknown-category / not-indexable 等) では決して書かない (fail-close)。
-      const writable = otherFindings.length === 0 && (!collision || Boolean(opts.force));
-      let written = false;
-      if (writable) {
-        const absolute = join(repoRoot, result.path);
-        ensureDir(dirname(absolute), { recursive: true });
-        writeFileSync(absolute, result.content, "utf8");
-        written = true;
-      }
-      if (opts.json) {
-        process.stdout.write(`${JSON.stringify({ ...result, written }, null, 2)}\n`);
-      } else {
-        process.stdout.write(`${written ? "wrote" : "skipped"} ${result.path}\n`);
-        for (const finding of result.findings) process.stdout.write(`  finding: ${finding}\n`);
-      }
-      if (!written) process.exitCode = 1;
-    },
-  );
+  .action((opts: SkillNewOptions) => {
+    const repoRoot = process.cwd();
+    const result = scaffoldFromOptions(repoRoot, opts);
+    const collision = result.findings.some((f) => f.startsWith("name-collision"));
+    const otherFindings = result.findings.filter((f) => !f.startsWith("name-collision"));
+    // 衝突以外の finding (unknown-category / not-indexable 等) では決して書かない (fail-close)。
+    const writable = otherFindings.length === 0 && (!collision || Boolean(opts.force));
+    let written = false;
+    if (writable) {
+      const absolute = join(repoRoot, result.path);
+      ensureDir(dirname(absolute), { recursive: true });
+      writeFileSync(absolute, result.content, "utf8");
+      written = true;
+    }
+    if (opts.json) {
+      process.stdout.write(`${JSON.stringify({ ...result, written }, null, 2)}\n`);
+    } else {
+      process.stdout.write(`${written ? "wrote" : "skipped"} ${result.path}\n`);
+      for (const finding of result.findings) process.stdout.write(`  finding: ${finding}\n`);
+    }
+    if (!written) process.exitCode = 1;
+  });
 
 const review = program
   .command("review")
@@ -2360,7 +2191,7 @@ program
         return;
       }
       const mode = opts.mode ?? detectMode().mode;
-      const decision = buildAdvisorDecision({
+      const advisorInput = {
         task,
         mode,
         provider: opts.provider as AdapterProvider | undefined,
@@ -2368,7 +2199,12 @@ program
         currentModel: opts.currentModel,
         reason: opts.reason,
         execute: Boolean(opts.execute),
-      });
+      };
+      let decision = advisorPrimaryDecision(advisorInput);
+      if (!decision) {
+        process.exitCode = 1;
+        return;
+      }
       if (!decision.adapterPlan.available) {
         if (opts.json) process.stdout.write(`${JSON.stringify(decision, null, 2)}\n`);
         else process.stderr.write(`${decision.adapterPlan.messages.join("\n")}\n`);
@@ -2378,18 +2214,7 @@ program
       if (!opts.execute) {
         if (opts.json) process.stdout.write(`${JSON.stringify(decision, null, 2)}\n`);
         else {
-          process.stdout.write(
-            `advisor: provider=${decision.provider} model=${decision.model} effort=${decision.effort} mode=${decision.consultation_mode} decision=${decision.decision_kind} intent=${decision.task_intent} lower=${decision.current_model_lower_than_advisor} dry-run\n`,
-          );
-          process.stdout.write(`  - ${decision.reason}\n`);
-          process.stdout.write(
-            `  - dispatch: command=${decision.adapterPlan.command} args=[${decision.adapterPlan.args.join(" ")}]\n`,
-          );
-          if (decision.fallback) {
-            process.stdout.write(
-              `  - fallback on response error: provider=${decision.fallback.provider} model=${decision.fallback.model} effort=${decision.fallback.effort} mode=${decision.fallback.consultation_mode}\n`,
-            );
-          }
+          writeAdvisorDryRun(decision);
         }
         return;
       }
@@ -2405,6 +2230,9 @@ program
       // 一次相談先のレスポンスエラーは advisor 全体を落とさず fallback へ切替える
       // (advisor-tool の advisor_tool_result_error と同じ fail-soft 思想)。
       let fallbackExecution: ReturnType<typeof executeAdapterPlanForCli> | undefined;
+      if ((execution.exit_code ?? 1) !== 0) {
+        decision = advisorFallbackDecision(decision, advisorInput);
+      }
       if ((execution.exit_code ?? 1) !== 0 && decision.fallback?.adapterPlan.available) {
         process.stderr.write(
           `advisor: primary provider=${decision.provider} failed (exit=${execution.exit_code ?? "null"}); falling back to provider=${decision.fallback.provider} model=${decision.fallback.model} mode=${decision.fallback.consultation_mode}\n`,
@@ -2489,19 +2317,12 @@ program
         json?: boolean;
       },
     ) => {
-      const mode = opts.mode ?? detectMode().mode;
-      let checklist = null;
-      const checklistMessages: string[] = [];
-      try {
-        checklist = loadReviewChecklistIfPresent(opts.checklist);
-      } catch (e) {
-        checklistMessages.push(
-          `review checklist - violation: could not load checklist (${String(e)})`,
-        );
-      }
+      const { mode, detectedMode } = resolveGateModes(opts.mode, () => detectMode().mode);
+      const { checklist, checklistMessages } = loadGateChecklist(opts.checklist);
       const review = evaluateGateReview({
         gate: id,
         mode,
+        detectedMode,
         reviewKind: opts.reviewKind,
         workerModel: opts.workerModel,
         reviewerModel: opts.reviewerModel,
@@ -2678,7 +2499,7 @@ task
   .option("--text-file <path>", TASK_FILE_OPTION_DESCRIPTION)
   .option("--files <list>", "comma-separated affected file paths")
   .option("--primary <provider>", "override primary provider (claude|codex)")
-  .option("--allow-frontier", "explicitly authorize T0 (opus/gpt-5.5)")
+  .option("--allow-frontier", "explicitly authorize T0 (opus/sol)")
   .option("--execute", "bridge the decision to the provider adapter plan (dry-run command)")
   .option("--mode <mode>", MODE_OVERRIDE_OPTION_DESCRIPTION)
   .option("--json", "JSON output")
@@ -2726,11 +2547,7 @@ task
           auth: { explicit: Boolean(opts.allowFrontier) },
         },
       );
-      const adapterPlan = opts.execute
-        ? routeToAdapterPlan(decision, text, {
-            mode: detection.mode,
-          })
-        : null;
+      const adapterPlan = opts.execute ? taskRoutePlan(decision, text, detection.mode) : null;
       if (opts.json) {
         process.stdout.write(`${JSON.stringify({ decision, adapterPlan }, null, 2)}\n`);
         return;
@@ -2812,182 +2629,6 @@ team
       }
     },
   );
-team
-  .command("run")
-  .description("validate, plan, and optionally execute a hybrid team run")
-  .requiredOption("--definition <path>", "team definition YAML")
-  .option("--mode <mode>", MODE_OVERRIDE_OPTION_DESCRIPTION)
-  .option("--execute", "execute provider adapters; default is dry-run planning only")
-  .option(
-    "--route",
-    "tier-router でクロス配置 (ワーカー=主 / 相談・検証=相手) と原則安く tier モデルを導出",
-  )
-  .option("--primary <provider>", "クロス分岐の主 provider (claude/codex)。--route 時に使用")
-  .option("--allow-frontier", "T0 (opus/gpt-5.5) の相談・検証 member を明示許可 (--route 時)")
-  .option("--json", "JSON output")
-  .action(
-    async (opts: {
-      definition: string;
-      mode?: ReturnType<typeof detectMode>["mode"];
-      execute?: boolean;
-      route?: boolean;
-      primary?: Provider;
-      allowFrontier?: boolean;
-      json?: boolean;
-    }) => {
-      try {
-        const mode = opts.mode ?? detectMode().mode;
-        const definition = loadTeamDefinition(opts.definition);
-        let placements: (MemberPlacement | null)[] | undefined;
-        if (opts.route) {
-          const base = detectMode();
-          const detection: RuntimeDetection = { ...base, mode };
-          const primary = opts.primary ?? base.currentRuntime ?? "claude";
-          const auth = opts.allowFrontier ? { explicit: true } : undefined;
-          const routings = routeTeamMembers(
-            definition.members.map((m) => ({ role: m.role, task: m.task })),
-            detection,
-            { primary, auth },
-          );
-          placements = routings.map((r): MemberPlacement | null => {
-            if (!r.routed || !r.decision) return null;
-            const d = r.decision;
-            if (d.status !== "ready" || !d.model) {
-              return { provider: d.provider, model: "", blockedReason: d.reason ?? "blocked" };
-            }
-            return { provider: d.provider, model: d.model };
-          });
-        }
-        const result = buildTeamRunPlan(definition, mode, {
-          execute: Boolean(opts.execute),
-          placements,
-        });
-        if (!opts.execute) {
-          if (opts.json) process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
-          else {
-            process.stdout.write(
-              `team ${definition.name}: ${result.ok ? "ok" : "failed"} mode=${mode} strategy=${result.strategy}${opts.route ? " routed" : ""} dry-run\n`,
-            );
-            for (const member of result.members) {
-              process.stdout.write(
-                `  - ${member.role}:${member.engine} provider=${member.provider} model=${member.model_selection.model}${member.adapter ? ` command=${member.adapter.command}` : ""}\n`,
-              );
-            }
-            for (const m of result.messages) process.stdout.write(`  - ${m}\n`);
-          }
-          process.exitCode = result.ok ? 0 : 1;
-          return;
-        }
-        let teamSessionSeq = 0;
-        const repoRoot = process.cwd();
-        const repoHasGitDir = existsSync(join(repoRoot, ".git"));
-        const cachedHead = repoHasGitDir ? gitHead() : null;
-        const sessionDeps = nodeDeps(repoRoot, () => cachedHead);
-        if (opts.json) {
-          sessionDeps.warn = (message) => process.stderr.write(`${message}\n`);
-        }
-        const execution = await executeTeamRunPlan(result, {
-          slots: nodeAgentSlotsDeps(repoRoot),
-          runCommand: ({ command, args, provider, env, stdin }) =>
-            new Promise((resolve) => {
-              const sessionId = `${provider}-team-${Date.now()}-${teamSessionSeq++}`;
-              const startInput: SessionHookInput = {
-                hook_event_name: HOOK_EVENT_SESSION_START,
-                session_id: sessionId,
-              };
-              runSessionStartSideEffects({
-                repoRoot,
-                input: startInput,
-                deps: sessionDeps,
-                json: Boolean(opts.json),
-              });
-              dispatch(startInput, sessionDeps, HOOK_EVENT_SESSION_START);
-              const invocation = buildProviderInvocation({ provider, command, args });
-              const ioMode = opts.json ? "ignore" : "inherit";
-              let child: ReturnType<typeof spawn>;
-              try {
-                child = spawn(invocation.command, invocation.args, {
-                  cwd: repoRoot,
-                  env: adapterExecutionEnv(provider, env),
-                  // Provider prompts are passed through stdin; argv carries only fixed
-                  // command flags so shell metacharacters and tool markup stay inert.
-                  // codex はプロンプトを stdin で受ける (cmd.exe shell-wrap 回避、PLAN-L7-77)。
-                  stdio: stdin === undefined ? ioMode : ["pipe", ioMode, ioMode],
-                  shell: invocation.shell ?? false,
-                  windowsVerbatimArguments: invocation.windowsVerbatimArguments ?? false,
-                });
-              } catch (error) {
-                process.stderr.write(
-                  `${provider} provider launch failed (team run): ${String(error)}\n`,
-                );
-                resolve({ exitCode: null });
-                return;
-              }
-              if (stdin !== undefined) {
-                const inputStream = child.stdin;
-                if (inputStream) {
-                  // Provider が入力を読む前に終了すると Node は stdin の EPIPE を
-                  // 未処理 error event として親プロセスへ上げる。close event の終了
-                  // コードを正本にし、早期 close は team run を落とさない。
-                  inputStream.on("error", () => undefined);
-                  try {
-                    inputStream.write(stdin);
-                    inputStream.end();
-                  } catch {
-                    // close/error handler が最終結果を確定する。
-                  }
-                }
-              }
-              let finalized = false;
-              const finish = (exitCode: number | null) => {
-                if (finalized) return;
-                finalized = true;
-                dispatch(
-                  {
-                    hook_event_name: "PostToolUse",
-                    session_id: sessionId,
-                    tool_name: provider,
-                    tool_input: { command: `${command} ${args.join(" ")}` },
-                    tool_response: { outcome: exitCode === 0 ? "ok" : "error" },
-                  },
-                  sessionDeps,
-                  "PostToolUse",
-                );
-                dispatch(
-                  {
-                    hook_event_name: "Stop",
-                    session_id: sessionId,
-                  },
-                  sessionDeps,
-                  "Stop",
-                );
-                resolve({ exitCode });
-              };
-              child.on("error", () => finish(null));
-              child.on("close", (code) => finish(code));
-            }),
-        });
-        writeHandoverWarnings();
-        if (opts.json) process.stdout.write(`${JSON.stringify(execution, null, 2)}\n`);
-        else {
-          process.stdout.write(
-            `team ${definition.name}: ${execution.ok ? "completed" : "failed"} strategy=${execution.strategy}\n`,
-          );
-          for (const member of execution.executions) {
-            process.stdout.write(
-              `  - ${member.role}:${member.engine} status=${member.status} exit=${member.exit_code ?? "null"} slot=${member.slot_id ?? "-"}\n`,
-            );
-          }
-          for (const m of execution.messages) process.stdout.write(`  - ${m}\n`);
-        }
-        process.exitCode = execution.ok ? 0 : 1;
-      } catch (e) {
-        process.stderr.write(`${String(e)}\n`);
-        process.exitCode = 1;
-      }
-    },
-  );
-
 const audit = program.command("audit").description("read-only repository audits");
 
 function spawnNodeTestProbe(
@@ -3153,55 +2794,6 @@ audit
   );
 
 audit
-  .command("bun-retirement")
-  .description("admit the final Bun retirement from exact F0b/F0c/Q0 receipts")
-  .requiredOption("--f0b <path>", "F0b sealed Node receipt JSON")
-  .requiredOption("--f0c <path>", "F0c aggregate receipt JSON")
-  .requiredOption("--q0 <path>", "Q0 Node-only audit receipt JSON")
-  .requiredOption("--f0c-lane <path...>", "Linux and Windows F0c lane evidence JSON")
-  .requiredOption("--retirement-receipt <path>", "exact final retirement admission receipt JSON")
-  .option("--json", "JSON output")
-  .action(
-    (opts: {
-      f0b: string;
-      f0c: string;
-      q0: string;
-      f0cLane: string[];
-      retirementReceipt: string;
-      json?: boolean;
-    }) => {
-      try {
-        const repoRoot = process.cwd();
-        const readJson = <T>(path: string): T =>
-          JSON.parse(readFileSync(resolve(repoRoot, path), "utf8")) as T;
-        const retirementSubject = fullGitHead(repoRoot);
-        const lanes = opts.f0cLane.map((path) => {
-          const evidence = parseNodeGenerationCiEvidence(readJson<unknown>(path));
-          if (!evidence) throw new Error("invalid F0c lane evidence");
-          return evidence;
-        });
-        const result = admitFinalBunRetirement({
-          repoRoot,
-          f0b: readJson<BunRetirementF0bReceipt>(opts.f0b),
-          f0c: readJson<BunRetirementF0cReceipt>(opts.f0c),
-          q0: readJson<BunRetirementQ0Receipt>(opts.q0),
-          f0cLanes: lanes,
-          retirementSubject,
-          retirementReceipt: readJson<BunRetirementAdmissionReceipt>(opts.retirementReceipt),
-          // The inventory is derived from the exact tracked checkout here;
-          // callers cannot provide a hand-maintained all-clean list.
-          surfaces: collectFinalRetirementSurfaceInventory(repoRoot),
-        });
-        process.stdout.write(`${JSON.stringify(result, null, opts.json ? 2 : 0)}\n`);
-        process.exitCode = 0;
-      } catch (error) {
-        process.stderr.write(`bun-retirement-admission failed: ${String(error)}\n`);
-        process.exitCode = 2;
-      }
-    },
-  );
-
-audit
   .command("quality")
   .description("detect hardcoded values, security risks, and technical debt markers")
   .option("--json", "JSON output")
@@ -3250,20 +2842,7 @@ branch
 
 const github = program.command("github").description("GitHub operations guards");
 
-github
-  .command("design-protection")
-  .description("実装 PR による設計書・テスト設計の書き換えをfail-closeで拒否")
-  .requiredOption("--base <ref>", "比較元commit/ref")
-  .requiredOption("--head <ref>", "比較先commit/ref")
-  .option("--json", "JSON output")
-  .action((options: { base: string; head: string; json?: boolean }) => {
-    const argv = ["--base", options.base, "--head", options.head];
-    if (options.json) argv.push("--json");
-    process.exitCode = runDesignProtectionCommand(argv, {
-      git: new SystemGitCommandPort(process.cwd()),
-      write: (line) => process.stdout.write(`${line}\n`),
-    });
-  });
+registerGithubGuardCommands(github);
 
 github
   .command("guard")
@@ -3453,7 +3032,8 @@ githubPolicy
   .description("GitHub 現物の Rulesets を取得して表示する")
   .action(() => {
     try {
-      const policy = parseRepositoryPolicy(readFileSync(REPOSITORY_POLICY_PATH, "utf8"));
+      const policyPath = resolveLogicalRootDoc(process.cwd(), REPOSITORY_POLICY_PATH);
+      const policy = parseRepositoryPolicy(readFileSync(policyPath, "utf8"));
       const rulesets = fetchRulesetsViaGh(policy.repository);
       process.stdout.write(`${JSON.stringify(normalizeRulesets(rulesets), null, 2)}\n`);
     } catch (error) {
@@ -3469,7 +3049,8 @@ githubPolicy
   .action((opts: { observedFile?: string }) => {
     let policy: ReturnType<typeof parseRepositoryPolicy>;
     try {
-      policy = parseRepositoryPolicy(readFileSync(REPOSITORY_POLICY_PATH, "utf8"));
+      const policyPath = resolveLogicalRootDoc(process.cwd(), REPOSITORY_POLICY_PATH);
+      policy = parseRepositoryPolicy(readFileSync(policyPath, "utf8"));
     } catch (error) {
       process.stderr.write(`policy diff failed (authoring source): ${String(error)}\n`);
       process.exitCode = 1;
@@ -3505,7 +3086,7 @@ program
   .option("--apply-branch-protection", "branch protection を対話下で適用 (既定は emit-only)")
   .option(
     "--enable-git-hooks",
-    "core.hooksPath=scripts/git-hooks を明示的に設定 (tracked hook を持つ repo のみ)",
+    "core.hooksPath を tracked hook の配置先に明示設定 (tracked hook を持つ repo のみ)",
   )
   .option("--tl-team <slug>", "CODEOWNERS の TL team slug")
   .option("--qa-team <slug>", "CODEOWNERS の QA team slug")
@@ -3516,6 +3097,7 @@ program
   )
   .option("--consumer-runtime-release <path>", "offline Pack consumer runtime Release directory")
   .option("--worktree <path>", "install the main runtime pin into a linked worktree")
+  .option("--update", "with --worktree, switch an existing worktree runtime to the main pin")
   .option(
     "--expected-consumer-digest <digest>",
     "external sha256 anchor for the Release checksum asset",
@@ -3534,6 +3116,7 @@ program
       consumerRuntimeRelease?: string;
       expectedConsumerDigest?: string;
       worktree?: string;
+      update?: boolean;
     }) => {
       const teamCount = [opts.tlTeam, opts.qaTeam, opts.poTeam].filter(Boolean).length;
       if (invalidSetupMode({ ...opts, teamCount })) return;
@@ -3588,14 +3171,7 @@ program
             `branch-protection: ${r.branchProtection.applied ? "applied" : `skipped (${r.branchProtection.reason})`}\n`,
           );
           for (const notice of r.notices ?? []) process.stdout.write(`${notice}\n`);
-          if (r.projectIdentity && !r.projectIdentity.ok) {
-            process.stderr.write(
-              `identity: denied (${r.projectIdentity.error.ruleId}): ${r.projectIdentity.error.message}\n`,
-            );
-            for (const command of PROJECT_IDENTITY_ORIGIN_RECOVERY_COMMANDS)
-              process.stderr.write(`recovery: ${command}\n`);
-            process.exitCode = 2;
-          }
+          if (!r.projectIdentity?.ok) reportSetupProjectIdentity(r.projectIdentity);
           return;
         } catch (error) {
           process.stderr.write(`--consumer-runtime-release invalid: ${String(error)}\n`);
@@ -3737,6 +3313,7 @@ memory
   .option("--body-file <path>", "read memory body from a UTF-8 file")
   .option("--tags <csv>", "comma-separated tags")
   .option("--notify-claude", "deliver this memory to an active Claude session immediately")
+  .option("--notice-kind <kind>", "action (default, wakes Claude) | status (does not stop Claude)")
   .option("--operation-id <id>", "stable delivery operation id")
   .option("--receipt-json", "print the registration receipt as one JSON line")
   .action(
@@ -3747,6 +3324,7 @@ memory
       bodyFile?: string;
       tags?: string;
       notifyClaude?: boolean;
+      noticeKind?: string;
       operationId?: string;
       receiptJson?: boolean;
     }) => {
@@ -3758,6 +3336,7 @@ memory
             .filter(Boolean)
         : [];
       try {
+        const noticeKind = parseNoticeKindOption(opts.noticeKind);
         const repoRoot = requireRuntimeRepoRoot({ allowCwdFallback: true });
         const project = requireProjectMemoryRoot(repoRoot);
         const entry = writeMemory({
@@ -3772,22 +3351,13 @@ memory
         process.stdout.write(`memory: wrote ${entry.source_path}\n`);
         const operationId = opts.operationId?.trim() || entry.content_hash.slice(0, 16);
         if (opts.notifyClaude) {
-          const mode = detectMode();
-          const originRuntime = mode.currentRuntime === "claude" ? "system" : "codex";
-          const target = resolveLiveClaudeTarget(repoRoot);
-          if (!target.ok) throw new Error(target.reason);
-          const notification = buildClaudeProviderInboxEntry({
-            memory: entry,
+          const deliveryPath = notifyClaudeFromMemory({
+            repoRoot,
             projectId: project.projectId,
+            memory: entry,
             operationId,
-            workspaceId: target.workspaceId,
-            producer: {
-              provider: originRuntime === "codex" ? "codex" : "claude",
-              sessionId: resolveRuntimeSessionId(),
-            },
-            target: { scope: "session", provider: "claude", sessionId: target.sessionId },
+            noticeKind,
           });
-          const deliveryPath = publishClaudeInboxEntry(repoRoot, notification);
           process.stdout.write(`memory: notified Claude via ${deliveryPath}\n`);
         }
         if (opts.receiptJson) {
@@ -3803,16 +3373,16 @@ memory
     },
   );
 
+type MemoryQueryCliOptions = { query?: string; limit: string };
+const queryMemoryFromCwd = (opts: MemoryQueryCliOptions) =>
+  readMemoryThroughService(process.cwd(), { query: opts.query, limit: Number(opts.limit) });
 memory
   .command("list")
   .description("list shared memory entries (source=.ut-tdd/memory files, harness.db=index)")
   .option("--query <text>", "filter by text")
   .option("--limit <n>", "maximum rows", "20")
-  .action((opts: { query?: string; limit?: string }) => {
-    const result = readMemoryThroughService(process.cwd(), {
-      query: opts.query,
-      limit: Number(opts.limit ?? 20),
-    });
+  .action((opts: MemoryQueryCliOptions) => {
+    const result = queryMemoryFromCwd(opts);
     process.stdout.write(renderMemoryList(result.entries));
     process.stderr.write(renderMemoryHealth(result));
   });
@@ -3822,15 +3392,14 @@ memory
   .description("render shared memory context (source=.ut-tdd/memory files, harness.db=index)")
   .option("--query <text>", "filter by text")
   .option("--limit <n>", "maximum rows", "5")
-  .action((opts: { query?: string; limit?: string }) => {
-    const result = readMemoryThroughService(process.cwd(), {
-      query: opts.query,
-      limit: Number(opts.limit ?? 5),
-    });
+  .action((opts: MemoryQueryCliOptions) => {
+    const result = queryMemoryFromCwd(opts);
     const block = renderMemorySurface(result.entries);
     process.stdout.write(block || "memory: no entries\n");
     process.stderr.write(renderMemoryHealth(result));
   });
+
+registerMemoryRetireCommand(memory);
 
 const elicit = program.command("elicit").description("append design-decision adoption records");
 elicit

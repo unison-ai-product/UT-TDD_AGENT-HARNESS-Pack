@@ -5,8 +5,8 @@ source_id: [ZIP-DOC-012]
 source_entries:
   - zip_entry: "vmodel-docgen-clean/templates/12_テスト計画書.yaml"
     sha256: "sha256:c3d359c68b5af9270ec6aadd095e8efe188cd817f8a7bf0a3bd6d58e14ed74d7"
-disposition: "adopt → docs/process/vmodel-contract.yaml"
-port_index: docs/templates/vmodel/README.md
+disposition: "adopt → dev/docs/process/vmodel-contract.yaml"
+port_index: product/parts/templates/README.md
 issue: <Issue 番号>
 ---
 

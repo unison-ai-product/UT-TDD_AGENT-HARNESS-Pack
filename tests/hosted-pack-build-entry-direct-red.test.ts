@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { heavyBeforeAll } from "./support/hook-bounds.ts";
 import {
   createHostedBuildInputFixture,
   createHostedBuildPorts,
@@ -42,7 +43,7 @@ describe.skipIf(subject.kind === "missing")("U-HPR-025 direct committed build en
     describe(event, () => {
       let fixture: ReturnType<typeof createHostedBuildInputFixture>;
       let caseNumber = 0;
-      beforeAll(() => {
+      heavyBeforeAll("git", () => {
         fixture = createHostedBuildInputFixture("match");
       });
       afterAll(() => disposeHostedBuildInputFixture(fixture));

@@ -1,3 +1,4 @@
+import { logicalName } from "../../shared/logical-scan.ts";
 import {
   type GitObjectSnapshotRequest,
   type GitObjectTreeSnapshot,
@@ -103,7 +104,7 @@ function decodeRepositoryPath(bytes: Uint8Array): string | undefined {
   return path;
 }
 
-function matchesZone(path: string, zone: RepositoryDocumentZone): boolean {
+export function matchesZone(path: string, zone: RepositoryDocumentZone): boolean {
   if (zone === "docs_tree") return path.startsWith("docs/");
   if (zone === "root_policy") {
     return (
@@ -119,7 +120,11 @@ function matchesZone(path: string, zone: RepositoryDocumentZone): boolean {
       path.endsWith(".md")
     );
   }
-  if (zone === "skills") return path.startsWith("skills/") && path.endsWith(".md");
+  if (zone === "skills") {
+    return (
+      logicalName(path).startsWith(logicalName("product/parts/skills/")) && path.endsWith(".md")
+    );
+  }
   return path.startsWith(".github/") && path.endsWith(".md");
 }
 

@@ -1,13 +1,17 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
+import { writePinnedNodeDependencyBootstrap } from "../src/restructure/pinned-node-dependency-bootstrap.ts";
 import { buildRestructureCommit } from "../src/restructure/reference-codemod.ts";
 import { planReferenceRewrites, rewriteBlob } from "../src/restructure/reference-rewrite.ts";
 import { scanReferences } from "../src/restructure/reference-scan.ts";
+import { singleLogicalRoot } from "../src/shared/logical-roots.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
+
+const SNAPSHOT_ROOT = headSnapshotRoot();
 
 function git(root: string, args: readonly string[], input?: Buffer): Buffer {
   return execFileSync("git", ["-C", root, ...args], {
@@ -39,11 +43,11 @@ describe("restructure codemod orchestration", () => {
         { from: "docs/guide", to: "docs/manual", kind: "dir" as const },
       ];
       const scan = scanReferences({ repo: root, baseCommit, moves });
-      const plan = planReferenceRewrites(
-        scan.hits.map((hit) => ({ ...hit, replacement: "" })),
+      const plan = planReferenceRewrites({
+        hits: scan.hits.map((hit) => ({ ...hit, replacement: "" })),
         moves,
-        [],
-      );
+        resolutions: [],
+      });
 
       expect(plan.ok).toBe(true);
       if (!plan.ok) throw new Error(JSON.stringify(plan));
@@ -244,8 +248,19 @@ describe("restructure codemod orchestration", () => {
       const codemodCommit = git(root, ["rev-parse", "HEAD"]).toString("ascii").trim();
       const tableSha256 = createHash("sha256").update(tableBytes).digest("hex");
       const reportPath = join(root, "report.json");
-      const scriptPath = join(headSnapshotRoot(), "scripts", "codemod-restructure.mjs");
+      const snapshotRoot = SNAPSHOT_ROOT;
+      const scriptPath = join(
+        snapshotRoot,
+        singleLogicalRoot(snapshotRoot, "scripts"),
+        "codemod-restructure.mjs",
+      );
+      expect(existsSync(join(root, "node_modules"))).toBe(false);
+      const dependencyBootstrap = writePinnedNodeDependencyBootstrap({
+        path: join(root, "pinned-dependencies.mjs"),
+        lockfilePath: join(snapshotRoot, "package-lock.json"),
+      });
       const args = [
+        ...dependencyBootstrap,
         scriptPath,
         "--base-commit",
         baseCommit,

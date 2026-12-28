@@ -1,7 +1,7 @@
 /**
  * issue #2084 Red: ロードマップの正本 (FR-081 / AC-097)。
- * 契約: docs/design/harness/L6-function-design/roadmap-canonical.md
- * test-design: docs/test-design/harness/L7-roadmap-canonical-test-design.md の
+ * 契約: dev/docs/design/harness/L6-function-design/roadmap-canonical.md
+ * test-design: dev/docs/test-design/harness/L7-unit/L7-roadmap-canonical-test-design.md の
  * CANDIDATE-U-RMAP-001〜016。
  *
  * 実装 (Green) の PR で `it.fails` を `it` に戻す。実装 module が無い間は、各 oracle の最初の
@@ -11,7 +11,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { aggregateHarnessResultsPass } from "../src/lint/github-ci-policy.ts";
 import {
@@ -51,12 +51,13 @@ afterAll(cleanupTempRoots);
 describe("Issue #2084 Red: 現在地・CI の配線・実 file・宣言 ID の収集 (AC-097)", () => {
   it("CANDIDATE-U-RMAP-009: 検査も現在地も command を実行しない", async () => {
     const root = tmpRoot("rmap-009-");
-    mkdirSync(join(root, "scripts"));
+    const marker = "dev/scripts/fixture-marker.mjs";
+    mkdirSync(dirname(join(root, marker)), { recursive: true });
     writeFileSync(
-      join(root, "scripts/fixture-marker.mjs"),
+      join(root, marker),
       `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(join(root, "marker.txt"))}, "ran");\n`,
     );
-    const r = with_(setExit(cmd("node", "scripts/fixture-marker.mjs")));
+    const r = with_(setExit(cmd("node", marker)));
     const checked = await (await fn("runRoadmapCheck"))({
       path: ROADMAP_PATH,
       io: ioOf(r),
@@ -152,7 +153,7 @@ describe("Issue #2084 Red: 現在地・CI の配線・実 file・宣言 ID の�
       "AT-RMAP-S04-001",
     ]);
     expect(exitIds("S11")).toEqual(["AT-RMAP-S11-001"]);
-    const readme = snapshotFile("docs/governance/candidates/v4-roadmap/README.md");
+    const readme = snapshotFile("dev/docs/governance/candidates/v4-roadmap/README.md");
     expect(readme).not.toMatch(/^#+ .*現在地/m);
     expect(readme).toContain("roadmap status");
   });

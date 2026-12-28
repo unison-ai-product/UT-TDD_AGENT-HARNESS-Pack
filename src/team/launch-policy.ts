@@ -1,10 +1,38 @@
 import type { ExecutionMode } from "../runtime/detect.ts";
-import type { TeamDefinition, TeamMember } from "../schema/team.ts";
+import type { Role } from "../schema/index.ts";
+import type { ReasoningEffort, TaskIntent } from "../schema/team.ts";
 import {
   inferTaskDifficulty,
   type ProposalSubagentLaneName,
   type TaskDifficulty,
 } from "./model-policy.ts";
+
+/** `team suggest` が返す member。YAML 入力の parser は持たない (#1119 群4)。 */
+export interface TeamMember {
+  role: Role;
+  /** 委譲先エンジン (codex-se / pmo-sonnet 等)。 */
+  engine: string;
+  task: string;
+  intent?: TaskIntent;
+  difficulty?: TaskDifficulty;
+  model?: string;
+  effort?: ReasoningEffort;
+  ownership?: string;
+  serialize_after?: string;
+}
+
+/** `team suggest` が返す team 定義 (出力専用)。 */
+export interface TeamDefinition {
+  name: string;
+  strategy: "sequential" | "parallel";
+  max_parallel: number;
+  serialization?: {
+    file_conflict: boolean;
+    downstream_dependency: boolean;
+    shared_state: boolean;
+  };
+  members: TeamMember[];
+}
 
 export type TeamLaunchTrigger = "difficulty" | "risk" | "simple" | "unavailable";
 
@@ -124,14 +152,6 @@ function difficultyForLane(
   return "critical";
 }
 
-function effortForLane(
-  lane: ProposalSubagentRecommendationInput,
-): "low" | "medium" | "middle" | "high" | "xhigh" {
-  if (lane.tier === "T2-mini" || lane.tier === "T2-spark") return "high";
-  if (lane.tier === "T1-worker") return "middle";
-  return "high";
-}
-
 function engineForLane(lane: ProposalSubagentRecommendationInput, index: number): string {
   const suffix = `${lane.tier.toLowerCase().replace(/[^a-z0-9]+/g, "-")}-${index + 1}`;
   return `codex-${lane.role}-${suffix}`;
@@ -160,7 +180,8 @@ function buildProposalDefinition(input: {
           task: `${lane.purpose}: ${input.task}`,
           difficulty: difficultyForLane(lane, input.difficulty),
           model: lane.model,
-          effort: effortForLane(lane),
+          // proposal lane はすべて base (middle)。引き上げは L6 §6.1 のラダーが行う。
+          effort: "middle",
           ownership,
           serialize_after: lane.closing_authority ? firstParallelEngine : undefined,
         }),
@@ -174,7 +195,7 @@ function buildProposalDefinition(input: {
         engine: "pmo-sonnet",
         task: `Cross-provider review of proposal lane outputs for: ${input.task}`,
         difficulty: input.difficulty === "critical" ? "critical" : "standard",
-        effort: input.difficulty === "critical" ? "xhigh" : "high",
+        effort: "middle",
         ownership: "single cross-provider review of mini/spark outputs and coverage guardrails",
         serialize_after: firstParallelEngine,
       }),

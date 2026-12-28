@@ -1,5 +1,5 @@
-import { existsSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { logicalDocFile } from "../src/shared/logical-scan.ts";
 import { classifyProposalDocumentCoverage, classifyTask } from "../src/task/classify.ts";
 import {
   BASELINE_DOCUMENT_PACK,
@@ -199,7 +199,7 @@ describe("U-FR-L1-39: classifyTask public surface", () => {
       const coverage = classifyProposalDocumentCoverage({ text });
       return [...coverage.required_design_docs, ...coverage.required_test_docs]
         .map((document) => document.path)
-        .filter((path) => !existsSync(path));
+        .filter((path) => logicalDocFile(process.cwd(), path) === null);
     });
 
     expect([...new Set(missing)].sort()).toEqual([]);

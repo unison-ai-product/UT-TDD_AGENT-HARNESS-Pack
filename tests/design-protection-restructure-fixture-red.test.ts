@@ -58,7 +58,9 @@ describe("issue #2344 restructure move fixture Red candidates", () => {
       expect(git(fixture.root, "show", `${fixture.expectedTree}:src/a.ts`)).toContain(
         "design/harness/x.md",
       );
-      expect(git(fixture.root, "show", `${fixture.head}:tests/t.test.ts`)).toContain('"manual"');
+      expect(git(fixture.root, "show", `${fixture.head}:dev/tests/t.test.ts`)).toContain(
+        '"manual"',
+      );
       expect(fixture.report.base_commit).toBe(fixture.original);
       expect(fixture.report.codemod_commit).toBe(fixture.base);
 
@@ -66,7 +68,7 @@ describe("issue #2344 restructure move fixture Red candidates", () => {
       const baseTree = treeEntries(fixture.root, fixture.base);
       const headTree = treeEntries(fixture.root, fixture.head);
       const pinnedInputs = [fixture.moveTablePath, fixture.handEditsPath];
-      const retainedInputs = [fixture.codemodEntryPath, "scripts/fixture-codemod-lib.mjs"];
+      const retainedInputs = [fixture.codemodEntryPath, "dev/scripts/fixture-codemod-lib.mjs"];
       for (const path of pinnedInputs) expect(headTree.get(path)).toBe(baseTree.get(path));
       for (const path of retainedInputs) {
         expect(headTree.get(path)).toBe(baseTree.get(path));
@@ -75,9 +77,9 @@ describe("issue #2344 restructure move fixture Red candidates", () => {
       const differences = [...new Set([...expectedTree.keys(), ...headTree.keys()])]
         .filter((path) => expectedTree.get(path) !== headTree.get(path))
         .sort();
-      expect(differences).toEqual([...pinnedInputs, "tests/t.test.ts"].sort());
-      expect(headTree.get("tests/t.test.ts")).not.toBe(expectedTree.get("tests/t.test.ts"));
-      expect(expectedTree.get("tests/t.test.ts")).toBeDefined();
+      expect(differences).toEqual([...pinnedInputs, "dev/tests/t.test.ts"].sort());
+      expect(headTree.get("dev/tests/t.test.ts")).not.toBe(expectedTree.get("dev/tests/t.test.ts"));
+      expect(expectedTree.get("dev/tests/t.test.ts")).toBeDefined();
     } finally {
       removeTestTree(fixture.root);
     }
@@ -118,7 +120,11 @@ describe("issue #2344 restructure move fixture Red candidates", () => {
   it("U-DPROT-035(a): head の codemod entry は gate-modified", {
     fails: true,
   }, async () => {
-    await expectPoisonedInput("entry", "restructure-gate-modified", "scripts/fixture-codemod.mjs");
+    await expectPoisonedInput(
+      "entry",
+      "restructure-gate-modified",
+      "dev/scripts/fixture-codemod.mjs",
+    );
   });
 
   it("U-DPROT-035(b): head の move table は outside-mismatch", {
@@ -144,7 +150,7 @@ describe("issue #2344 restructure move fixture Red candidates", () => {
     await expectPoisonedInput(
       "helper",
       "restructure-outside-mismatch",
-      "scripts/fixture-codemod-lib.mjs",
+      "dev/scripts/fixture-codemod-lib.mjs",
     );
   });
 

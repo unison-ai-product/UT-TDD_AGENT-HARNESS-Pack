@@ -185,6 +185,23 @@ export function isLinkedWorktreeCheckout(repoRoot: string): boolean {
   }
 }
 
+export interface DbRebuildRoots {
+  /** harness.db の path と memory 以外の projection の入力 (実行した worktree 自身)。 */
+  readonly repoRoot: string;
+  /** memory の入力 (canonical root、P-MEMCUT-006)。 */
+  readonly memoryRepoRoot: string;
+}
+
+/** `db rebuild` の root の組 (#2483)。DB と memory 以外の入力は実行 worktree、memory だけ canonical。 */
+export function resolveDbRebuildRoots(
+  resolved: Extract<ProjectMemoryRootResult, { ok: true }>,
+): DbRebuildRoots {
+  return {
+    repoRoot: resolved.currentWorktreeRoot,
+    memoryRepoRoot: resolved.canonicalProjectRoot,
+  };
+}
+
 export function requireProjectMemoryRoot(
   repoRoot: string,
 ): Extract<ProjectMemoryRootResult, { ok: true }> {

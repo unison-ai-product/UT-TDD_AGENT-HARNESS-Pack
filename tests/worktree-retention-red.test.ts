@@ -5,6 +5,7 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   utimesSync,
@@ -13,29 +14,10 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
+import { importRepoModule } from "./support/repo-layout.ts";
+import { runConsumerReapJunctionRed } from "./support/worktree-retention-junction.ts";
 
 const now = "2026-12-11T12:00:00.000Z";
-
-type ReapFacts = {
-  targetPath: string;
-  primary: boolean;
-  registered: boolean;
-  canonicalRoot: string;
-  callerCwd: string;
-  now: string;
-  lease:
-    | { state: "absent" }
-    | { state: "valid"; pidAlive: boolean; startTimeMatches: boolean; updatedAt: string }
-    | { state: "invalid" | "unreadable" };
-  worktreeFiles: Array<{ path: string; mtime: string | "unreadable" }>;
-};
-
-type EvaluateReap = (
-  facts: ReapFacts,
-  record: undefined,
-  state: "stale" | "merged",
-  context: { now: string },
-) => { allow: true; mergedClean: boolean } | { allow: false; reason: string };
 
 function isMissingContractModule(error: unknown, suffix: string): boolean {
   if (!(error instanceof Error) || !("code" in error) || error.code !== "ERR_MODULE_NOT_FOUND") {
@@ -48,18 +30,6 @@ function isMissingContractModule(error: unknown, suffix: string): boolean {
   );
 }
 
-async function evaluator(): Promise<EvaluateReap | undefined> {
-  const path = "../src/runtime/worktree-retention/domain/index.ts";
-  let mod: { evaluateReap?: EvaluateReap };
-  try {
-    mod = (await import(/* @vite-ignore */ path)) as { evaluateReap?: EvaluateReap };
-  } catch (error) {
-    if (isMissingContractModule(error, "domain/index.ts")) return undefined;
-    throw error;
-  }
-  return typeof mod.evaluateReap === "function" ? mod.evaluateReap : undefined;
-}
-
 type ReapWorktree = (input: {
   fixtureRoot: string;
   repositoryRoot: string;
@@ -70,10 +40,10 @@ type ReapWorktree = (input: {
 }) => Promise<void>;
 
 async function reapWorktree(): Promise<ReapWorktree | undefined> {
-  const path = "../src/runtime/worktree-retention/application/index.ts";
+  const path = "src/runtime/worktree-retention/application/index.ts";
   let mod: { reapWorktree?: ReapWorktree };
   try {
-    mod = (await import(/* @vite-ignore */ path)) as { reapWorktree?: ReapWorktree };
+    mod = (await importRepoModule(path)) as { reapWorktree?: ReapWorktree };
   } catch (error) {
     if (isMissingContractModule(error, "application/index.ts")) return undefined;
     throw error;
@@ -209,12 +179,12 @@ async function reapDirtyFixtureAndInspect() {
       fixture.primary,
       git(fixture.primary, "rev-parse", "--git-common-dir"),
     );
-    expect(targetCommonDir).toBe(primaryCommonDir);
+    expect(realpathSync.native(targetCommonDir)).toBe(realpathSync.native(primaryCommonDir));
     const listedWorktrees = git(fixture.primary, "worktree", "list", "--porcelain")
       .split(/\r?\n/u)
       .filter((line) => line.startsWith("worktree "))
-      .map((line) => resolve(line.slice("worktree ".length)));
-    expect(listedWorktrees).toContain(resolve(fixture.target));
+      .map((line) => realpathSync.native(resolve(line.slice("worktree ".length))));
+    expect(listedWorktrees).toContain(realpathSync.native(resolve(fixture.target)));
     const headBefore = git(fixture.target, "rev-parse", "HEAD");
     const stagedBOid = git(fixture.target, "rev-parse", ":partial.txt");
     expect(git(fixture.target, "show", ":partial.txt")).toBe("B staged");
@@ -294,120 +264,13 @@ async function reapDirtyFixtureAndInspect() {
   }
 }
 
-function facts(overrides: Partial<ReapFacts> = {}): ReapFacts {
-  return {
-    targetPath: "C:/dev/worker-384",
-    primary: false,
-    registered: true,
-    canonicalRoot: "C:/dev",
-    callerCwd: "C:/dev/UT-TDD-agent-harness",
-    now,
-    lease: { state: "absent" },
-    worktreeFiles: [{ path: "C:/dev/worker-384/src/change.ts", mtime: "2026-12-11T05:59:59.000Z" }],
-    ...overrides,
-  };
-}
-
 describe("issue #384 first Red: worktree reap safety preconditions", () => {
-  it.fails("CANDIDATE-U-WTLIFE-004: exactly 360 minutes remains blocked; 360m+1s is eligible", async () => {
-    const evaluateReap = await evaluator();
-    expect(typeof evaluateReap).toBe("function");
-    if (evaluateReap === undefined) return;
-    const exact = evaluateReap(
-      facts({
-        worktreeFiles: [{ path: "C:/dev/worker-384/a", mtime: "2026-12-11T06:00:00.000Z" }],
-      }),
-      undefined,
-      "stale",
-      { now },
-    );
-    expect(exact).toEqual({ allow: false, reason: "active_recently" });
-
-    const older = evaluateReap(
-      facts({
-        worktreeFiles: [{ path: "C:/dev/worker-384/a", mtime: "2026-12-11T05:59:59.000Z" }],
-      }),
-      undefined,
-      "stale",
-      { now },
-    );
-    expect(older).toMatchObject({ allow: true });
-  });
-
-  it.fails("CANDIDATE-U-WTLIFE-013: a live matching lease denies reap regardless of old mtime", async () => {
-    const evaluateReap = await evaluator();
-    expect(typeof evaluateReap).toBe("function");
-    if (evaluateReap === undefined) return;
-    const result = evaluateReap(
-      facts({
-        lease: {
-          state: "valid",
-          pidAlive: true,
-          startTimeMatches: true,
-          updatedAt: "2026-12-10T00:00:00.000Z",
-        },
-        worktreeFiles: [{ path: "C:/dev/worker-384/a", mtime: "2026-12-10T00:00:00.000Z" }],
-      }),
-      undefined,
-      "stale",
-      { now },
-    );
-    expect(result).toEqual({ allow: false, reason: "lease_alive" });
-  });
-
-  it.fails("CANDIDATE-U-WTLIFE-013: absent lease is not proof of inactivity when mtime is recent", async () => {
-    const evaluateReap = await evaluator();
-    expect(typeof evaluateReap).toBe("function");
-    if (evaluateReap === undefined) return;
-    const result = evaluateReap(
-      facts({
-        worktreeFiles: [{ path: "C:/dev/worker-384/a", mtime: "2026-12-11T11:59:59.000Z" }],
-      }),
-      undefined,
-      "stale",
-      { now },
-    );
-    expect(result).toEqual({ allow: false, reason: "active_recently" });
-  });
-
-  it.fails("CANDIDATE-U-WTLIFE-013: malformed or unreadable lease fails closed as activity_unknown", async () => {
-    const evaluateReap = await evaluator();
-    expect(typeof evaluateReap).toBe("function");
-    if (evaluateReap === undefined) return;
-    const result = evaluateReap(facts({ lease: { state: "unreadable" } }), undefined, "stale", {
-      now,
-    });
-    expect(result).toEqual({ allow: false, reason: "activity_unknown" });
-  });
-
-  it.fails("CANDIDATE-U-WTLIFE-014: primary, unregistered, and external roots are typed denials", async () => {
-    const evaluateReap = await evaluator();
-    expect(typeof evaluateReap).toBe("function");
-    if (evaluateReap === undefined) return;
-    const cases: Array<[ReapFacts, string]> = [
-      [facts({ primary: true }), "protected_target"],
-      [facts({ registered: false }), "protected_target"],
-      [facts({ targetPath: "D:/outside/worker-384" }), "protected_target"],
-    ];
-    for (const [input, reason] of cases) {
-      expect(evaluateReap(input, undefined, "stale", { now })).toEqual({ allow: false, reason });
-    }
-  });
-
-  it.fails("CANDIDATE-U-WTLIFE-045: unreadable file mtime denies as activity_unknown", async () => {
-    const evaluateReap = await evaluator();
-    expect(typeof evaluateReap).toBe("function");
-    if (evaluateReap === undefined) return;
-    const result = evaluateReap(
-      facts({ worktreeFiles: [{ path: "C:/dev/worker-384/a", mtime: "unreadable" }] }),
-      undefined,
-      "stale",
-      { now },
-    );
-    expect(result).toEqual({ allow: false, reason: "activity_unknown" });
-  });
-
-  it.fails("CANDIDATE-U-WTLIFE-042 reap-side subset: records meta, preserves bytes, and protects staged B from GC", async () => {
+  it("CANDIDATE-U-WTLIFE-042 reap-side subset: records meta, preserves bytes, and protects staged B from GC", async () => {
     await reapDirtyFixtureAndInspect();
   });
+
+  it.skipIf(process.platform !== "win32")(
+    "CANDIDATE-U-WTLIFE-005 #661 S5 reap-side subset: consumer preserves the real junction target when moving the worktree",
+    async () => runConsumerReapJunctionRed(await reapWorktree()),
+  );
 });

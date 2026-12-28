@@ -1,0 +1,35 @@
+{
+  "should_launch": true,
+  "mode": "hybrid",
+  "difficulty": "critical",
+  "difficulty_source": "inferred",
+  "trigger": "risk",
+  "reason": "task matches risk terms that require cross-provider worker/reviewer coverage",
+  "definition": {
+    "name": "auto-speed-team",
+    "strategy": "parallel",
+    "max_parallel": 3,
+    "members": [
+      {
+        "role": "se",
+        "engine": "codex-se",
+        "task": "production security schema migration",
+        "difficulty": "critical"
+      },
+      {
+        "role": "tl",
+        "engine": "pmo-sonnet",
+        "task": "Review the implementation for: production security schema migration",
+        "difficulty": "critical",
+        "serialize_after": "se"
+      },
+      {
+        "role": "qa",
+        "engine": "claude-qa",
+        "task": "Verify acceptance and regression coverage for: production security schema migration",
+        "difficulty": "critical",
+        "serialize_after": "tl"
+      }
+    ]
+  }
+}

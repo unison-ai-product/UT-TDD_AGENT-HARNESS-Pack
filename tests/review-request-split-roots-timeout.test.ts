@@ -1,6 +1,6 @@
 /**
  * #421 / UTV4-AC-010: worktree 列挙の timeout は例外で伝播させず、typed reason で fail-close する。
- * 列挙失敗 (timeout 以外) は tests/review-request-split-guard.test.ts の
+ * 列挙失敗 (timeout 以外) は dev/tests/review-request-split-guard.test.ts の
  * CANDIDATE-U-RVSPLIT-010 が実 git で検証する。
  */
 import { describe, expect, it, vi } from "vitest";

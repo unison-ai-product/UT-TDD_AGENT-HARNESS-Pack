@@ -1,7 +1,7 @@
 {
   "_meta": {
     "purpose": "UT-TDD V-model 4 artifact + 8 directed edge runtime state template.",
-    "spec_ref": "docs/governance/ut-tdd-agent-harness-requirements_v1.2.md §2.1-2.7 / §7.3",
+    "spec_ref": "dev/docs/governance/ut-tdd-agent-harness-requirements_v1.2.md §2.1-2.7 / §7.3",
     "_superseded": "ADR-001 (2026-05-27): 旧 L1-L4 + L3.5/L3.8/L6 層・G1-G4/G3.8 は requirements_v1.2 で L0-L14 + W-model (pair=G1/G3/G4/G5/G6, trace=G7) に再定義。Python (coverage.py/pytest) も TS (vitest) へ。本 template は TS vmodel 実装時に L0-L14 で再生成する。",
     "note": "JSON does not support comments. Underscore-prefixed top-level keys are metadata; consumers must read 'layers' / 'freeze_status' / 'edges' / 'pair_freezes' / 'l6_qa' / 'inverted_pyramid'.",
     "ut_tdd_adapt": [

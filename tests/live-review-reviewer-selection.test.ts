@@ -15,8 +15,8 @@ import type { ClaudeReviewInboxEntry } from "../src/runtime/claude-memory-wake.t
 import { MODEL_IDS } from "../src/team/model-policy.ts";
 import { highestRankModel, selectReviewerModel } from "../src/team/reviewer-tier.ts";
 
-// 契約: docs/design/harness/L6-function-design/blind-review-packet.md §4.3.1 (Issue #2480)
-// oracle: docs/test-design/harness/L7-blind-review-packet-test-design.md
+// 契約: dev/docs/design/harness/L6-function-design/blind-review-packet.md §4.3.1 (Issue #2480)
+// oracle: dev/docs/test-design/harness/L7-unit/L7-blind-review-packet-test-design.md
 
 vi.mock("../src/runtime/detect.ts", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../src/runtime/detect.ts")>();

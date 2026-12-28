@@ -1,0 +1,11 @@
+{
+  "window_start": "2026-09-29T00:00:00Z",
+  "window_end": "2026-09-29T06:00:00Z",
+  "slos": [
+    {
+      "slo_id": "SLO-AVAIL",
+      "target": "99.9%",
+      "observed": 99.95
+    }
+  ]
+}

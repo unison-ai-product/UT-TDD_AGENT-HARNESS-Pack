@@ -35,25 +35,27 @@ describe("vmodel pair-freeze lint (U-VPAIR)", () => {
   it("U-VPAIR-001: parsePairDoc / stripInlineComment — frontmatter 抽出 + inline コメント除去", () => {
     expect(
       stripInlineComment(
-        "docs/test-design/harness/L10-ux-validation-test-design.md  # L2↔L10 pair",
+        "dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md  # L2↔L10 pair",
       ),
-    ).toBe("docs/test-design/harness/L10-ux-validation-test-design.md");
-    expect(stripInlineComment("docs/test-design/harness/L9-system-test-design.md")).toBe(
-      "docs/test-design/harness/L9-system-test-design.md",
-    );
+    ).toBe("dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md");
+    expect(
+      stripInlineComment("dev/docs/test-design/harness/L10-system/L10-system-test-design.md"),
+    ).toBe("dev/docs/test-design/harness/L10-system/L10-system-test-design.md");
     const d = parsePairDoc(
-      "docs/design/harness/L2-screen/wireframe.md",
-      "---\nlayer: L2\npair_artifact: docs/test-design/harness/L10-ux-validation-test-design.md  # mock\n---\n",
+      "dev/docs/design/harness/L2-screen/wireframe.md",
+      "---\nlayer: L2\npair_artifact: dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md  # mock\n---\n",
     );
     expect(d.layer).toBe("L2");
-    expect(d.pairArtifact).toBe("docs/test-design/harness/L10-ux-validation-test-design.md");
+    expect(d.pairArtifact).toBe(
+      "dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md",
+    );
   });
 
   it("U-VPAIR-002: pair-missing / ref-unresolved を検出 [ST-DATA-07]", () => {
     const docs = [
-      doc("docs/design/harness/L4-basic-design/data.md", "L4", null), // pair 欠落
+      doc("dev/docs/design/harness/L4-basic-design/data.md", "L4", null), // pair 欠落
       doc(
-        "docs/design/harness/L4-basic-design/function.md",
+        "dev/docs/design/harness/L4-basic-design/function.md",
         "L4",
         "docs/test-design/harness/NOPE.md",
       ), // 不実在
@@ -66,14 +68,14 @@ describe("vmodel pair-freeze lint (U-VPAIR)", () => {
   it("U-VPAIR-003: trace-bidir — test-design の dir 集合参照が design dir を含めば成立、無ければ孤児 [ST-DATA-07]", () => {
     const ok = analyzePairFreeze([
       doc(
-        "docs/design/harness/L4-basic-design/data.md",
+        "dev/docs/design/harness/L4-basic-design/data.md",
         "L4",
-        "docs/test-design/harness/L9-system-test-design.md",
+        "dev/docs/test-design/harness/L10-system/L10-system-test-design.md",
       ),
       doc(
-        "docs/test-design/harness/L9-system-test-design.md",
+        "dev/docs/test-design/harness/L10-system/L10-system-test-design.md",
         "L4",
-        "docs/design/harness/L4-basic-design/",
+        "dev/docs/design/harness/L4-basic-design/",
       ),
     ]);
     expect(ok.ok).toBe(true);
@@ -81,14 +83,14 @@ describe("vmodel pair-freeze lint (U-VPAIR)", () => {
 
     const orphan = analyzePairFreeze([
       doc(
-        "docs/design/harness/L4-basic-design/data.md",
+        "dev/docs/design/harness/L4-basic-design/data.md",
         "L4",
-        "docs/test-design/harness/L9-system-test-design.md",
+        "dev/docs/test-design/harness/L10-system/L10-system-test-design.md",
       ),
       doc(
-        "docs/test-design/harness/L9-system-test-design.md",
+        "dev/docs/test-design/harness/L10-system/L10-system-test-design.md",
         "L4",
-        "docs/design/harness/L5-detailed-design/", // 別 dir を逆参照
+        "dev/docs/design/harness/L5-detailed-design/", // 別 dir を逆参照
       ),
     ]);
     expect(orphan.ok).toBe(false);
@@ -96,21 +98,21 @@ describe("vmodel pair-freeze lint (U-VPAIR)", () => {
 
     const exact = analyzePairFreeze([
       doc(
-        "docs/design/harness/L1-requirements/delta.md",
+        "dev/docs/design/harness/L1-requirements/delta.md",
         "L1",
         "docs/test-design/harness/L14-delta.md",
       ),
       doc(
         "docs/test-design/harness/L14-delta.md",
         "L1",
-        "docs/design/harness/L1-requirements/delta.md",
+        "dev/docs/design/harness/L1-requirements/delta.md",
       ),
     ]);
     expect(exact.ok).toBe(true);
     expect(exact.pairs).toBe(1);
 
     const baseDesign = doc(
-      "docs/design/harness/L1-requirements/base.md",
+      "dev/docs/design/harness/L1-requirements/base.md",
       "L1",
       "docs/test-design/harness/L14-base.md",
       "confirmed",
@@ -118,7 +120,7 @@ describe("vmodel pair-freeze lint (U-VPAIR)", () => {
     const baseTest = doc(
       "docs/test-design/harness/L14-base.md",
       "L1",
-      "docs/design/harness/L1-requirements/",
+      "dev/docs/design/harness/L1-requirements/",
       "confirmed",
     );
     const missingBaseTrace = analyzePairFreeze([baseDesign, { ...baseTest, pairArtifact: null }]);
@@ -129,7 +131,7 @@ describe("vmodel pair-freeze lint (U-VPAIR)", () => {
     ]);
     const deltaDesign = {
       ...doc(
-        "docs/design/harness/L1-requirements/delta.md",
+        "dev/docs/design/harness/L1-requirements/delta.md",
         "L1",
         "docs/test-design/harness/L14-delta.md",
         "draft",
@@ -160,11 +162,11 @@ describe("vmodel pair-freeze lint (U-VPAIR)", () => {
   it("U-VPAIR-004: self / design→design 参照は非対応 — L2 は test-design 直接参照でのみ成立 (RECOVERY-09)", () => {
     // 旧 self-pair / group hub は撤去済み: どちらも孤児 (fail-close)
     const legacy = analyzePairFreeze([
-      doc("docs/design/harness/L2-screen/wireframe.md", "L2", "self"),
+      doc("dev/docs/design/harness/L2-screen/wireframe.md", "L2", "self"),
       doc(
-        "docs/design/harness/L2-screen/screen-list.md",
+        "dev/docs/design/harness/L2-screen/screen-list.md",
         "L2",
-        "docs/design/harness/L2-screen/wireframe.md",
+        "dev/docs/design/harness/L2-screen/wireframe.md",
       ),
     ]);
     expect(legacy.ok).toBe(false);
@@ -173,19 +175,19 @@ describe("vmodel pair-freeze lint (U-VPAIR)", () => {
     // 正規形: L2 sub-doc → L10 test-design doc の直接参照 (rule 3 双方向)
     const r = analyzePairFreeze([
       doc(
-        "docs/design/harness/L2-screen/wireframe.md",
+        "dev/docs/design/harness/L2-screen/wireframe.md",
         "L2",
-        "docs/test-design/harness/L10-ux-validation-test-design.md",
+        "dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md",
       ),
       doc(
-        "docs/design/harness/L2-screen/screen-list.md",
+        "dev/docs/design/harness/L2-screen/screen-list.md",
         "L2",
-        "docs/test-design/harness/L10-ux-validation-test-design.md",
+        "dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md",
       ),
       doc(
-        "docs/test-design/harness/L10-ux-validation-test-design.md",
+        "dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md",
         "L2",
-        "docs/design/harness/L2-screen/",
+        "dev/docs/design/harness/L2-screen/",
       ),
     ]);
     expect(r.ok).toBe(true);
@@ -194,8 +196,8 @@ describe("vmodel pair-freeze lint (U-VPAIR)", () => {
 
   it("U-VPAIR-004b: README / roadmap は対象外 (pair 欠落でも孤児にしない)", () => {
     const r = analyzePairFreeze([
-      doc("docs/design/harness/L3-functional/README.md", "L3", null),
-      doc("docs/design/harness/L3-functional/roadmap.md", "L3", null),
+      doc("dev/docs/design/harness/L3-functional/README.md", "L3", null),
+      doc("dev/docs/design/harness/L3-functional/roadmap.md", "L3", null),
     ]);
     expect(r.ok).toBe(true);
     expect(r.orphans).toEqual([]);
@@ -217,7 +219,7 @@ describe("vmodel pair-freeze lint (U-VPAIR)", () => {
       pairs: 0,
       orphans: [
         {
-          path: "docs/design/harness/L3-functional/README.md",
+          path: "dev/docs/design/harness/L3-functional/README.md",
           reason: "pair-missing",
           detail: "layer L3",
         },
@@ -230,9 +232,9 @@ describe("vmodel pair-freeze lint (U-VPAIR)", () => {
 describe("verification trigger (U-VTRIG、層群 freeze の機械発火、IMP-068)", () => {
   it("U-VTRIG-001: analyzeVerificationGroups — 層群ごとに confirmed/draft を集計", () => {
     const docs = [
-      doc("docs/design/harness/L1-requirements/a.md", "L1", "x", "confirmed"),
-      doc("docs/design/harness/L3-functional/b.md", "L3", "x", "confirmed"),
-      doc("docs/design/harness/L4-basic-design/c.md", "L4", "x", "draft"),
+      doc("dev/docs/design/harness/L1-requirements/a.md", "L1", "x", "confirmed"),
+      doc("dev/docs/design/harness/L3-functional/b.md", "L3", "x", "confirmed"),
+      doc("dev/docs/design/harness/L4-basic-design/c.md", "L4", "x", "draft"),
     ];
     const groups = analyzeVerificationGroups(docs, []);
     const l03 = groups.find((g) => g.id === "L0-L3");
@@ -247,8 +249,8 @@ describe("verification trigger (U-VTRIG、層群 freeze の機械発火、IMP-06
   it("U-VTRIG-002: frozen 判定 — draft があれば未完了、placeholder(park) は発火を妨げない", () => {
     const withPark = analyzeVerificationGroups(
       [
-        doc("docs/design/harness/L1-requirements/a.md", "L1", "x", "confirmed"),
-        doc("docs/design/harness/L2-screen/b.md", "L2", "x", "placeholder"),
+        doc("dev/docs/design/harness/L1-requirements/a.md", "L1", "x", "confirmed"),
+        doc("dev/docs/design/harness/L2-screen/b.md", "L2", "x", "placeholder"),
       ],
       [],
     ).find((g) => g.id === "L0-L3");
@@ -257,8 +259,8 @@ describe("verification trigger (U-VTRIG、層群 freeze の機械発火、IMP-06
 
     const withDraft = analyzeVerificationGroups(
       [
-        doc("docs/design/harness/L1-requirements/a.md", "L1", "x", "confirmed"),
-        doc("docs/design/harness/L3-functional/b.md", "L3", "x", "draft"),
+        doc("dev/docs/design/harness/L1-requirements/a.md", "L1", "x", "confirmed"),
+        doc("dev/docs/design/harness/L3-functional/b.md", "L3", "x", "draft"),
       ],
       [],
     ).find((g) => g.id === "L0-L3");
@@ -266,9 +268,9 @@ describe("verification trigger (U-VTRIG、層群 freeze の機械発火、IMP-06
   });
 
   it("U-VTRIG-002A: additive draft revision is surfaced without unfreezing the confirmed base", () => {
-    const base = doc("docs/design/harness/L1-requirements/base.md", "L1", "x", "confirmed");
+    const base = doc("dev/docs/design/harness/L1-requirements/base.md", "L1", "x", "confirmed");
     const delta = {
-      ...doc("docs/design/harness/L1-requirements/delta.md", "L1", "x", "draft"),
+      ...doc("dev/docs/design/harness/L1-requirements/delta.md", "L1", "x", "draft"),
       revisionTrack: "additive",
       revisionBaseArtifact: base.path,
     };
@@ -282,7 +284,7 @@ describe("verification trigger (U-VTRIG、層群 freeze の機械発火、IMP-06
     expect(verificationGroupMessages([group])[0]).toContain("active revisions IN-PROGRESS");
 
     const invalid = analyzeVerificationGroups(
-      [{ ...delta, revisionBaseArtifact: "docs/design/harness/L1-requirements/missing.md" }],
+      [{ ...delta, revisionBaseArtifact: "dev/docs/design/harness/L1-requirements/missing.md" }],
       [],
     ).find((g) => g.id === "L0-L3");
     expect(invalid?.frozen).toBe(false);
@@ -292,7 +294,7 @@ describe("verification trigger (U-VTRIG、層群 freeze の機械発火、IMP-06
     const consumerDelta = {
       ...doc("docs/design/L1-requirements/delta.md", "L1", "x", "draft"),
       revisionTrack: "additive",
-      revisionBaseArtifact: "docs/design/harness/L1-requirements/base.md",
+      revisionBaseArtifact: "dev/docs/design/harness/L1-requirements/base.md",
     };
     const consumerRevision = analyzeVerificationGroups([consumerBase, consumerDelta], []).find(
       (group) => group.id === "L0-L3",
@@ -304,9 +306,9 @@ describe("verification trigger (U-VTRIG、層群 freeze の機械発火、IMP-06
 
   it("reports an invalid additive revision at its canonicalized source path", () => {
     const invalid = {
-      ...doc("docs/design/harness/L1-requirements/delta.md", "L1", "x", "draft"),
+      ...doc("dev/docs/design/harness/L1-requirements/delta.md", "L1", "x", "draft"),
       revisionTrack: "additive",
-      revisionBaseArtifact: "docs/design/harness/L1-requirements/missing.md",
+      revisionBaseArtifact: "dev/docs/design/harness/L1-requirements/missing.md",
     };
 
     expect(analyzePairFreeze([invalid]).orphans).toContainEqual({
@@ -318,8 +320,14 @@ describe("verification trigger (U-VTRIG、層群 freeze の機械発火、IMP-06
 
   it("U-VTRIG-003: 層群に pair 孤児があれば freeze 未完了", () => {
     const g = analyzeVerificationGroups(
-      [doc("docs/design/harness/L1-requirements/a.md", "L1", "x", "confirmed")],
-      [{ path: "docs/design/harness/L1-requirements/a.md", reason: "pair-missing", detail: "" }],
+      [doc("dev/docs/design/harness/L1-requirements/a.md", "L1", "x", "confirmed")],
+      [
+        {
+          path: "dev/docs/design/harness/L1-requirements/a.md",
+          reason: "pair-missing",
+          detail: "",
+        },
+      ],
     ).find((g) => g.id === "L0-L3");
     expect(g?.frozen).toBe(false);
     expect(g?.hasOrphan).toBe(true);
@@ -327,12 +335,12 @@ describe("verification trigger (U-VTRIG、層群 freeze の機械発火、IMP-06
 
   it("U-VTRIG-006: L0-L7はconfirmedのpair-doc状態だけでfreezeする", () => {
     const docs = [
-      doc("docs/design/harness/L1-requirements/a.md", "L1", "x", "confirmed"),
-      doc("docs/design/harness/L2-screen/b.md", "L2", "x", "confirmed"),
-      doc("docs/design/harness/L3-functional/c.md", "L3", "x", "confirmed"),
-      doc("docs/design/harness/L4-basic-design/d.md", "L4", "x", "confirmed"),
+      doc("dev/docs/design/harness/L1-requirements/a.md", "L1", "x", "confirmed"),
+      doc("dev/docs/design/harness/L2-screen/b.md", "L2", "x", "confirmed"),
+      doc("dev/docs/design/harness/L3-functional/c.md", "L3", "x", "confirmed"),
+      doc("dev/docs/design/harness/L4-basic-design/d.md", "L4", "x", "confirmed"),
       doc("docs/design/harness/L5-physical-data/e.md", "L5", "x", "confirmed"),
-      doc("docs/design/harness/L6-function-design/f.md", "L6", "x", "confirmed"),
+      doc("dev/docs/design/harness/L6-function-design/f.md", "L6", "x", "confirmed"),
     ];
     const group = analyzeVerificationGroups(docs, []).find((g) => g.id === "L0-L7");
     expect(group?.frozen).toBe(true);
@@ -340,12 +348,12 @@ describe("verification trigger (U-VTRIG、層群 freeze の機械発火、IMP-06
 
   it("U-VTRIG-006: draftまたはpair孤児が1件あればL0-L7はfreezeしない", () => {
     const docs = [
-      doc("docs/design/harness/L1-requirements/a.md", "L1", "x", "confirmed"),
-      doc("docs/design/harness/L2-screen/b.md", "L2", "x", "confirmed"),
-      doc("docs/design/harness/L3-functional/c.md", "L3", "x", "confirmed"),
-      doc("docs/design/harness/L4-basic-design/d.md", "L4", "x", "confirmed"),
+      doc("dev/docs/design/harness/L1-requirements/a.md", "L1", "x", "confirmed"),
+      doc("dev/docs/design/harness/L2-screen/b.md", "L2", "x", "confirmed"),
+      doc("dev/docs/design/harness/L3-functional/c.md", "L3", "x", "confirmed"),
+      doc("dev/docs/design/harness/L4-basic-design/d.md", "L4", "x", "confirmed"),
       doc("docs/design/harness/L5-physical-data/e.md", "L5", "x", "confirmed"),
-      doc("docs/design/harness/L6-function-design/f.md", "L6", "x", "confirmed"),
+      doc("dev/docs/design/harness/L6-function-design/f.md", "L6", "x", "confirmed"),
     ];
     const draftDocs = docs.map((pairDoc) =>
       pairDoc.layer === "L6" ? { ...pairDoc, status: "draft" } : pairDoc,
@@ -355,7 +363,7 @@ describe("verification trigger (U-VTRIG、層群 freeze の機械発火、IMP-06
     );
 
     const orphan = {
-      path: "docs/design/harness/L1-requirements/a.md",
+      path: "dev/docs/design/harness/L1-requirements/a.md",
       reason: "pair-missing" as const,
       detail: "L1 pair missing",
     };

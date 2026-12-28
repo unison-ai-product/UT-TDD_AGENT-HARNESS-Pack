@@ -8,6 +8,9 @@ export const SHA64 = /^[0-9a-f]{64}$/;
 export const MOVE_ROOT = "docs/governance/candidates/v4-roadmap/migration";
 export const RESOLUTION_RE = /^issue[0-9]+-move-resolutions-[^/]+\.json$/;
 
+/** 追跡 file の一覧は repo の大きさに比例するため、既定の 1 MiB では足りなくなる。 */
+const GIT_MAX_BUFFER = 256 * 1024 * 1024;
+
 export function cleanGitEnvironment(additions: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   const env = Object.fromEntries(
     Object.entries(process.env).filter(
@@ -51,6 +54,7 @@ export function git(
     },
     input: options.input,
     encoding: "buffer",
+    maxBuffer: GIT_MAX_BUFFER,
     stdio: ["pipe", "pipe", "pipe"],
     windowsHide: true,
   });

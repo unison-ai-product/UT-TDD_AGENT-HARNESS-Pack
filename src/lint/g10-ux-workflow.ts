@@ -1,8 +1,11 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { isAbsolute, relative, resolve } from "node:path";
+import { resolve } from "node:path";
+import { logicalDocFile, logicalDocPath } from "../shared/logical-scan.ts";
+import { pathExistsInsideRepo } from "./shared.ts";
 
 export interface G10UxWorkflowInput {
   repoRoot?: string;
+  evidencePathExists?: (path: string) => boolean;
   l10Design: string;
   gatesMd: string;
   evidenceManifests: G10UxEvidenceManifest[];
@@ -94,10 +97,19 @@ export function loadG10UxWorkflowInput(repoRoot = process.cwd()): G10UxWorkflowI
     repoRoot,
     // UXV 正本 = 右腕層テスト設計 doc (旧 visual-design.md 同居は PLAN-RECOVERY-09 で移設)
     l10Design: readFileSync(
-      resolve(repoRoot, "docs/test-design/harness/L10-ux-validation-test-design.md"),
+      resolve(
+        repoRoot,
+        logicalDocPath(
+          repoRoot,
+          "dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md",
+        ),
+      ),
       "utf8",
     ),
-    gatesMd: readFileSync(resolve(repoRoot, "docs/process/gates.md"), "utf8"),
+    gatesMd: readFileSync(
+      resolve(repoRoot, logicalDocPath(repoRoot, "dev/docs/process/gates.md")),
+      "utf8",
+    ),
     evidenceManifests: loadG10UxEvidenceManifests(repoRoot),
   };
 }
@@ -189,20 +201,16 @@ function normalizedPath(path: string): string {
   return path.replace(/\\/g, "/");
 }
 
-function pathExistsInsideRepo(repoRoot: string | undefined, path: string): boolean {
-  if (!repoRoot || !path || isAbsolute(path)) return false;
-  const resolved = resolve(repoRoot, path);
-  const rel = relative(repoRoot, resolved);
-  if (rel.startsWith("..") || isAbsolute(rel)) return false;
-  return existsSync(resolved);
-}
-
 function hasAllowedEvidencePrefix(path: string): boolean {
   const normalized = normalizedPath(path);
   return ALLOWED_EVIDENCE_PREFIXES.some((prefix) => normalized.startsWith(prefix));
 }
 
-function validateManifest(manifest: G10UxEvidenceManifest, repoRoot: string | undefined): string[] {
+function validateManifest(
+  manifest: G10UxEvidenceManifest,
+  repoRoot: string | undefined,
+  evidencePathExists?: (path: string) => boolean,
+): string[] {
   const violations: string[] = [];
   if (manifest.schema_version !== EVIDENCE_MANIFEST_SCHEMA) {
     violations.push(`${manifest.manifest_path}: invalid schema_version`);
@@ -232,7 +240,7 @@ function validateManifest(manifest: G10UxEvidenceManifest, repoRoot: string | un
         `${manifest.manifest_path}: command ${command.command_id} has invalid digest`,
       );
     }
-    if (!pathExistsInsideRepo(repoRoot, command.evidence_path)) {
+    if (!pathExistsInsideRepo(repoRoot, command.evidence_path, evidencePathExists)) {
       violations.push(
         `${manifest.manifest_path}: command ${command.command_id} evidence_path missing`,
       );
@@ -262,7 +270,7 @@ function validateManifest(manifest: G10UxEvidenceManifest, repoRoot: string | un
       );
     }
     for (const evidencePath of coverage.evidence_paths) {
-      if (!pathExistsInsideRepo(repoRoot, evidencePath)) {
+      if (!pathExistsInsideRepo(repoRoot, evidencePath, evidencePathExists)) {
         violations.push(
           `${manifest.manifest_path}: coverage ${mandatoryUxvId} path missing: ${evidencePath}`,
         );
@@ -339,7 +347,7 @@ export function analyzeG10UxWorkflow(input: G10UxWorkflowInput): G10UxWorkflowRe
     }
   }
   for (const manifest of input.evidenceManifests) {
-    violations.push(...validateManifest(manifest, input.repoRoot));
+    violations.push(...validateManifest(manifest, input.repoRoot, input.evidencePathExists));
   }
 
   return {
@@ -365,7 +373,9 @@ export function g10UxWorkflowMessages(result: G10UxWorkflowResult): string[] {
 
 export function canLoadG10UxWorkflowInput(repoRoot: string): boolean {
   return (
-    existsSync(resolve(repoRoot, "docs/test-design/harness/L10-ux-validation-test-design.md")) &&
-    existsSync(resolve(repoRoot, "docs/process/gates.md"))
+    logicalDocFile(
+      repoRoot,
+      "dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md",
+    ) !== null && logicalDocFile(repoRoot, "dev/docs/process/gates.md") !== null
   );
 }

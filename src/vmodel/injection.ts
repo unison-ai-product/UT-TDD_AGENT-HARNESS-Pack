@@ -36,7 +36,7 @@ const DRIVE_SKILLS: Record<Drive, string[]> = {
   fe: ["browser-testing-and-screen-verification", "frontend-implementation"],
   fullstack: ["system-design-sizing", "planning-and-task-breakdown"],
   db: ["data-migration", "db-contract-review"],
-  agent: ["agent-teams", "harness-observability"],
+  agent: ["agent-design", "harness-observability"],
 };
 
 const LAYER_COMMANDS: Partial<Record<Layer, string[]>> = {

@@ -4,6 +4,11 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { importRepoModule } from "./support/repo-layout.ts";
+import {
+  assertTpr056ProductionPlacement,
+  assertTpr056SyntheticCoverage,
+} from "./support/target-placement-registry-tpr056.ts";
 
 /*
  * Issue #2412, L6 target-placement-registry §5/§6/§10, L7 CANDIDATE-U-TPREG-001..014.
@@ -61,7 +66,7 @@ interface GenApi {
 }
 
 const load = async <T>(name: string): Promise<T> =>
-  (await import(/* @vite-ignore */ `../src/restructure/${name}.ts`)) as T;
+  (await importRepoModule(`src/restructure/${name}.ts`)) as T;
 const api = () => load<Api>("target-placement");
 
 const p = (
@@ -291,26 +296,29 @@ describe("rows to moves", () => {
     );
     expect(overlap).toEqual({ ok: false, code: "coverage_overlap", detail: ["old/a/1.md"] });
     const tool = p("K", "tool-root", "keep.json", "keep.json");
+    const security = p("TPR-056", "tool-root", "SECURITY.md", "SECURITY.md");
     const okr = await gen(
-      [p("A", "dev", "new/a/", "old/a/"), tool],
+      [p("A", "dev", "new/a/", "old/a/"), tool, security],
       [
         ".github/workflows/x.yml",
         "CLAUDE.md",
         "AGENTS.md",
         "keep.json",
+        "SECURITY.md",
         "old/a/1.md",
         "old/b/1",
         "old/b/2",
         "old/b/3",
       ],
       [t("TB", "old/b/", 77)],
-      ["A"],
+      ["A", "TPR-056"],
     );
     expect(okr.ok).toBe(true);
     if (okr.ok) {
       expect(okr.report.transitional).toEqual([{ id: "TB", ownerIssue: 77, files: 3 }]);
       expect(okr.moves).toEqual([{ from: "old/a", to: "new/a", kind: "dir" }]);
     }
+    await assertTpr056SyntheticCoverage(gen, p);
   });
 });
 
@@ -387,7 +395,9 @@ describe("generation entry and real rows", () => {
 
   it("CANDIDATE-U-TPREG-013: the entry writes canonical, validated, reproducible bytes or nothing", async () => {
     const { generateMoveTable } = await load<GenApi>("move-table-generation");
-    const { MoveTableSchema, serializeMoveTable } = await import("../src/schema/file-placement.ts");
+    const { MoveTableSchema, serializeMoveTable } = await import(
+      "../src/schema/file-placement.ts"
+    );
     const { repo, head } = initRepo({
       "old/a/x.md": "x",
       "old/y.md": "y",
@@ -458,6 +468,7 @@ describe("generation entry and real rows", () => {
       else if (typeof row.source === "string" && row.source !== row.target)
         files.push(row.source.endsWith("/") ? `${row.source}x.md` : row.source);
     }
+    files.push("SECURITY.md");
     for (const tr of transitional) files.push(tr.path.endsWith("/") ? `${tr.path}x.md` : tr.path);
     const r = rowsToMoves({
       rows,
@@ -468,27 +479,16 @@ describe("generation entry and real rows", () => {
     });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    const registry = classifyTargetPlacement({
+    assertTpr056ProductionPlacement({
       rows,
       transitional,
       selectedIds,
-      isIgnored: () => false,
+      files,
+      treesOf,
+      moves: r.moves,
+      table: fp.PRODUCTION_MOVE_TABLE_PATH,
+      rowsToMoves,
+      classifyTargetPlacement,
     });
-    for (const m of r.moves) expect(registry.classify(m.to).status).toBe("placed");
-    const table = fp.PRODUCTION_MOVE_TABLE_PATH;
-    expect(table).toBe(
-      "docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production.json",
-    );
-    for (const m of r.moves) {
-      for (const end of [m.from, m.to])
-        expect(table === end || table.startsWith(`${end}/`)).toBe(false);
-    }
-    expect(transitional.some((tr) => table.startsWith(tr.path))).toBe(true);
-    // 前処理で削除・追跡停止した path は経過措置に残さない (L6 §3.5)。
-    // .vscode/ は governed root の外で classify だけでは検出できないので行そのものを見る
-    const gone = [".vscode/", "docs/design/.gitkeep", "docs/test-design/.gitkeep"];
-    expect(transitional.filter((tr) => gone.includes(tr.path))).toEqual([]);
-    for (const path of gone.filter((g) => !g.endsWith("/")))
-      expect(registry.classify(path).status).not.toBe("placed");
   });
 });

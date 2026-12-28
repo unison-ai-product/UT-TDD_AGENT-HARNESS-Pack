@@ -10,7 +10,7 @@ import { heavyBeforeAll } from "./support/hook-bounds.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 const EVIDENCE_PATH = ".ut-tdd/gate_runs/gate-run.json";
-const DESIGN_PATH = "docs/design/harness/L6-function-design/bootstrap-retry-fixture.md";
+const DESIGN_PATH = "dev/docs/design/harness/L6-function-design/bootstrap-retry-fixture.md";
 const GATE_RUN_ID = "gate-run:bootstrap-retry-fixture";
 const GATE_ID = "G4";
 const CHECKED_AT = "2026-11-20T00:00:00.000Z";
@@ -34,7 +34,7 @@ function newRepo(label: string): string {
 
 function writeDesignFixture(repoRoot: string): void {
   const path = join(repoRoot, ...DESIGN_PATH.split("/"));
-  mkdirSync(join(repoRoot, "docs", "design", "harness", "L6-function-design"), {
+  mkdirSync(join(repoRoot, "dev", "docs", "design", "harness", "L6-function-design"), {
     recursive: true,
   });
   writeFileSync(

@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import { posix } from "node:path";
+import { withoutHookCompat } from "../git/logical-root-placement.ts";
 import {
   authoringSourcePath,
-  projectTrackedTeamBlob,
   validateAuthoringArtifactSet,
 } from "./authoring-template-inventory.ts";
 import {
@@ -10,8 +10,8 @@ import {
   type CleanDistributionPlan,
   cleanDistributionArtifactPath,
   cleanDistributionSourceResolver,
-  transformCleanDistributionArtifact,
 } from "./distribution.ts";
+import { createPackArtifactRenderer } from "./pack-reference-projection.ts";
 
 export type ReleaseEntryMode = "100644" | "100755" | "120000";
 
@@ -139,14 +139,13 @@ export function materializeReleaseArtifacts(
 
   const buildPlan = dependencies.buildPlan ?? ((paths) => buildCleanDistributionPlan({ paths }));
   const artifactPath = dependencies.artifactPath ?? cleanDistributionArtifactPath;
-  const transform = dependencies.transform ?? transformCleanDistributionArtifact;
-  const sourcePaths = input.entries.map((entry) => entry.path);
-  const sourcePath = dependencies.sourcePath ?? cleanDistributionSourceResolver(sourcePaths);
+  const sourcePaths = withoutHookCompat(input.entries.map((entry) => entry.path));
   const plan = buildPlan(sourcePaths);
   if (!plan.ok) return { ok: false, error: "invalid_distribution_plan" };
   const authoringSet = validateAuthoringArtifactSet(plan.artifactPaths);
   if (!authoringSet.ok) return { ok: false, error: "invalid_distribution_plan" };
 
+  const sourcePathOf = dependencies.sourcePath ?? cleanDistributionSourceResolver(sourcePaths);
   const excluded = new Set(plan.excludedPaths);
   const destinations = new Map<string, string>();
   for (const source of sourcePaths) {
@@ -159,10 +158,14 @@ export function materializeReleaseArtifacts(
     // dedupe 前に拒否する (U-RELMAN-011)。
     if (previous !== undefined && previous !== source) {
       const projectionSource = authoringSourcePath(destination);
+      const resolvedProjectionSource =
+        projectionSource === null ? null : sourcePathOf(projectionSource, sourcePaths);
       const projectionPair =
         projectionSource !== null &&
-        ((previous === destination && source === projectionSource) ||
-          (source === destination && previous === projectionSource));
+        ((previous === destination &&
+          (source === projectionSource || source === resolvedProjectionSource)) ||
+          (source === destination &&
+            (previous === projectionSource || previous === resolvedProjectionSource)));
       if (!projectionPair) return { ok: false, error: "invalid_distribution_plan" };
       if (previous === destination) continue;
     }
@@ -179,26 +182,30 @@ export function materializeReleaseArtifacts(
   if (artifactPaths.length === 0 || new Set(artifactPaths).size !== artifactPaths.length)
     return { ok: false, error: "invalid_distribution_plan" };
 
+  const renderer = createPackArtifactRenderer({
+    treePaths: sourcePaths,
+    pairs: artifactPaths.map((path) => ({
+      sourcePath: sourcePathOf(path, sourcePaths),
+      artifactPath: path,
+    })),
+    transform: dependencies.transform,
+  });
   const output: MaterializedReleaseEntry[] = [];
   for (const destination of artifactPaths) {
     if (!validPath(destination)) return { ok: false, error: "invalid_artifact" };
-    const source = sources.get(sourcePath(destination, sourcePaths));
+    const source = sources.get(sourcePathOf(destination, sourcePaths));
     if (!source) return { ok: false, error: "invalid_distribution_plan" };
     if (!MODES.has(source.mode)) return { ok: false, error: "invalid_artifact" };
-
-    if (source.path === ".ut-tdd/teams/example-review-team.yaml") {
-      const projection = projectTrackedTeamBlob({
-        blobs: [{ path: source.path, mode: source.mode, bytes: source.content }],
-      });
-      if (!projection.ok) return { ok: false, error: "invalid_artifact" };
-    }
 
     let content = new Uint8Array(source.content);
     if (source.mode === "120000" && !validSymlink(destination, content))
       return { ok: false, error: "invalid_artifact" };
-    if (destination === "package.json") {
+    if (source.mode !== "120000" && renderer.renders(destination)) {
       try {
-        content = encoder.encode(transform(destination, decoder.decode(content)));
+        const pair = { sourcePath: source.path, artifactPath: destination };
+        const rendered = renderer.render(pair, content);
+        if (!rendered.ok) return { ok: false, error: "invalid_artifact" };
+        content = new Uint8Array(rendered.bytes);
       } catch {
         return { ok: false, error: "invalid_artifact" };
       }

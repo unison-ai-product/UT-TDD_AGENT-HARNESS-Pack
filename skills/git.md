@@ -5,8 +5,8 @@ skill_type: process
 applies_to:
   layers:
     - L7
-    - L8
-    - L10
+    - L9
+    - L11
     - L12
     - L14
   drive_models:

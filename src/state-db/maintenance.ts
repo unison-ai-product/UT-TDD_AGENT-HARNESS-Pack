@@ -6,8 +6,13 @@
  * 本モジュールは充填しない (foundation の rebuild は schema 整備までを deterministic に行う)。
  */
 import { existsSync } from "node:fs";
-import { SCHEMA_VERSION } from "../schema/harness-db.ts";
-import { defaultHarnessDbPath, type HarnessDb, openHarnessDb } from "./index.ts";
+import { HARNESS_DB_TABLES, SCHEMA_VERSION } from "../schema/harness-db.ts";
+import {
+  defaultHarnessDbPath,
+  openHarnessDb,
+  openReadOnlyHarnessDb,
+  type ReadOnlyHarnessDb,
+} from "./index.ts";
 import {
   type MigrationResult,
   migrate,
@@ -28,9 +33,11 @@ export interface HarnessDbStatus {
   totalRows: number;
   /** 参照先 (artifact_registry) を欠く trace_edges 件数 (projection 健全性の即時シグナル)。 */
   orphanTraceEdges: number;
+  /** `--table-counts` を指定した場合に限り、実在するユーザー表ごとの件数を返す。 */
+  tableCounts?: Record<string, number>;
 }
 
-function countOrphanTraceEdges(db: HarnessDb): number {
+function countOrphanTraceEdges(db: Pick<ReadOnlyHarnessDb, "prepare">): number {
   const present = new Set(tableNames(db));
   // 双方の table が無いと JOIN クエリが SQLite error になるため両方の存在を確認する。
   if (!present.has("trace_edges") || !present.has("artifact_registry")) return 0;
@@ -45,7 +52,10 @@ function countOrphanTraceEdges(db: HarnessDb): number {
 }
 
 /** `ut-tdd db status`: DB を新規作成せず schema/行数を報告する。 */
-export function harnessDbStatus(repoRoot: string = process.cwd()): HarnessDbStatus {
+export function harnessDbStatus(
+  repoRoot: string = process.cwd(),
+  options: { tableCounts?: boolean } = {},
+): HarnessDbStatus {
   const path = defaultHarnessDbPath(repoRoot);
   if (!existsSync(path)) {
     return {
@@ -57,13 +67,17 @@ export function harnessDbStatus(repoRoot: string = process.cwd()): HarnessDbStat
       tableCount: 0,
       totalRows: 0,
       orphanTraceEdges: 0,
+      ...(options.tableCounts ? { tableCounts: {} } : {}),
     };
   }
-  const db = openHarnessDb(path, { repoRoot });
+  const db = options.tableCounts
+    ? openReadOnlyHarnessDb(path, { repoRoot })
+    : openHarnessDb(path, { repoRoot });
   try {
-    const counts = rowCounts(db);
-    const totalRows = Object.values(counts).reduce((sum, n) => sum + n, 0);
-    return {
+    const tableCounts = options.tableCounts ? userTableRowCounts(db) : undefined;
+    const counts = tableCounts ?? rowCounts(db);
+    const totalRows = HARNESS_DB_TABLES.reduce((sum, table) => sum + (counts[table.name] ?? 0), 0);
+    const status: HarnessDbStatus = {
       path,
       initialized: true,
       schemaVersion: db.userVersion(),
@@ -73,9 +87,28 @@ export function harnessDbStatus(repoRoot: string = process.cwd()): HarnessDbStat
       totalRows,
       orphanTraceEdges: countOrphanTraceEdges(db),
     };
+    if (tableCounts) status.tableCounts = tableCounts;
+    return status;
   } finally {
     db.close();
   }
+}
+
+/** SQLite main schema の通常表のみ数える。存在しない表はキーを作らない。 */
+function userTableRowCounts(db: Pick<ReadOnlyHarnessDb, "prepare">): Record<string, number> {
+  const names = db
+    .prepare(
+      "SELECT name FROM pragma_table_list WHERE schema = 'main' AND type = 'table' AND lower(name) NOT GLOB 'sqlite_*' ORDER BY name",
+    )
+    .all()
+    .map((row) => String(row.name));
+  return Object.fromEntries(
+    names.map((name) => {
+      const quotedName = `"${name.replaceAll('"', '""')}"`;
+      const row = db.prepare(`SELECT COUNT(*) AS n FROM main.${quotedName}`).get();
+      return [name, Number(row?.n ?? 0)];
+    }),
+  );
 }
 
 export interface HarnessDbRebuild {

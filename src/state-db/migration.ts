@@ -9,12 +9,15 @@
 import type { ColumnDef } from "../schema/harness-db.ts";
 import {
   assertSqlIdentifier,
+  createIndexSql,
+  createTableSql,
+  HARNESS_DB_INDEXES,
   HARNESS_DB_TABLE_BY_NAME,
   HARNESS_DB_TABLES,
   SCHEMA_VERSION,
   schemaDdl,
 } from "../schema/harness-db.ts";
-import type { HarnessDb } from "./index.ts";
+import type { HarnessDb, ReadOnlyHarnessDb } from "./index.ts";
 import { runSqliteTransaction } from "./sqlite-transaction.ts";
 
 export interface MigrationResult {
@@ -29,7 +32,7 @@ export interface MigrationResult {
 }
 
 /** DB に存在する table 名を昇順で返す。 */
-export function tableNames(db: HarnessDb): string[] {
+export function tableNames(db: Pick<HarnessDb, "prepare">): string[] {
   const rows = db
     .prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name")
     .all();
@@ -127,6 +130,134 @@ function rebuildVersion30ProjectionTables(db: HarnessDb, fromVersion: number): b
   return true;
 }
 
+const VERSION32_TARGET_TABLES = [
+  { name: "vmodel_source_target_edges", kindColumn: "target_type" },
+  { name: "vmodel_item_target_edges", kindColumn: "target_kind" },
+] as const;
+
+function normalizedTableSql(sql: string): string {
+  return sql
+    .replace(/\bIF NOT EXISTS\b/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function tableSql(db: HarnessDb, table: string): string {
+  return String(
+    db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(table)?.sql ??
+      "",
+  );
+}
+
+function version32TargetTableDdl(table: string, kindColumn: string) {
+  const definition = HARNESS_DB_TABLE_BY_NAME.get(table);
+  if (!definition) throw new Error(`schema registry missing table: ${table}`);
+  const currentSql = createTableSql(definition);
+  const kinds = "'artifact_family', 'artifact_path', 'target_slot'";
+  const legacySql = currentSql.replace(`IN (${kinds})`, `IN ('plan_alias', ${kinds})`);
+  if (legacySql === currentSql)
+    throw new Error(`schema registry missing v32 target kind CHECK: ${table}.${kindColumn}`);
+  return { currentSql, legacySql };
+}
+
+function assertNoUnknownTableDependencies(db: HarnessDb, table: string): void {
+  const indexes = db
+    .prepare("SELECT name, sql FROM sqlite_master WHERE type = 'index' AND tbl_name = ?")
+    .all(table);
+  for (const index of indexes) {
+    const name = String(index.name);
+    if (name.startsWith("sqlite_")) continue;
+    const definition = HARNESS_DB_INDEXES.find(
+      (item) => item.name === name && item.table === table,
+    );
+    if (
+      !definition ||
+      normalizedTableSql(String(index.sql ?? "")) !== normalizedTableSql(createIndexSql(definition))
+    ) {
+      throw new Error(`cannot rebuild ${table}; unsupported dependent index: ${name}`);
+    }
+  }
+
+  const triggers = db
+    .prepare("SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name = ? ORDER BY name")
+    .all(table);
+  if (triggers.length > 0)
+    throw new Error(
+      `cannot rebuild ${table}; unsupported dependent trigger: ${String(triggers[0]?.name)}`,
+    );
+
+  const identifier = new RegExp(`\\b${table}\\b`, "i");
+  const views = db
+    .prepare("SELECT name, sql FROM sqlite_master WHERE type = 'view' ORDER BY name")
+    .all()
+    .filter((view) => identifier.test(String(view.sql ?? "")));
+  if (views.length > 0)
+    throw new Error(
+      `cannot rebuild ${table}; unsupported dependent view: ${String(views[0]?.name)}`,
+    );
+
+  for (const sourceTable of tableNames(db)) {
+    if (sourceTable === table) continue;
+    const inbound = db
+      .prepare(`PRAGMA foreign_key_list("${sourceTable.replaceAll('"', '""')}")`)
+      .all()
+      .find((foreignKey) => String(foreignKey.table).toLowerCase() === table.toLowerCase());
+    if (inbound)
+      throw new Error(`cannot rebuild ${table}; inbound foreign key from ${sourceTable}`);
+  }
+}
+
+/**
+ * v32 removes the retired PLAN_ALIAS enum value from the two active V-model target edge tables.
+ * Only the exact known v30/v31 legacy definitions are rebuilt. Any other table-shape drift fails
+ * closed instead of being hidden by a registry-driven replacement.
+ */
+function rebuildVersion32TargetTables(db: HarnessDb, fromVersion: number): boolean {
+  if (fromVersion >= 32) return false;
+  const rebuild: { name: string }[] = [];
+  for (const { name, kindColumn } of VERSION32_TARGET_TABLES) {
+    const actualSql = tableSql(db, name);
+    if (!actualSql) continue;
+    const { currentSql, legacySql } = version32TargetTableDdl(name, kindColumn);
+    const actualNormalized = normalizedTableSql(actualSql);
+    if (actualNormalized === normalizedTableSql(currentSql)) continue;
+    if (actualNormalized !== normalizedTableSql(legacySql))
+      throw new Error(`unsupported legacy schema for v32 migration: ${name}`);
+
+    const legacyRows = db
+      .prepare(`SELECT COUNT(*) AS count FROM ${name} WHERE ${kindColumn} = 'plan_alias'`)
+      .get();
+    if (Number(legacyRows?.count ?? 0) > 0) {
+      throw new Error(
+        `cannot preserve retired plan_alias rows in ${name}; rebuild from canonical V-model sources`,
+      );
+    }
+
+    assertNoUnknownTableDependencies(db, name);
+    rebuild.push({ name });
+  }
+
+  for (const { name } of rebuild) {
+    const temporary = `__v32_${name}`;
+    assertSqlIdentifier(temporary);
+    if (tableNames(db).includes(temporary))
+      throw new Error(`temporary migration table already exists: ${temporary}`);
+    const definition = HARNESS_DB_TABLE_BY_NAME.get(name);
+    if (!definition) throw new Error(`schema registry missing table: ${name}`);
+    const temporaryDdl = createTableSql({ ...definition, name: temporary }).replace(
+      "CREATE TABLE IF NOT EXISTS",
+      "CREATE TABLE",
+    );
+    db.exec(temporaryDdl);
+    const columns = definition.columns.map((column) => column.name);
+    const columnList = columns.join(", ");
+    db.exec(`INSERT INTO ${temporary} (${columnList}) SELECT ${columnList} FROM ${name}`);
+    db.exec(`DROP TABLE ${name}`);
+    db.exec(`ALTER TABLE ${temporary} RENAME TO ${name}`);
+  }
+  return rebuild.length > 0;
+}
+
 /**
  * schema を現行 SCHEMA_VERSION まで適用する。
  * user_version < SCHEMA_VERSION のときのみ DDL を流し、適用後に user_version を更新する。
@@ -139,6 +270,7 @@ export function migrate(db: HarnessDb): MigrationResult {
       const fromVersion = db.userVersion();
       const rebuiltProjectionTables = rebuildVersion26ProjectionTables(db, fromVersion);
       const rebuiltIssueTargetTable = rebuildVersion30ProjectionTables(db, fromVersion);
+      const rebuiltVersion32TargetTables = rebuildVersion32TargetTables(db, fromVersion);
       // v31 は旧 CHECK を持つ投影表を再作成し、行は source から再投影する。
       if (fromVersion < 31) db.exec("DROP TABLE IF EXISTS document_scale_profile_entries");
       const ddls = schemaDdl();
@@ -155,7 +287,8 @@ export function migrate(db: HarnessDb): MigrationResult {
           fromVersion < SCHEMA_VERSION ||
           addedColumns > 0 ||
           rebuiltProjectionTables ||
-          rebuiltIssueTargetTable,
+          rebuiltIssueTargetTable ||
+          rebuiltVersion32TargetTables,
         tables: tableNames(db),
       };
     },
@@ -164,13 +297,13 @@ export function migrate(db: HarnessDb): MigrationResult {
 }
 
 /** registry が宣言する全 table が DB に存在するか検査する (status 用)。 */
-export function missingTables(db: HarnessDb): string[] {
+export function missingTables(db: Pick<HarnessDb, "prepare">): string[] {
   const present = new Set(tableNames(db));
   return HARNESS_DB_TABLES.map((t) => t.name).filter((name) => !present.has(name));
 }
 
 /** table 名 → 行数 (status 用、registry 宣言 table のみ)。 */
-export function rowCounts(db: HarnessDb): Record<string, number> {
+export function rowCounts(db: Pick<ReadOnlyHarnessDb, "prepare">): Record<string, number> {
   const counts: Record<string, number> = {};
   const present = new Set(tableNames(db));
   for (const table of HARNESS_DB_TABLES) {

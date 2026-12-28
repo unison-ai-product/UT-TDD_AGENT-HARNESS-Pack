@@ -1,6 +1,6 @@
 /**
  * 機械記録の置き場 lint の純粋関数 (issue #2476, UTV4-AC-011)。
- * 契約: docs/design/harness/L6-function-design/machine-record-placement.md §2 / §3 / §4。
+ * 契約: dev/docs/design/harness/L6-function-design/machine-record-placement.md §2 / §3 / §4。
  * ファイルも git も読まない。I/O は record-placement-inputs.ts が担う。
  */
 
@@ -25,7 +25,8 @@ export interface PlacementFinding {
 }
 
 const RECORD_PATH = /^\.ut-tdd\/review\/(?:requests|receipts)\/[^/]+$/;
-const DESIGN_DOC_PATH = /^docs\/(?:design|test-design)\/.+\.md$/;
+// #2237 の移動後の配置 (dev/docs/...) も同じ設計文書として扱う。
+const DESIGN_DOC_PATH = /^(?:dev\/)?docs\/(?:design|test-design)\/.+\.md$/;
 const RECORD_KEY_LINE = /^\s*(?:receipt_id|record_id)\s*:/;
 const JSON_FENCE_OPEN = /^\s*```json\b/;
 const FENCE_CLOSE = /^\s*```\s*$/;

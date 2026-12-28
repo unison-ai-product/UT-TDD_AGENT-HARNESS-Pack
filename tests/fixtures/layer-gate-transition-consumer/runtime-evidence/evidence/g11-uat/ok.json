@@ -1,0 +1,63 @@
+{
+  "schema_version": "g11-uat-evidence-v1",
+  "gate": "G11",
+  "profile": "consumer-uat-minimum",
+  "plan_id": "PLAN-CONSUMER-01",
+  "selected_uat_ids": [
+    "UAT-CONSUMER-01",
+    "UAT-CONSUMER-02"
+  ],
+  "mandatory_uat_ids": [
+    "UAT-CONSUMER-01",
+    "UAT-CONSUMER-02"
+  ],
+  "deferred_uat_ids": [],
+  "commands": [
+    {
+      "command_id": "cmd-consumer-uat",
+      "command": "node tests/consumer-uat-check.mjs",
+      "runner": "node",
+      "scope": "consumer fixture",
+      "exit_code": 0,
+      "evidence_path": "tests/fixtures/g11-consumer/command-output.txt",
+      "output_digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+      "uat_ids": [
+        "UAT-CONSUMER-01",
+        "UAT-CONSUMER-02"
+      ]
+    }
+  ],
+  "coverage": [
+    {
+      "uat_id": "UAT-CONSUMER-01",
+      "status": "passed",
+      "evidence_paths": [
+        "tests/fixtures/g11-consumer/uat-results.txt"
+      ],
+      "command_ids": [
+        "cmd-consumer-uat"
+      ]
+    },
+    {
+      "uat_id": "UAT-CONSUMER-02",
+      "status": "passed",
+      "evidence_paths": [
+        "tests/fixtures/g11-consumer/uat-results.txt"
+      ],
+      "command_ids": [
+        "cmd-consumer-uat"
+      ]
+    }
+  ],
+  "defer": [],
+  "exit_criteria": {
+    "all_mandatory_passed": true,
+    "failed_mandatory_count": 0,
+    "stale_defer_count": 0,
+    "doctor_check": "g11-uat-workflow"
+  },
+  "artifacts": {
+    "end_to_end_trace_review": ".ut-tdd/evidence/g11-uat/artifacts/trace-review.json",
+    "po_uat_decision": ".ut-tdd/evidence/g11-uat/artifacts/po-uat-decision.json"
+  }
+}

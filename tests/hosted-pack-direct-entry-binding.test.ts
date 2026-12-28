@@ -1,9 +1,10 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { resolveHostedPackDirectEntry } from "./support/hosted-pack-direct-entry.ts";
+import { ENTRY, resolveHostedPackDirectEntry } from "./support/hosted-pack-direct-entry.ts";
+import { specifierFrom } from "./support/repo-layout.ts";
 
 describe("direct entry snapshot provenance", () => {
   let base = "";
@@ -36,14 +37,14 @@ describe("direct entry snapshot provenance", () => {
     git(referenceRoot, "init", "-q");
     git(referenceRoot, "config", "user.email", "test@example.invalid");
     git(referenceRoot, "config", "user.name", "Fixture");
-    mkdirSync(join(referenceRoot, "scripts"));
+    mkdirSync(dirname(join(referenceRoot, ENTRY)), { recursive: true });
     mkdirSync(join(referenceRoot, "other"));
     writeFileSync(join(referenceRoot, ".gitignore"), "node_modules/\nignored/\n");
     writeFileSync(join(referenceRoot, "package.json"), '{"type":"module"}');
     writeFileSync(join(referenceRoot, "package-lock.json"), '{"lockfileVersion":3}');
     writeFileSync(
-      join(referenceRoot, "scripts", "hosted-pack-build.mjs"),
-      'import value from "../other/deep.mjs"; import dep from "fixture-package"; console.log(value, dep);',
+      join(referenceRoot, ENTRY),
+      `import value from "${specifierFrom(ENTRY, "other/deep.mjs")}"; import dep from "fixture-package"; console.log(value, dep);`,
     );
     writeFileSync(join(referenceRoot, "other", "deep.mjs"), 'export default "committed";');
     writeFileSync(join(referenceRoot, "other", "tracked-output.txt"), "tracked fixture output\n");
@@ -94,7 +95,7 @@ describe("direct entry snapshot provenance", () => {
     git(base, "clone", "--quiet", "--no-hardlinks", referenceRoot, emptyReference);
     git(emptyReference, "config", "user.email", "test@example.invalid");
     git(emptyReference, "config", "user.name", "Fixture");
-    git(emptyReference, "rm", "-q", "scripts/hosted-pack-build.mjs");
+    git(emptyReference, "rm", "-q", ENTRY);
     git(emptyReference, "commit", "-qm", "remove entry");
     const executionRoot = join(base, "missing-execution");
     git(base, "clone", "--quiet", "--no-hardlinks", emptyReference, executionRoot);
@@ -157,10 +158,10 @@ describe("direct entry snapshot provenance", () => {
     git(reference, "config", "user.email", "test@example.invalid");
     git(reference, "config", "user.name", "Fixture");
     writeFileSync(
-      join(reference, "scripts", "hosted-pack-build.mjs"),
-      'import "../other/untracked.mjs"; console.log("entry");',
+      join(reference, ENTRY),
+      `import "${specifierFrom(ENTRY, "other/untracked.mjs")}"; console.log("entry");`,
     );
-    git(reference, "add", "scripts/hosted-pack-build.mjs");
+    git(reference, "add", ENTRY);
     git(reference, "commit", "-qm", "entry imports a missing module");
     const executionRoot = join(base, "untracked-execution");
     git(base, "clone", "--quiet", "--no-hardlinks", reference, executionRoot);

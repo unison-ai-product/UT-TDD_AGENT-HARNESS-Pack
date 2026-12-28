@@ -122,7 +122,7 @@ function collectStringLiterals(text: string): string[] {
       const isTemplateExpression = literal.includes("${");
       const isIdentifierLike = /^[a-z][a-z0-9_:-]*$/.test(literal);
       const isCliFlag = literal.startsWith("--");
-      const isPlainDocPath = /^docs\/.+\.md$/.test(literal);
+      const isPlainDocPath = /^(?:dev\/)?docs\/.+\.md$/.test(literal);
       if (!isTemplateExpression && !isIdentifierLike && !isCliFlag && !isPlainDocPath) {
         literals.push(literal);
       }

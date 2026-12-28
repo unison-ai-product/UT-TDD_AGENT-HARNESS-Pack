@@ -8,8 +8,7 @@ applies_to:
     - L5
     - L6
     - L7
-    - L8
-    - L11
+    - L9
     - L12
   drive_models:
     - Forward
@@ -32,7 +31,7 @@ decision_points:
   - when: "A row fails during the migration run"
     choose: "Log the row id and continue to a summary"
     over: "Silently skipping the row or aborting the whole run"
-    because: "L7 implementation rules require explicit error handling and forbid silent skips"
+    because: "the implementation rules for L7 require explicit error handling and forbid silent skips"
   - when: "Advancing a strangler-fig phase (0-4)"
     choose: "Pass the phase's verification step (count/checksum/integration test) before moving to the next phase"
     over: "Advancing phases on a schedule regardless of verification"
@@ -89,7 +88,7 @@ design can pair against it.
 Record the test design under `docs/test-design/` paired with the L5 doc;
 `ut-tdd doctor` flags a migration PLAN with no test-design trace.
 
-## L7 implementation rules
+## Implementation rules at L7
 
 - [ ] Migration code uses the TypeScript/Node project toolchain — no ad-hoc shell/Python that escapes
       harness traceability.

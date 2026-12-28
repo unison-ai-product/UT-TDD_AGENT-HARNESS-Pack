@@ -21,7 +21,7 @@ decision_points:
     choose: "keep it on the primary model, not a lightweight role"
     over: "delegating repository-state judgement to docs or another lightweight role"
     because: "lightweight roles cannot reliably read .ut-tdd/ state — this is a named anti-pattern"
-  - when: "spawning any subagent via ut-tdd claude/codex/team run"
+  - when: "spawning any subagent via ut-tdd claude/codex"
     choose: "pass the model field explicitly"
     over: "omitting model and letting it inherit the parent"
     because: "an omitted model inherits the expensive parent model and silently burns budget"
@@ -77,8 +77,7 @@ ut-tdd claude --role docs --task "..."            # execute
 ut-tdd claude --role docs --task "..." --dry-run  # inspect the prompt first
 ```
 
-Route subagent calls through `ut-tdd claude` / `ut-tdd codex` / `ut-tdd team
-run` rather than a raw provider spawn — only the wrappers capture session
+Route subagent calls through `ut-tdd claude` / `ut-tdd codex` rather than a raw provider spawn — only the wrappers capture session
 lifecycle, handover warnings, and cost telemetry.
 
 ## Delegation prompt structure

@@ -434,6 +434,7 @@ export async function setupConsumerWorktreeRuntime(
     readonly worktreePath: string;
     readonly releaseDirectory?: string;
     readonly expectedConsumerDigest?: string;
+    readonly updateWorktree?: boolean;
     readonly fault?: ConsumerWorktreeSetupFault;
   },
   installRuntime: (input: {
@@ -444,6 +445,7 @@ export async function setupConsumerWorktreeRuntime(
     readonly executingModulePath: string;
     readonly expectedPin: ConsumerRuntimePin;
     readonly runtimeOnly: true;
+    readonly updateWorktree?: boolean;
     readonly fault?: ConsumerWorktreeSetupFault;
   }) => Promise<ConsumerRuntimeReleaseInstallResult>,
 ): Promise<{
@@ -476,6 +478,7 @@ export async function setupConsumerWorktreeRuntime(
     executingModulePath: pin.entry_path,
     expectedPin: pin,
     runtimeOnly: true,
+    ...(input.updateWorktree ? { updateWorktree: true } : {}),
     ...(input.fault ? { fault: input.fault } : {}),
   });
   return { status: result.status, tag, identity: pin };

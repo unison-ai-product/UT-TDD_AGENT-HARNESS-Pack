@@ -11,6 +11,7 @@ import {
   runLauncher,
   writeFile,
 } from "./release-harness-development-red-fixture.ts";
+import { specifierFrom } from "./repo-layout.ts";
 
 export type Finding = { path: string; command: string };
 export type ProbeSpec = {
@@ -39,10 +40,11 @@ export type Mod = {
 };
 
 export const MODULE_PATH = "src/setup/release-harness-development.ts";
-export const MODULE_SPEC = ["..", "..", "src", "setup", "release-harness-development.ts"].join("/");
+const SELF_PATH = "dev/tests/support/release-harness-development-red-oracles.ts";
+export const MODULE_SPEC = specifierFrom(SELF_PATH, MODULE_PATH);
 /** MODULE_SPEC をこの file から解決した path (import の不整合を、module が無い間も検出する)。 */
-export const MODULE_SPEC_RESOLVED = posix.resolve("/repo/tests/support", MODULE_SPEC);
-export const loadModule = () => import(/* @vite-ignore */ MODULE_SPEC);
+export const MODULE_SPEC_RESOLVED = posix.resolve("/repo", posix.dirname(SELF_PATH), MODULE_SPEC);
+export const loadModule = () => import("../../src/setup/release-harness-development.ts");
 const load = () => loadIfPresent<Mod>(MODULE_PATH, loadModule);
 export const HEAVY_TEST_MS = 240_000;
 

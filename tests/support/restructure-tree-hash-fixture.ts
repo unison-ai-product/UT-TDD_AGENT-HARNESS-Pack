@@ -6,8 +6,10 @@ import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { BOOKKEEPING_PATHS } from "../../src/github/design-protection-restructure-inputs.ts";
 import type { TestCodemodPort } from "../../src/restructure/tree-hash-types.ts";
 import type { RedContext } from "./red-pair.ts";
+import { importRepoModule } from "./repo-layout.ts";
 
 export type Mode = "100644" | "100755" | "120000" | "160000";
 export interface FileSpec {
@@ -29,6 +31,9 @@ export interface Scenario {
   repo: GitRepo;
   base: string;
   codemodCommit: string;
+  /** T0 から分岐した trusted-main 候補。trusted fixture では refs/remotes/origin/main を指す。 */
+  trustedBase?: string;
+  bookkeepingPaths: readonly string[];
   files: Files;
   moves: Move[];
   moveTable: MoveTableInput;
@@ -59,8 +64,8 @@ export class GitRepo {
   constructor(dir: string) {
     this.dir = dir;
   }
-  static init(extra: string[] = []): GitRepo {
-    const dir = mkdtempSync(join(tmpdir(), "rtreehash-"));
+  static init(extra: string[] = [], parentDir = tmpdir()): GitRepo {
+    const dir = mkdtempSync(join(parentDir, "rtreehash-"));
     const r = spawnSync("git", ["init", "-q", ...extra, dir], {
       env: { ...process.env, ...GIT_ENV },
     });
@@ -76,8 +81,15 @@ export class GitRepo {
     if (r.status !== 0) throw new Error(`git ${args.join(" ")}: ${String(r.stderr)}`);
     return String(r.stdout).trim();
   }
+  private readonly blobShas = new Map<string, string>();
+  /** 同じ内容の blob は repo ごとに 1 回だけ書く (base / codemod / expected / head の tree で再利用)。 */
   blob(content: string | Buffer): string {
-    return this.git(["hash-object", "-w", "--no-filters", "--stdin"], content);
+    const key = Buffer.from(content).toString("base64");
+    const known = this.blobShas.get(key);
+    if (known) return known;
+    const sha = this.git(["hash-object", "-w", "--no-filters", "--stdin"], content);
+    this.blobShas.set(key, sha);
+    return sha;
   }
   /** 一時 index だけで tree を作る (`git add` は使わない)。 */
   tree(files: Files): string {
@@ -106,6 +118,9 @@ export class GitRepo {
     const stamp = `${1_700_000_000 + this.counter} +0000`;
     return this.git(args, undefined, { GIT_AUTHOR_DATE: stamp, GIT_COMMITTER_DATE: stamp });
   }
+  updateRef(ref: string, oid: string): void {
+    this.git(["update-ref", ref, oid]);
+  }
   ls(treeish: string): Record<string, { mode: string; sha: string }> {
     const out: Record<string, { mode: string; sha: string }> = {};
     for (const line of this.git(["ls-tree", "-r", treeish]).split("\n")) {
@@ -133,7 +148,7 @@ export function baseFiles(): Files {
     "src/b.ts": { content: "export const b = 1;\n" },
     "docs/x.md": { content: "see src/a.ts\n" },
     "docs/y.md": { content: "plain\n" },
-    "scripts/run.ps1": { content: "Write-Host 'hi'\r\nexit 0\r\n" },
+    "dev/scripts/run.ps1": { content: "Write-Host 'hi'\r\nexit 0\r\n" },
     "bin/tool.sh": { mode: "100755", content: "#!/bin/sh\necho tool\n" },
     "docs/archive/old.md": { content: "archived\n" },
     ".ut-tdd/audit/log.jsonl": { content: '{"a":1}\n' },
@@ -169,10 +184,22 @@ export function applyMoves(files: Files, moves: Move[], rewrites: Record<string,
 }
 
 export function scenario(
-  opts: { files?: Files; moves?: Move[]; rewrites?: Record<string, string>; repo?: GitRepo } = {},
+  opts: {
+    files?: Files;
+    moves?: Move[];
+    rewrites?: Record<string, string>;
+    repo?: GitRepo;
+    trustedBaseline?: boolean;
+  } = {},
 ): Scenario {
   const repo = opts.repo ?? GitRepo.init();
-  const files = opts.files ?? baseFiles();
+  const bookkeepingPaths = BOOKKEEPING_PATHS;
+  const files: Files = {
+    ...(opts.files ?? baseFiles()),
+    ...(opts.trustedBaseline
+      ? Object.fromEntries(bookkeepingPaths.map((path) => [path, { content: `T0 ${path}\n` }]))
+      : {}),
+  };
   const moves = opts.moves ?? DEFAULT_MOVES;
   const rewrites = opts.rewrites ?? DEFAULT_REWRITES;
   const base = repo.commit(repo.tree(files), []);
@@ -185,17 +212,29 @@ export function scenario(
   };
   const codemodFiles: Files = {
     ...files,
+    ...(opts.trustedBaseline
+      ? Object.fromEntries(bookkeepingPaths.map((path) => [path, { content: `B ${path}\n` }]))
+      : {}),
     [MOVE_TABLE_PATH]: { content: docText },
     [RESOLUTION_PATH]: { content: "{}\n" },
     "tools/codemod.txt": { content: "codemod implementation placeholder\n" },
   };
   const codemodCommit = repo.commit(repo.tree(codemodFiles), [base], "codemod");
-  const expectedFiles = applyMoves(files, moves, rewrites);
+  if (opts.trustedBaseline) repo.updateRef("refs/remotes/origin/main", codemodCommit);
+  const trustedFiles = opts.trustedBaseline
+    ? {
+        ...files,
+        ...Object.fromEntries(bookkeepingPaths.map((path) => [path, { content: `B ${path}\n` }])),
+      }
+    : files;
+  const expectedFiles = applyMoves(trustedFiles, moves, rewrites);
   const expectedTree = repo.tree(expectedFiles);
   return {
     repo,
     base,
     codemodCommit,
+    ...(opts.trustedBaseline ? { trustedBase: codemodCommit } : {}),
+    bookkeepingPaths,
     files,
     moves,
     moveTable,
@@ -229,6 +268,59 @@ export function verifyInput(s: Scenario, exactHead: string, extra: Record<string
     workRoot,
     ...extra,
   };
+}
+
+export function treeEntries(s: Scenario, treeOid: string): Map<string, Record<string, unknown>> {
+  return new Map(
+    Object.entries(s.repo.ls(treeOid)).map(([path, entry]) => [
+      path,
+      {
+        mode: entry.mode,
+        type: entry.mode === "160000" ? "commit" : "blob",
+        oid: entry.sha,
+        path,
+        pathBytes: Buffer.from(path),
+      },
+    ]),
+  );
+}
+
+export function trustedInput(
+  s: Scenario,
+  exactHead: string,
+  calls: Record<string, unknown>[] = [],
+  extra: Record<string, unknown> = {},
+  mutateTrustedResult: (result: Record<string, unknown>) => Record<string, unknown> = (result) =>
+    result,
+): Record<string, unknown> {
+  if (!s.trustedBase) throw new Error("trusted baseline fixture required");
+  const bookkeeping = Object.fromEntries(
+    s.bookkeepingPaths.map((path) => [path, { content: `B ${path}\n` }]),
+  );
+  const effectiveTreeOid = s.repo.tree({ ...s.files, ...bookkeeping });
+  return verifyInput(s, exactHead, {
+    trustedBase: s.trustedBase,
+    trustedExpectedTree: (input: Record<string, unknown>) => {
+      calls.push(input);
+      return mutateTrustedResult({
+        ok: true,
+        trustedBase: s.trustedBase,
+        t0Commit: s.base,
+        effectiveTreeOid,
+        overlaidPaths: s.bookkeepingPaths,
+        treeOid: s.expectedTree,
+        treeEntries: treeEntries(s, s.expectedTree),
+        effectiveTreeEntries: treeEntries(s, effectiveTreeOid),
+        report: {
+          base_commit: s.base,
+          tree_oid: s.expectedTree,
+          effective_tree: effectiveTreeOid,
+          comparison_commit: { parent: s.base, tree: s.expectedTree, verified: true },
+        },
+      });
+    },
+    ...extra,
+  });
 }
 
 export function writeUntracked(dir: string, rel: string, content = "x\n"): void {
@@ -332,13 +424,12 @@ export interface TreeHashApi {
   runVerification(input: Record<string, unknown>): TreeHashOutcome;
 }
 
-const MODULE_PATH = "../../src/restructure/tree-hash.ts";
-const loaded: Record<string, (input: Record<string, unknown>) => unknown> | null = await import(
-  /* @vite-ignore */ MODULE_PATH
-).then(
-  (m) => m as Record<string, (input: Record<string, unknown>) => unknown>,
-  () => null,
-);
+const MODULE_PATH = "src/restructure/tree-hash.ts";
+const loaded: Record<string, (input: Record<string, unknown>) => unknown> | null =
+  await importRepoModule(MODULE_PATH).then(
+    (m) => m as Record<string, (input: Record<string, unknown>) => unknown>,
+    () => null,
+  );
 
 const noop: unknown = new Proxy(() => noop, { get: () => noop, apply: () => noop });
 
@@ -397,6 +488,13 @@ export function fakeRun(
       codemod_commit: s.codemodCommit,
       exact_head: s.codemodCommit,
       object_format: "sha1",
+      ...(s.trustedBase
+        ? {
+            trusted_base: s.trustedBase,
+            effective_tree: s.repo.git(["rev-parse", `${s.trustedBase}^{tree}`]),
+            overlaid_paths: [...s.bookkeepingPaths],
+          }
+        : {}),
     },
     expected_tree: s.expectedTree,
     actual_tree: s.expectedTree,

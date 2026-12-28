@@ -20,7 +20,6 @@ export const FETCHED_AT = "2026-11-30T23:00:00Z";
 export const SELECTED_102 =
   "next: #102 lane=claude stage=S01 priority=P0 created=2026-11-20T00:00:00Z candidates=2 decided-by=priority runner-up=#101";
 export const STALE_LINE = `stale: fetchedAt=${FETCHED_AT}`;
-export const START_UNBOUND = "warning: start-status unbound (FR-005 未接続)";
 export const cliRoadmap = () => commandOnly(defaultRoadmap());
 
 /** L6 §8.1 の snapshot (literal の形)。input は `lane` と `nowMs` を除いた入力。 */
@@ -29,10 +28,12 @@ export function snapshotText(
   over: { schema_version?: string; fetchedAt?: string; stalls?: string[] | null } = {},
 ): string {
   const { lane: _lane, nowMs: _nowMs, ...rest } = input;
+  // 取得の層は全 Issue に isAc046Target を書く (L6 draft-issue-readiness §3)。
+  const issues = rest.issues.map((i) => ({ isAc046Target: false, ...i }));
   return `${JSON.stringify({
     schema_version: over.schema_version ?? "roadmap-snapshot.v1",
     fetchedAt: over.fetchedAt ?? FETCHED_AT,
-    input: rest,
+    input: { ...rest, issues },
     stalls: over.stalls === undefined ? [] : over.stalls,
   })}\n`;
 }
@@ -68,6 +69,8 @@ export interface FakeIssue {
   subIssueTotal?: number;
   blockedBy?: { number: number; state: "OPEN" | "CLOSED" }[];
   blockedByMore?: boolean;
+  /** assignee の login。未指定なら応答に `assignees` の field を出さない (L6 §8.3 の順 1)。 */
+  assignees?: string[];
 }
 export interface FakeRepo {
   issues: FakeIssue[];
@@ -96,6 +99,9 @@ export function issueNode(i: FakeIssue) {
       pageInfo: { hasNextPage: i.blockedByMore === true },
       nodes: i.blockedBy ?? [],
     },
+    ...(i.assignees === undefined
+      ? {}
+      : { assignees: { nodes: i.assignees.map((login) => ({ login })) } }),
   };
 }
 
@@ -163,8 +169,8 @@ export const STAGE_PARENTS: FakeIssue[] = [
   { number: 930, subIssueTotal: 0, labels: ["lane:claude"] },
 ];
 
-export const freeAll = (issues: { number: number }[]) =>
-  Object.fromEntries(issues.map((i) => [i.number, "free" as const]));
+export const freeAll = (facts: { open: { number: number }[] }) =>
+  Object.fromEntries(facts.open.map((i) => [i.number, "free" as const]));
 export const noStalls: StallLoadPorts = {
   fetchGithub: () => ({ prs: [], issues: [] }),
   readReviewRecords: () => ({ reviewRequests: [], reviewReceipts: [] }),

@@ -1,4 +1,4 @@
-schema_version: ut-tdd.vmodel-contract/v1
+schema_version: ut-tdd.vmodel-contract/v2
 status: draft
 owner: PO/TL
 principles:
@@ -22,9 +22,9 @@ forward_workflow:
     - accepted
     - archived
   exception_states: [blocked, superseded, rejected, reopened]
-  pair_reciprocity_exceptions: [L11, L13]
+  pair_reciprocity_exceptions: [L12, L13]
   pair_reciprocity_exception_contracts:
-    - layer: L11
+    - layer: L12
       reason: UAT/trace review is a cross-layer process evidence aggregation, not a single left-layer test-design pair
       allowed_pair_layers: [L1, L3, L4, L5, L6, L7]
     - layer: L13
@@ -52,7 +52,7 @@ layers:
   - layer: L2
     gate: G2
     role: screen_design
-    pair_layers: [L10]
+    pair_layers: [L11]
     required_artifacts: [screen_list, navigation, mock]
     evidence_families: [mock_freeze, ux_validation_contract]
     exit_criteria: mock_and_screen_requirements_frozen
@@ -70,7 +70,7 @@ layers:
   - layer: L4
     gate: G4
     role: basic_design
-    pair_layers: [L9]
+    pair_layers: [L8, L10]
     required_artifacts: [data, architecture, external_if, function, security]
     evidence_families: [basic_design_review, system_test_design]
     exit_criteria: architecture_and_system_pair_frozen
@@ -79,7 +79,7 @@ layers:
   - layer: L5
     gate: G5
     role: detailed_design
-    pair_layers: [L8]
+    pair_layers: [L8, L9]
     required_artifacts: [physical_data, module_decomposition, internal_processing, contracts]
     evidence_families: [api_schema_freeze, integration_test_design]
     exit_criteria: detailed_contract_and_integration_pair_frozen
@@ -88,7 +88,7 @@ layers:
   - layer: L6
     gate: G6
     role: function_design
-    pair_layers: [L7]
+    pair_layers: [L7, L8]
     required_artifacts: [function_spec, unit_test_design, wbs]
     evidence_families: [signature_freeze, red_test_contract]
     exit_criteria: function_and_unit_pair_frozen
@@ -105,6 +105,19 @@ layers:
     approval_role: TL/reviewer
   - layer: L8
     gate: G8
+    role: l8_discrepancy_gate
+    pair_layers: [L4, L5, L6]
+    required_artifacts: [discrepancy_register]
+    evidence_families: [DISCREPANCY]
+    exit_criteria: l8_discrepancy_register_ok
+    defect_routing: fix_implementation_or_backfill_design_or_escalate_design_decision
+    approval_role: TL/reviewer
+    verification_issue: https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/2481
+    governance_artifact: dev/docs/test-design/harness/L7-unit/L7-l8-discrepancy-register-test-design.md
+    case_id_prefix: DSR-
+    evidence_manifest: .ut-tdd/evidence/l8-discrepancy/engine-swap.json
+  - layer: L9
+    gate: G9
     role: integration_verification
     pair_layers: [L5]
     required_artifacts: [integration_manifest, integration_results]
@@ -113,11 +126,11 @@ layers:
     defect_routing: reverse_to_L5_or_L6
     approval_role: QA/TL
     verification_issue: https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1579
-    governance_artifact: docs/test-design/harness/L8-integration-test-design.md
+    governance_artifact: dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md
     case_id_prefix: IT-
     evidence_manifest: .ut-tdd/evidence/g8-integration/engine-swap.json
-  - layer: L9
-    gate: G9
+  - layer: L10
+    gate: G10
     role: system_verification
     pair_layers: [L4]
     required_artifacts: [system_manifest, system_results]
@@ -126,11 +139,11 @@ layers:
     defect_routing: reverse_to_L4
     approval_role: QA/TL
     verification_issue: https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1580
-    governance_artifact: docs/test-design/harness/L9-system-test-design.md
+    governance_artifact: dev/docs/test-design/harness/L10-system/L10-system-test-design.md
     case_id_prefix: ST-
     evidence_manifest: .ut-tdd/evidence/g9-system/engine-swap.json
-  - layer: L10
-    gate: G10
+  - layer: L11
+    gate: G11
     role: ux_validation
     pair_layers: [L2]
     required_artifacts: [ux_manifest, browser_visual_a11y_results]
@@ -139,22 +152,9 @@ layers:
     defect_routing: reverse_to_L2_or_L4
     approval_role: PO/QA
     verification_issue: https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1581
-    governance_artifact: docs/test-design/harness/L10-ux-validation-test-design.md
+    governance_artifact: dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md
     case_id_prefix: UXV-
     evidence_manifest: .ut-tdd/evidence/g10-ux/engine-swap.json
-  - layer: L11
-    gate: G11
-    role: trace_and_uat_review
-    pair_layers: [L1, L3, L4, L5, L6, L7]
-    required_artifacts: [end_to_end_trace_review, po_uat_decision]
-    evidence_families: [TRACE, UAT]
-    exit_criteria: no_unresolved_trace_or_uat_blocker
-    defect_routing: reverse_to_owning_layer
-    approval_role: PO/TL
-    verification_issue: https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1582
-    governance_artifact: docs/process/evidence/g11-uat-review-design.md
-    case_id_prefix: UAT-
-    evidence_manifest: .ut-tdd/evidence/g11-uat/engine-swap.json
   - layer: L12
     gate: G12
     role: deploy_and_acceptance
@@ -165,9 +165,20 @@ layers:
     defect_routing: rollback_or_reverse_to_L3_L7
     approval_role: PO/TL
     verification_issue: https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1583
-    governance_artifact: docs/test-design/harness/L12-acceptance-test-design.md
+    governance_artifact: dev/docs/test-design/harness/L12-acceptance/L12-acceptance-test-design.md
     case_id_prefix: AT-
     evidence_manifest: .ut-tdd/evidence/g12-acceptance/engine-swap.json
+    legacy_obligations:
+      - source_gate: G11
+        source_layer: L11
+        verification_issue: https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1582
+        governance_artifact: dev/docs/process/evidence/g11-uat-review-design.md
+        evidence_manifest: .ut-tdd/evidence/g11-uat/engine-swap.json
+        case_id_prefix: UAT-
+        required_artifacts: [end_to_end_trace_review, po_uat_decision]
+        evidence_families: [TRACE, UAT]
+        approval_role: PO/TL
+        defect_routing: reverse_to_owning_layer
   - layer: L13
     gate: G13
     role: production_observation
@@ -178,7 +189,7 @@ layers:
     defect_routing: incident_recovery_or_rollback
     approval_role: PO/TL
     verification_issue: https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1584
-    governance_artifact: docs/process/evidence/g13-post-deploy-verification-design.md
+    governance_artifact: dev/docs/process/evidence/g13-post-deploy-verification-design.md
     case_id_prefix: SMOKE-
     evidence_manifest: .ut-tdd/evidence/g13-post-deploy/engine-swap.json
   - layer: L14
@@ -191,7 +202,7 @@ layers:
     defect_routing: requirement_backprop_or_concept_policy
     approval_role: PO
     verification_issue: https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1585
-    governance_artifact: docs/test-design/harness/L14-vmodel-engine-swap-operational-test-design.md
+    governance_artifact: dev/docs/test-design/harness/L14-operational/L14-vmodel-engine-swap-operational-test-design.md
     case_id_prefix: OT-
     evidence_manifest: .ut-tdd/evidence/g14-operational/engine-swap.json
 invariants:

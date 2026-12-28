@@ -46,7 +46,7 @@ function insertRelation(
       relation_kind: relationKind,
       plan_id: "PLAN-L6-60-trace-impact-traversal-command",
       status: "active",
-      source: "tests/trace-impact.test.ts",
+      source: "dev/tests/trace-impact.test.ts",
       evidence_path: `${from}.${relationKind}.${to}`,
       indexed_at: "2026-07-08T00:00:00.000Z",
     },

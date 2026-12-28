@@ -1,4 +1,5 @@
 import type { RecordSchemaConfig } from "../records/record-inventory.ts";
+import type { ConsumerRuntimeRebuild } from "./consumer-runtime-recovery.ts";
 
 export type ConsumerRuntimeDenyReason =
   | "consumer_runtime_absent"
@@ -7,6 +8,7 @@ export type ConsumerRuntimeDenyReason =
   | "consumer_runtime_external_path"
   | "consumer_runtime_resolution_denied"
   | "consumer_runtime_permission"
+  | "consumer_runtime_lock_busy"
   | "consumer_runtime_record_schema_incompatible"
   | "consumer_runtime_indeterminate";
 
@@ -78,6 +80,7 @@ export interface ConsumerNodeRuntimeFilesystemOptions {
   readonly verifySealedAggregate?: () => void;
   readonly removeLock?: (path: string) => void;
   readonly recordSchema?: RecordSchemaConfig;
+  readonly rebuild?: ConsumerRuntimeRebuild;
   readonly platform?: NodeJS.Platform;
 }
 
@@ -124,4 +127,6 @@ export type ConsumerNodeRuntimeInstallResult =
       readonly reason: ConsumerRuntimeDenyReason;
       readonly phase: "admission" | "staging" | "activation" | "reconcile" | "release";
       readonly error?: unknown;
+      /** runtime へ何も書く前の失敗。写しへ戻すと、並んで完了した別の setup の file を消す。 */
+      readonly untouched?: true;
     };

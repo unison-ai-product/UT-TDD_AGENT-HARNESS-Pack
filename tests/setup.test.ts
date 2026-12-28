@@ -26,35 +26,13 @@ import {
   recommendPhase,
   recordSetupState,
   runSetup,
-  type SetupDeps,
   type SetupState,
   transformCleanDistributionArtifact,
 } from "../src/setup/index.ts";
 import { COMMON_FILES, type TemplateSet } from "../src/setup/templates.ts";
-
-/** in-memory file store + gh 呼び出し記録の mock deps (now 固定で決定論)。 */
-function mockDeps(
-  over: Partial<SetupDeps> = {},
-): SetupDeps & { files: Map<string, string>; ghCalls: string[][] } {
-  const files = new Map<string, string>();
-  const ghCalls: string[][] = [];
-  return {
-    files,
-    ghCalls,
-    repoRoot: "/repo",
-    now: () => "2026-06-02T00:00:00.000Z",
-    gh: (args) => {
-      ghCalls.push(args);
-      return { ok: false, stdout: "" }; // 既定: gh 使えない
-    },
-    readText: (p) => files.get(p) ?? null,
-    writeText: (p, c) => files.set(p, c),
-    confirm: () => false,
-    isInteractive: false,
-    templates: {},
-    ...over,
-  };
-}
+import { logicalCommand } from "../src/shared/logical-scan.ts";
+import { bothPlacements, c1Github, c1Gov, placed } from "./support/placed-repo-path.ts";
+import { mockDeps } from "./support/setup-test-helpers.ts";
 
 const codeownersPath = join("/repo", ".github", "CODEOWNERS");
 const statePath = join("/repo", ".ut-tdd", "state", "setup.json");
@@ -64,7 +42,6 @@ const AUTHORING_TEMPLATE_SOURCES = [
   "docs/templates/vmodel/L6-function-spec.md",
   "docs/templates/state/vmodel.json",
   "docs/templates/prompts/effort-classify.md",
-  ".ut-tdd/teams/example-review-team.yaml",
 ] as const;
 
 function walkRepoCandidatePaths(root: string): string[] {
@@ -323,10 +300,9 @@ describe("setup solo/team (PLAN-L7-03 add-impl / U-SETUP)", () => {
   // test:pack 更新 (例: 3dd979f の toolchain-pin 追加) が定数へ伝播し忘れると、次の sync-pack が
   // Pack 側の既存 script を黙って退行させる (実発生 2026-07-03)。両者の一致を fail-close で固定。
   it("U-SETUP-017: PACK_SAFE_TEST_SCRIPT stays in sync with source test:pack", () => {
-    const pkg = JSON.parse(readFileSync(join(process.cwd(), "package.json"), "utf8")) as {
-      scripts: Record<string, string>;
-    };
-    expect(pkg.scripts["test:pack"]).toBe(PACK_SAFE_TEST_SCRIPT);
+    const pkg = JSON.parse(readFileSync(join(process.cwd(), "package.json"), "utf8"));
+    // Pack は論理名の配置。本体の script は置き場の名前なので、論理名に戻して比べる。
+    expect(logicalCommand(pkg.scripts["test:pack"] ?? "")).toBe(PACK_SAFE_TEST_SCRIPT);
   });
 
   // PLAN-L7-361: nodeConfirm は blocking readSync のため、stdin が開いたまま無音の非対話環境
@@ -448,7 +424,7 @@ describe("setup solo/team (PLAN-L7-03 add-impl / U-SETUP)", () => {
       expect(codex.hooks.PreToolUse).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
-            matcher: "spawn_agent|spawn_agents_on_csv",
+            matcher: "collaborationspawn_agent|spawn_agent|spawn_agents_on_csv",
             hooks: [
               expect.objectContaining({
                 command: `node "${CODEX_GIT_ROOT_PREFIX}.ut-tdd/bin/ut-tdd.mjs" hook agent-guard`,
@@ -706,9 +682,9 @@ describe("setup solo/team (PLAN-L7-03 add-impl / U-SETUP)", () => {
     expect(
       cleanDistributionSourcePath(".github/workflows/harness-check.yml", [
         ".github/workflows/harness-check.yml",
-        "docs/templates/github/common/pack-harness-check.yml",
+        "product/parts/templates/github/common/pack-harness-check.yml",
       ]),
-    ).toBe("docs/templates/github/common/pack-harness-check.yml");
+    ).toBe("product/parts/templates/github/common/pack-harness-check.yml");
     expect(plan.artifactPaths).not.toContain("src/web/page.tsx");
     expect(plan.artifactPaths).not.toContain(".codex/hooks.json");
     expect(plan.artifactPaths).not.toContain(".claude/settings.json");
@@ -760,7 +736,7 @@ describe("setup solo/team (PLAN-L7-03 add-impl / U-SETUP)", () => {
       "docs/governance/README.md",
       ...["oracle-test-trace-baseline", "bun-debt-allowlist"].map(govJson),
       "docs/governance/ut-tdd-agent-harness-concept_v3.1.md",
-      "docs/governance/ut-tdd-agent-harness-requirements_v1.2.md",
+      "dev/docs/governance/ut-tdd-agent-harness-requirements_v1.2.md",
       "docs/skills/SKILL_MAP.md",
       ...AUTHORING_TEMPLATE_SOURCES,
       "docs/plans/PLAN-L7-157-distribution-clean-pull.md",
@@ -820,7 +796,6 @@ describe("setup solo/team (PLAN-L7-03 add-impl / U-SETUP)", () => {
         !path.startsWith("docs/test-design/") &&
         !path.startsWith("docs/handover/"),
     );
-    filteredSourcePaths.push(".ut-tdd/teams/example-review-team.yaml");
 
     const withSourceOnlyDocs = buildCleanDistributionPlan({
       sourceTag: "source-with-audit-docs",
@@ -955,10 +930,7 @@ describe("setup solo/team (PLAN-L7-03 add-impl / U-SETUP)", () => {
   it("U-SETUP-011e: clean Pack workflow reuses the package test:pack script", () => {
     const transformed = transformCleanDistributionArtifact(
       ".github/workflows/harness-check.yml",
-      readFileSync(
-        join(process.cwd(), "docs", "templates", "github", "common", "pack-harness-check.yml"),
-        "utf8",
-      ),
+      readFileSync(placed(c1Github("common/pack-harness-check.yml")), "utf8"),
     );
 
     expect(transformed).toContain("run: npm run test:pack");
@@ -971,12 +943,12 @@ describe("setup solo/team (PLAN-L7-03 add-impl / U-SETUP)", () => {
       paths: walkRepoCandidatePaths(process.cwd()),
     });
     const dogfoodGovernanceDocs = [
-      "docs/governance/conditional-backfill-decision-audit-2026-06-22.md",
-      "docs/governance/forward-convergence-legacy-debt-audit.md",
-      "docs/governance/reverse-fullback-backprop-audit-2026-06-22.md",
-      "docs/governance/runtime-parity-l0-l3-design-audit-2026-06-02.md",
-      "docs/governance/ut-tdd-agent-harness-extraction-plan_v0.1.md",
-    ];
+      "conditional-backfill-decision-audit-2026-06-22",
+      "forward-convergence-legacy-debt-audit",
+      "reverse-fullback-backprop-audit-2026-06-22",
+      "runtime-parity-l0-l3-design-audit-2026-06-02",
+      "ut-tdd-agent-harness-extraction-plan_v0.1",
+    ].map((name) => c1Gov(name));
     const nonPackPrefixes = [
       "docs/adr/",
       "docs/design/",
@@ -989,9 +961,15 @@ describe("setup solo/team (PLAN-L7-03 add-impl / U-SETUP)", () => {
     expect(plan.ok).toBe(true);
     expect(plan.cleanRepo).toBe("unison-ai-product/UT-TDD_AGENT-HARNESS-Pack");
     const sourcePaths = walkRepoCandidatePaths(process.cwd());
+    const duplicateTemplate = c1Github("common/.gitattributes");
+    expect(bothPlacements(duplicateTemplate).filter((p) => sourcePaths.includes(p))).toEqual([]);
+    expect(plan.artifactPaths).not.toContain(duplicateTemplate);
+    expect(plan.artifactPaths).toContain("src/setup/templates.ts");
+    expect(plan.artifactPaths).toContain(".gitattributes");
     for (const path of dogfoodGovernanceDocs) {
       expect(plan.artifactPaths).not.toContain(path);
-      if (sourcePaths.includes(path)) expect(plan.excludedPaths).toContain(path);
+      for (const at of bothPlacements(path))
+        if (sourcePaths.includes(at)) expect(plan.excludedPaths).toContain(at);
     }
     expect(
       plan.artifactPaths.filter(

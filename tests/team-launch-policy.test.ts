@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { recommendTeamLaunch } from "../src/team/launch-policy.ts";
-import { buildTeamRunPlan } from "../src/team/run.ts";
 
 describe("U-TEAM-003 team launch policy", () => {
   it("U-TEAM-003: does not launch a team for trivial work in hybrid mode", () => {
@@ -33,20 +32,6 @@ describe("U-TEAM-003 team launch policy", () => {
       "codex-se",
       "pmo-sonnet",
       "claude-qa",
-    ]);
-
-    expect(result.definition).toBeDefined();
-    if (!result.definition) throw new Error("expected team definition");
-    const plan = buildTeamRunPlan(result.definition, "hybrid");
-    expect(plan.ok).toBe(true);
-    expect(plan.strategy).toBe("sequential");
-    expect(plan.members.map((member) => member.provider)).toEqual(["codex", "claude", "claude"]);
-    // effort はモデル別ラダー基準 (PO rule 2026-07-14): critical se は frontier(Sol)=low、
-    // review / verify は task-kind が engine family より優先され Opus=middle。
-    expect(plan.members.map((member) => member.model_selection.reasoning_effort)).toEqual([
-      "low",
-      "middle",
-      "middle",
     ]);
   });
 

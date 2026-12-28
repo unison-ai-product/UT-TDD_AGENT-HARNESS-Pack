@@ -78,7 +78,7 @@ describe("L7 workflow contract implementations", () => {
           plan_id: "PLAN-L7-X",
           command: "bun run test",
           runner: "vitest",
-          scope: "tests/workflow-contracts.test.ts",
+          scope: "dev/tests/workflow-contracts.test.ts",
           started_at: "2026-06-12T00:00:00.000Z",
           completed_at: "2026-06-12T00:01:00.000Z",
           exit_code: 0,

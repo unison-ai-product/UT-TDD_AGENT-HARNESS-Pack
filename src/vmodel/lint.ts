@@ -10,11 +10,17 @@
  *
  * 純関数 (analyzePairFreeze) + I/O loader (loadPairDocs) を分離 (backfill-pairing と同方針)。
  */
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { readFileSync } from "node:fs";
+import { join, sep } from "node:path";
 import type { LintResult } from "../lint/lint-result.ts";
 import { fmValue } from "../lint/shared.ts";
-import { canonicalizeVModelPath, resolveVModelRoots } from "../shared/design-root.ts";
+import {
+  canonicalizeVModelPath,
+  listVModelDocPaths,
+  resolveVModelRoots,
+} from "../shared/design-root.ts";
+import { logicalName, readOptionalDoc } from "../shared/logical-scan.ts";
+import { executionLayerViolation } from "./integration-execution-layers.ts";
 
 export interface PairDoc {
   /** repo 相対 path (forward slash 正規化)。 */
@@ -187,31 +193,12 @@ export function analyzePairFreeze(docs: PairDoc[]): PairFreezeResult {
   return { orphans, pairs, ok: orphans.length === 0 };
 }
 
-/** dir を再帰し .md の (repo 相対 path, 本文) を集める。 */
-function walkMd(dir: string, repoRoot: string): { rel: string; content: string }[] {
-  if (!existsSync(dir)) return [];
-  const out: { rel: string; content: string }[] = [];
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
-    const full = join(dir, entry.name);
-    if (entry.isDirectory()) {
-      out.push(...walkMd(full, repoRoot));
-    } else if (entry.name.endsWith(".md")) {
-      out.push({ rel: toPosix(relative(repoRoot, full)), content: readFileSync(full, "utf8") });
-    }
-  }
-  return out;
-}
-
 /** docs/design/harness/** + docs/test-design/harness/** の全 .md frontmatter を読む。 */
 export function loadPairDocs(repoRoot: string = process.cwd()): PairDoc[] {
-  const docs: PairDoc[] = [];
   const roots = resolveVModelRoots(repoRoot);
-  for (const base of [roots.designRoot, roots.testDesignRoot]) {
-    for (const { rel, content } of walkMd(join(repoRoot, base), repoRoot)) {
-      docs.push(parsePairDoc(rel, content));
-    }
-  }
-  return docs;
+  return [roots.designRoot, roots.testDesignRoot]
+    .flatMap((root) => listVModelDocPaths(repoRoot, root))
+    .map((path) => parsePairDoc(path, readFileSync(join(repoRoot, path), "utf8")));
 }
 
 /** doctor / CLI 向けの 1 行サマリ群 (ok は呼び出し側で gate 判定に使う)。 */
@@ -272,25 +259,25 @@ export interface ForwardFreezeContractResult {
 }
 
 const REQUIRED_L2_PROTOTYPE_DOCS = [
-  "docs/design/harness/L2-screen/business-flow.md",
-  "docs/design/harness/L2-screen/screen-detail.md",
-  "docs/design/harness/L2-screen/screen-flow.md",
-  "docs/design/harness/L2-screen/screen-list.md",
-  "docs/design/harness/L2-screen/ui-element.md",
-  "docs/design/harness/L2-screen/wireframe.md",
-] as const;
+  "dev/docs/design/harness/L2-screen/business-flow.md",
+  "dev/docs/design/harness/L2-screen/screen-detail.md",
+  "dev/docs/design/harness/L2-screen/screen-flow.md",
+  "dev/docs/design/harness/L2-screen/screen-list.md",
+  "dev/docs/design/harness/L2-screen/ui-element.md",
+  "dev/docs/design/harness/L2-screen/wireframe.md",
+].map(logicalName);
 
 const REQUIRED_L5_VERIFICATION_DOCS = [
-  "docs/design/harness/L5-detailed-design/if-detail.md",
-  "docs/design/harness/L5-detailed-design/internal-processing.md",
-  "docs/design/harness/L5-detailed-design/module-decomposition.md",
-  "docs/design/harness/L5-detailed-design/physical-data.md",
-  "docs/design/harness/L5-detailed-design/ui-detail.md",
-] as const;
+  "dev/docs/design/harness/L5-detailed-design/if-detail.md",
+  "dev/docs/design/harness/L5-detailed-design/internal-processing.md",
+  "dev/docs/design/harness/L5-detailed-design/module-decomposition.md",
+  "dev/docs/design/harness/L5-detailed-design/physical-data.md",
+  "dev/docs/design/harness/L5-detailed-design/ui-detail.md",
+].map(logicalName);
 
-const L2_TEST_DESIGN = "docs/test-design/harness/L10-ux-validation-test-design.md";
-const L5_TEST_DESIGN = "docs/test-design/harness/L8-integration-test-design.md";
-const L5_DESIGN_DIR = "docs/design/harness/L5-detailed-design/";
+const L2_TEST_DESIGN = logicalName("docs/test-design/harness/L10-ux-validation-test-design.md");
+const L5_TEST_DESIGN = logicalName("docs/test-design/harness/L8-integration-test-design.md");
+const L5_DESIGN_DIR = logicalName("dev/docs/design/harness/L5-detailed-design/");
 
 function normalizedStatus(doc: PairDoc | undefined): string {
   return stripInlineComment(doc?.status ?? "").toLowerCase();
@@ -311,7 +298,8 @@ function hasGwtTable(doc: PairDoc | undefined): boolean {
 }
 
 export function analyzeForwardFreezeContracts(docs: PairDoc[]): ForwardFreezeContractResult {
-  const byPath = new Map(docs.map((d) => [d.path, d]));
+  // frontmatter の path も定数も論理名にそろえて照合する。
+  const byPath = new Map(docs.map((d) => [logicalName(d.path), d]));
   const violations: ForwardFreezeContractViolation[] = [];
 
   for (const path of REQUIRED_L2_PROTOTYPE_DOCS) {
@@ -327,7 +315,7 @@ export function analyzeForwardFreezeContracts(docs: PairDoc[]): ForwardFreezeCon
         detail: doc.status ?? "missing status",
       });
     }
-    if (doc.pairArtifact !== L2_TEST_DESIGN) {
+    if (logicalName(doc.pairArtifact ?? "") !== L2_TEST_DESIGN) {
       violations.push({
         path,
         reason: "l2-pair-mismatch",
@@ -363,7 +351,7 @@ export function analyzeForwardFreezeContracts(docs: PairDoc[]): ForwardFreezeCon
         detail: doc.status ?? "missing status",
       });
     }
-    if (doc.pairArtifact !== L5_TEST_DESIGN) {
+    if (logicalName(doc.pairArtifact ?? "") !== L5_TEST_DESIGN) {
       violations.push({
         path,
         reason: "l5-pair-mismatch",
@@ -394,20 +382,16 @@ export function analyzeForwardFreezeContracts(docs: PairDoc[]): ForwardFreezeCon
         detail: l8.status ?? "missing status",
       });
     }
-    if (l8.pairArtifact !== L5_DESIGN_DIR) {
+    if (logicalName(l8.pairArtifact ?? "") !== L5_DESIGN_DIR) {
       violations.push({
         path: L5_TEST_DESIGN,
         reason: "l8-pair-mismatch",
         detail: l8.pairArtifact ?? "missing pair_artifact",
       });
     }
-    if (fmValue(l8.content ?? "", "executed_at_layer") !== "L8") {
-      violations.push({
-        path: L5_TEST_DESIGN,
-        reason: "l8-execution-layer-mismatch",
-        detail: fmValue(l8.content ?? "", "executed_at_layer") ?? "missing executed_at_layer",
-      });
-    }
+    const layer = fmValue(l8.content ?? "", "executed_at_layer");
+    const layerViolation = executionLayerViolation(l8.path, layer);
+    if (layerViolation) violations.push(layerViolation);
     for (const path of REQUIRED_L5_VERIFICATION_DOCS) {
       const name = basename(path);
       if (!(l8.content ?? "").includes(name)) {
@@ -478,8 +462,8 @@ export interface RefactorQaReleaseContractResult {
   violations: RefactorQaReleaseContractViolation[];
 }
 
-const REFACTOR_QA_AUTHORING_SOURCE = "docs/governance/vmodel-refactor-qa-release-gates.md";
-const REFACTOR_PROCESS_DOC = "docs/process/modes/refactor.md";
+const REFACTOR_QA_AUTHORING_SOURCE = "dev/docs/governance/vmodel-refactor-qa-release-gates.md";
+const REFACTOR_PROCESS_DOC = "dev/docs/process/modes/refactor.md";
 const WORKFLOW_CONTRACTS_SOURCE = "src/workflow/contracts.ts";
 
 const REFACTOR_QA_AUTHORING_MARKERS = [
@@ -527,13 +511,7 @@ function missingMarkers(content: string | null, markers: readonly string[]): str
 export function loadRefactorQaReleaseContractInput(
   repoRoot: string = process.cwd(),
 ): RefactorQaReleaseContractInput {
-  const read = (path: string): string | null => {
-    try {
-      return readFileSync(join(repoRoot, path), "utf8");
-    } catch {
-      return null;
-    }
-  };
+  const read = (path: string): string | null => readOptionalDoc(repoRoot, path);
   return {
     authoringSource: read(REFACTOR_QA_AUTHORING_SOURCE),
     refactorProcess: read(REFACTOR_PROCESS_DOC),

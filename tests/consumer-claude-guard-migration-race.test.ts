@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { expect, it, vi } from "vitest";
 import { replayCanary7ClaudeGuardMigration } from "../src/setup/consumer-claude-guard-migration.ts";
 import { canary7SettingsRaw } from "./support/canary7-claude-settings.ts";
+import { canary7UpgradedSettingsRaw } from "./support/canary7-upgraded-claude-settings.ts";
 
 const fault = vi.hoisted(() => ({
   edit: undefined as { path: string; content: string } | undefined,
@@ -32,16 +33,22 @@ vi.mock("node:fs", async (importOriginal) => {
   };
 });
 
-it("preserves a settings edit after staging the Claude guard replacement", () => {
+it.each([
+  ["preserves a settings edit after staging the Claude guard replacement", canary7SettingsRaw],
+  [
+    "CANDIDATE-U-GUARDTIMEOUT-014: preserves a settings edit made while migrating the canary.11-written guards",
+    canary7UpgradedSettingsRaw,
+  ],
+])("%s", (_title, original) => {
   const root = mkdtempSync(join(tmpdir(), "ut-tdd-claude-guard-race-"));
   const directory = join(root, ".claude");
   const settings = join(directory, "settings.json");
   mkdirSync(directory);
-  writeFileSync(settings, canary7SettingsRaw);
+  writeFileSync(settings, original);
 
   try {
-    const edited = canary7SettingsRaw.replace('"timeout": 5', '"timeout": 17');
-    expect(edited).not.toBe(canary7SettingsRaw);
+    const edited = original.replace(/"timeout": \d+/, '"timeout": 17');
+    expect(edited).not.toBe(original);
     fault.edit = { path: settings, content: edited };
 
     expect(() => replayCanary7ClaudeGuardMigration(root)).toThrow(

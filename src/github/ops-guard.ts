@@ -157,7 +157,7 @@ export function buildReleasePublicationPlan(input: {
       `node src/cli.ts distribution package --tag ${tag}`,
       // #2428: Release 作成の前に Pack PR の merge と tag の解決先を機械で照合する。失敗 (exit 1) なら公開しない。
       `node src/cli.ts distribution pack-merge-gate --repo ${repo} --pr ${/^\d+$/.test(input.packPr ?? "") ? input.packPr : "<pack-pr-number>"} --tag ${tag}`,
-      `gh release create ${tag} ${packageAssets.join(" ")} --repo ${repo} --verify-tag --notes "UT-TDD Pack consumer runtime ${tag}"`,
+      `gh release create ${tag} ${packageAssets.join(" ")} --repo ${repo} --verify-tag${/^v\d+\.\d+\.\d+-/.test(tag) ? " --prerelease --latest=false" : ""} --notes "UT-TDD Pack consumer runtime ${tag}"`,
     ],
     externalPublishRequiresApproval: true,
   };

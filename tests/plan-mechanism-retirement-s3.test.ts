@@ -13,9 +13,12 @@ import {
 import { documentDeltaDecisionDigest } from "../src/document-disposition/domain/replay-document-deltas.ts";
 import { evaluateStaticGate } from "../src/gate/static.ts";
 import { parseIssueUrl } from "../src/shared/issue-ref.ts";
+import { toLogicalPath } from "../src/shared/logical-roots.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 const fixtureRoots: string[] = [];
+/** 導入先の証跡の置き場。再編の変換がこの path を書き換えても、論理名で置く。 */
+const EVIDENCE_DIR = toLogicalPath("dev/tests/fixtures/planret", true);
 
 function writeFixture(root: string, path: string, content: string): void {
   const absolute = join(root, path);
@@ -85,9 +88,9 @@ function consumerFixture(): string {
     "",
   ].join("\n");
   writeFixture(root, "docs/test-design/L14-operational-test-design.md", content);
-  writeFixture(root, "tests/fixtures/planret/operational.txt", "passed\n");
-  writeFixture(root, "tests/fixtures/planret/value.txt", "passed\n");
-  writeFixture(root, "tests/fixtures/planret/command.txt", "passed\n");
+  writeFixture(root, `${EVIDENCE_DIR}/operational.txt`, "passed\n");
+  writeFixture(root, `${EVIDENCE_DIR}/value.txt`, "passed\n");
+  writeFixture(root, `${EVIDENCE_DIR}/command.txt`, "passed\n");
   writeFixture(
     root,
     ".ut-tdd/evidence/g14-operational/artifacts/feedback.json",
@@ -117,7 +120,7 @@ function consumerFixture(): string {
           scope: "consumer",
           exit_code: 0,
           output_digest: `sha256:${"a".repeat(64)}`,
-          evidence_path: "tests/fixtures/planret/command.txt",
+          evidence_path: `${EVIDENCE_DIR}/command.txt`,
           ot_ids: ["OT-PLANRET-01", "OT-PLANRET-02"],
         },
       ],
@@ -125,13 +128,13 @@ function consumerFixture(): string {
         {
           ot_id: "OT-PLANRET-01",
           status: "passed",
-          evidence_paths: ["tests/fixtures/planret/operational.txt"],
+          evidence_paths: [`${EVIDENCE_DIR}/operational.txt`],
           command_ids: ["cmd-planret"],
         },
         {
           ot_id: "OT-PLANRET-02",
           status: "passed",
-          evidence_paths: ["tests/fixtures/planret/value.txt"],
+          evidence_paths: [`${EVIDENCE_DIR}/value.txt`],
           command_ids: ["cmd-planret"],
         },
       ],
@@ -143,8 +146,8 @@ function consumerFixture(): string {
         doctor_check: "g14-operational-workflow",
       },
       artifacts: {
-        operational_results: "tests/fixtures/planret/operational.txt",
-        value_results: "tests/fixtures/planret/value.txt",
+        operational_results: `${EVIDENCE_DIR}/operational.txt`,
+        value_results: `${EVIDENCE_DIR}/value.txt`,
         improvement_feedback: ".ut-tdd/evidence/g14-operational/artifacts/feedback.json",
       },
     }),

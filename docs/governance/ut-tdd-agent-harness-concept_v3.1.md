@@ -14,6 +14,8 @@
   - CI: `ubuntu-latest` を基準にしつつ、Windows smoke を追加する
 - **対象リポジトリ言語**: 言語非依存 (`ut-tdd` の test adapter / repository-local test command で吸収)
 
+> **層名と層番号の注記**: 本書の層名と層番号は v3.1 のもの。v4 は層の registry (`vmodel-layer-registry.yaml`) を見る。
+
 ## 本書の位置付け
 
 本書は **構想書 (concept document)** として、**WHY / WHAT / どう繋がるか** のみを定義する。**HOW** は別ファイル `ut-tdd-agent-harness-requirements_v1.2.md` (要件定義書) で定義し、さらに各 enum・スクリプト・workflow YAML の **詳細実装** は L5 詳細設計 PLAN で詰める。
@@ -205,7 +207,7 @@ UT-TDD は PLAN 起票前後に、タスクの難易度・エフォート・適�
 
 - `ut-tdd task classify`: 入力文または PLAN から kind / drive / size / complexity / split_required を判定する。
 - `ut-tdd task estimate`: 三点見積もりとリスク係数で effort_hours / story_points / buffer を出す。
-- `ut-tdd skill suggest`: PLAN の kind / layer / drive / touched files から `skills/*.md` の候補を推挙する。
+- `ut-tdd skill suggest`: PLAN の kind / layer / drive / touched files から `product/parts/skills/*.md` の候補を推挙する。
 
 基本は rule-based で動作し、AI runtime が無い `standalone` でも利用できる。複数 AI がある場合は軽量分類を `fast-checker`、曖昧な L/XL 判定や本番影響を含む見積もりレビューを `frontier-reviewer` に回す。
 
@@ -285,7 +287,7 @@ UT-TDD は PLAN 起票前後に、タスクの難易度・エフォート・適�
         │                                        │
         ▼ 実装                                   ▼ 実装
    ② 実装コード         ←対応関係→        ④ テストコード
-   src/                                    tests/
+   src/                                    dev/tests/
 ```
 
 | Artifact | 種別 | 担当 layer (L0-L14) | 主成果物例 |
@@ -293,7 +295,7 @@ UT-TDD は PLAN 起票前後に、タスクの難易度・エフォート・適�
 | ① 設計 | 文書 | L0-L6 (企画/要求/画面/要件/基本/詳細/機能) | 企画書 / 業務要求 / 画面設計 / 要件 (FR+AC) / ADR / D-API / 関数 schema |
 | ② 実装コード | コード成果物 | L7 (実装) | `src/*` |
 | ③ テスト設計 | 文書 | L1/L3/L4/L5/L6 (① と同層、V-model 左) | 運用/受入/総合/結合/単体テスト設計 doc |
-| ④ テストコード | コード成果物 | L7 先行作成、L7-L14 で実施 (② と同系) | `tests/*` |
+| ④ テストコード | コード成果物 | L7 先行作成、L7-L14 で実施 (② と同系) | `dev/tests/*` |
 
 ### V-model: 左 (設計) ↔ 右 (検証) の対 (v3.1 で L0-L14 化、正規式モデル 2026-06-04 PO 確定)
 
@@ -317,7 +319,7 @@ V2 の L0-L14 は左右が対になる V-model を成す。左側で書いた設
 
 ### UT-TDD W (2段V、AI エージェントシステム時のみ)
 
-> **用語確定**: 上記 **L0-L14 の左右ペア = V-model**。**W-model (UT-TDD W) はこれとは別概念**で、**V で確定した仕様 (一般システム = 外殻) を土台に、AI エージェントを構築するための設計** = **V を 2 回通す** (1 回目 = 仕様確定 / 2 回目 = エージェント構築) ため V が 2 つ重なって W 字になる (`docs/design/harness/L1-requirements/functional-requirements.md` FR-L1-28 / two-stage-agent-design)。
+> **用語確定**: 上記 **L0-L14 の左右ペア = V-model**。**W-model (UT-TDD W) はこれとは別概念**で、**V で確定した仕様 (一般システム = 外殻) を土台に、AI エージェントを構築するための設計** = **V を 2 回通す** (1 回目 = 仕様確定 / 2 回目 = エージェント構築) ため V が 2 つ重なって W 字になる (`dev/docs/design/harness/L1-requirements/functional-requirements.md` FR-L1-28 / two-stage-agent-design)。
 
 | | 構造 | 適用 |
 |---|---|---|
@@ -382,7 +384,7 @@ v2.1 では「4 artifact pair freeze」が実装前後を跨いで曖昧だっ�
 
 入口の状況に応じて **9 mode + 2 工程専門 workflow** を使い分け、**出口は必ず Forward L0-L14 (§3) に合流** させる。mode は「入口条件」と「文脈遷移 (昇華)」を明示するだけで、完了先 (設計・実装・検証・運用の同一接続) を分断しない。これにより入口を散らさず工程を一本化する。
 
-> **IMP-069 reconcile (PO 2026-06-05「Forward=spine」確定、operational 正本 = L4 function §3)**: 本表は legacy framing として **Forward を 9 mode の 1 行に算入**しているが、出口が必ず Forward へ合流する以上 **Forward は駆動モデルと並ぶ入口 mode でなく合流先 (spine)** である。operational には **Forward spine + 9 駆動モデル (entry mode、= `docs/process/modes/` の 9 = 上表 8 + Research) + 2 工程専門** で数える。Research は本表に未掲載だが `kind=research` / `research/*` branch として駆動モデルの 1 つ (modes/README §3 が両 framing の橋渡し正本)。L5 以降の mode カウントは operational 正本に従う。
+> **IMP-069 reconcile (PO 2026-06-05「Forward=spine」確定、operational 正本 = L4 function §3)**: 本表は legacy framing として **Forward を 9 mode の 1 行に算入**しているが、出口が必ず Forward へ合流する以上 **Forward は駆動モデルと並ぶ入口 mode でなく合流先 (spine)** である。operational には **Forward spine + 9 駆動モデル (entry mode、= `dev/docs/process/modes/` の 9 = 上表 8 + Research) + 2 工程専門** で数える。Research は本表に未掲載だが `kind=research` / `research/*` branch として駆動モデルの 1 つ (modes/README §3 が両 framing の橋渡し正本)。L5 以降の mode カウントは operational 正本に従う。
 
 | mode | 入口条件 (要約) | 対応する旧 v3.0 経路 | チーム owner | Forward 合流点 |
 |------|----------------|---------------------|--------------|----------------|
@@ -541,7 +543,7 @@ V2 source snapshot reference の process doc / L1 requirements 実体 doc は **
 | **業務要求** (business) | §1 目的・背景 (WHY/WHAT/WHO) / §2 対象業務一覧 / §3 業務フロー (Forward V-model 主線 + 9 mode 分岐 + cross-cutting 横断機構) / §4 ステークホルダー / §5 現状課題 → あるべき姿 / §6 業務スコープ外 (本 BR で扱わない: FR / 画面 / 技術 / NFR / 実装) / §7 L14 運用テスト pair 対応表 (BR-* ⇔ OT-* 1:1) / §8 関連 doc / §9 carry / 既知の不足 + §9.1 上流 baton carry 一覧 / **§10 業務 entity 列挙 (DDD 適用、要件レベル / 詳細は L4)** + §10.1 主要業務 entity 一覧 (L0 用語と 1:1 対応 / 業務的意味 / 対応 schema・CLI・file の 4 列 table) + §10.2 L4 carry (集約境界 / 値オブジェクト / entity ID 規約 / ライフサイクル / 不変条件 / 集約間整合性 / `ut-tdd doctor check_business_entity_coverage` 新設) + §10.3 SSoT 参照 (ユビキタス言語 / Bounded Context / 業界標準整合) | `PLAN-L1-01-business-requirements` |
 | **機能要求** (functional) | §1 機能一覧 (**FR-L1 現行 47 件、P0: 19 / P1: 23 / P2: 5 で確定**、`docs/migration/v2-import-ledger.md §6` + FR-L1-50 DDD/TDD strictness 参照) / §2 利用シナリオ (ユースケース) / §3 操作とデータの流れ / §4 入出力 / §5 上流 baton 反映 (L0 企画書バトン項目と本 doc FR-L1-* の対応表 + carry 先) / §6 関連 doc | `PLAN-L1-02-functional-requirements` |
 | **画面要求** (screen) | §1 画面一覧 / §2 画面遷移の要望 / §3 表示・操作への要望 / §4 関連 doc (具体的画面設計は L2、本 sub-doc は要求レベル) | `PLAN-L1-03-screen-requirements` |
-| **技術要求** (technical) | §1 採用技術・技術制約 / §2 外部連携 + IF 要望 / §3 既存システム制約 / **§4 state schema 二層構造** (UT-TDD では `.ut-tdd/` 配下、core tables + audit/event tables + derived views + 補助 state、closure event 契約 = `idempotency_key = mode + plan_id + closure_event_id` + rollback + conflict resolution) / **§5 工程別 skill 注入機構** (専用の `<L>-injection.yaml` は存在しない。実体は (a) `ut-tdd skill suggest` の推挙 (`src/skill-engine/recommend.ts`) と root `skills/` の skill 本文、(b) drive × layer の注入 5 key を返す `ut-tdd vmodel show <drive> <layer> --injection` (`src/vmodel/injection.ts` の `resolveVmodelInjection`) の 2 経路。以下は設計上の 6 フィールド、`owner_role` / `mandatory_agents` / `recommended_agents` / `recommended_skills` / `recommended_commands` / `orchestration_mode` の 6 フィールド) / **§6 9 mode 共通基盤** (R0-R4 + RGC を Reverse 専用ではなく共通 closure language として再利用、Forward 接続 event の state 登録 + 補助 state への中間 state 保存 + discrepancy_log からの機械起動) / **§7 drift 解消方針** (detector の週次以上起動 + inventory schema による工程双方向 mapping + 新規 asset 工程未割当不許容 + Reverse normalization 接続 + 運用目標「新規 drift 0 件 / week」) / §8 関連 doc | `PLAN-L1-04-technical-requirements` |
+| **技術要求** (technical) | §1 採用技術・技術制約 / §2 外部連携 + IF 要望 / §3 既存システム制約 / **§4 state schema 二層構造** (UT-TDD では `.ut-tdd/` 配下、core tables + audit/event tables + derived views + 補助 state、closure event 契約 = `idempotency_key = mode + plan_id + closure_event_id` + rollback + conflict resolution) / **§5 工程別 skill 注入機構** (専用の `<L>-injection.yaml` は存在しない。実体は (a) `ut-tdd skill suggest` の推挙 (`src/skill-engine/recommend.ts`) と root `product/parts/skills/` の skill 本文、(b) drive × layer の注入 5 key を返す `ut-tdd vmodel show <drive> <layer> --injection` (`src/vmodel/injection.ts` の `resolveVmodelInjection`) の 2 経路。以下は設計上の 6 フィールド、`owner_role` / `mandatory_agents` / `recommended_agents` / `recommended_skills` / `recommended_commands` / `orchestration_mode` の 6 フィールド) / **§6 9 mode 共通基盤** (R0-R4 + RGC を Reverse 専用ではなく共通 closure language として再利用、Forward 接続 event の state 登録 + 補助 state への中間 state 保存 + discrepancy_log からの機械起動) / **§7 drift 解消方針** (detector の週次以上起動 + inventory schema による工程双方向 mapping + 新規 asset 工程未割当不許容 + Reverse normalization 接続 + 運用目標「新規 drift 0 件 / week」) / §8 関連 doc | `PLAN-L1-04-technical-requirements` |
 | **非機能要求** (nfr) | §1 可用性 / §2 性能・拡張性 / §3 運用・保守性 (冒頭で carry 宣言 = 排泄系契約・上流 baton の段階 carry) / §4 移行性 / §5 セキュリティ / §6 システム環境 (**IPA 非機能要求グレード 2018 6 大項目に準拠**) / **§7 IPA × ISO 25010 二軸タグ表** (全 NFR-ID × IPA 大項目 × ISO 25010 特性 の 3 列 + 対象外特性の除外理由) / §8 関連 doc (carry 接続記述 = `pairs_test_design: []` の L1 許容 + L4 起票時追加 + L4↔L9+L13+L14 多層検証接続) | `PLAN-L1-05-nfr` |
 
 > **L1 機能要求 ≠ L3 機能要件**: L1 機能要求 (FR-L1-*) は「ユーザー視点で何の機能を望むか」= **要求**、L3 機能要件 (FR-*) は「システムが満たすべき仕様 + AC」= **要件**。L1 の 5 sub-doc は L3 で確定される FR-*/AC-* の **入力**であり別物。
@@ -566,7 +568,7 @@ V2 source snapshot reference の業務要求 doc §10 を採用し、UT-TDD は 
 
 | chain step | 担当 doc | 規約 |
 |---|---|---|
-| **ユビキタス言語 SSoT** | L0 企画書 §Glossary (UT-TDD では `docs/governance/ut-tdd-agent-harness-concept_v3.1.md §10 用語集`) | L1 sub-doc は L0 用語を **parent_doc reference** とし、独自定義禁止 (anti-corruption layer) |
+| **ユビキタス言語 SSoT** | L0 企画書 §Glossary (UT-TDD では `dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md §10 用語集`) | L1 sub-doc は L0 用語を **parent_doc reference** とし、独自定義禁止 (anti-corruption layer) |
 | **Bounded Context SSoT** | L0 企画書 §BC (UT-TDD では §2.5 9-mode ecosystem) | L1 の業務スコープ・mode 接続は L0 BC を参照 |
 | **業界標準整合 SSoT** | L0 企画書 §業界標準 (UT-TDD では §11 参考文献) | L1 NFR の IPA × ISO 25010 二軸 / 業務 entity の DDD 適用 等は L0 で宣言された業界標準と整合 |
 | **業務 entity 列挙** | L1 業務要求 §10 (要件レベル、L0 用語と 1:1) | UT-TDD ドメイン entity (例: plan / gate / artifact / pair / mode / drive / agent_slot / handover / sprint / phase / carry / trace) を業務側面で列挙、対応 `.ut-tdd/` state / CLI subcommand / file を併記 |
@@ -635,7 +637,7 @@ L7 は単なる「実装」ではなく、**TDD Red → 本体実装 → 3 点�
 
 差し戻し記録は PLAN の carry log に残す。**右側工程で「ペア凍結されていないテスト設計」を新規起票することは V-model 違反** (AP-7。テスト設計は必ず左側の対応層で凍結済みであること)。右腕 CI が post-merge / scheduled で失敗を検知した場合は **Issue を自動起票して上記差し戻しへ接続**する (要件定義書 §6.8.4)。
 
-> **2026-06-02 改訂**: 旧版は L8/L9 のみ定義。PLAN-DISCOVERY-04 右腕監査 + PLAN-REVERSE-01 (R2-R4) で L10-L14 を本節 (正本) へ昇格した (元 spike = `docs/process/forward/L08-L14-verification-phase.md §右腕差し戻しルール`)。各差し戻し先は V-pair (L1↔L14 / L2↔L10 / L3↔L12 / L4↔L9 / L5↔L8 / L6↔L7) に対応する。
+> **2026-06-02 改訂**: 旧版は L8/L9 のみ定義。PLAN-DISCOVERY-04 右腕監査 + PLAN-REVERSE-01 (R2-R4) で L10-L14 を本節 (正本) へ昇格した (元 spike = `dev/docs/process/forward/L08-L14-verification-phase.md §右腕差し戻しルール`)。各差し戻し先は V-pair (L1↔L14 / L2↔L10 / L3↔L12 / L4↔L9 / L5↔L8 / L6↔L7) に対応する。
 
 ### 3.1.6 L11 総合レビュー + UAT (要件巻き取り)
 
@@ -950,12 +952,12 @@ v2.1 では「branch type 別 workflow を OR 条件で扱う」「該当 workfl
 
 ## 8.1 概念 (v3.0 重要)
 
-`workflows/*.yaml` / `harness/*.yaml` は **人間と AI が参照する設計仕様書** として位置付け、**実行する interpreter は導入しない**。共有のエスカレーション判定は `scripts/check-escalation-level.sh` + GitHub Actions artifact / job summary で実現し、個人 `failure_log.jsonl` は local advisory に限定する。これにより外部依存 (Temporal / Prefect 等) を避け、軽量実装を保つ。
+`workflows/*.yaml` / `harness/*.yaml` は **人間と AI が参照する設計仕様書** として位置付け、**実行する interpreter は導入しない**。共有のエスカレーション判定は `dev/scripts/check-escalation-level.sh` + GitHub Actions artifact / job summary で実現し、個人 `failure_log.jsonl` は local advisory に限定する。これにより外部依存 (Temporal / Prefect 等) を避け、軽量実装を保つ。
 
 ## 8.2 3 層の役割
 
 ```
-[層 1] スキル層 (skills/*.md)
+[層 1] スキル層 (product/parts/skills/*.md)
   ← 「何をすべきか」の知識 (個別技術 / 観点リスト)
          ↓ 組み合わせ定義 (設計参照のみ)
 [層 2] ワークフロー層 (workflows/*.yaml)
@@ -967,7 +969,7 @@ v2.1 では「branch type 別 workflow を OR 条件で扱う」「該当 workfl
 
 AI (Claude Code / Codex) は PLAN 起票時に層 2/3 YAML を **自然言語指示として** 読み、step 順序と on_failure 規約を適用する。専用 interpreter は無い。
 
-source-derived のスキル群は、個人プロジェクト用の原文をそのまま使わず、UT-TDD 向けの **skill pack** として `skills/*.md` に正本化する。curate 対象は「追加機能設計」「ドキュメント」「実装」「テスト」「Reverse」「運用」の単位に分け、各 skill pack は必ず workflow / harness / gate のどれに接続するかを明記する。
+source-derived のスキル群は、個人プロジェクト用の原文をそのまま使わず、UT-TDD 向けの **skill pack** として `product/parts/skills/*.md` に正本化する。curate 対象は「追加機能設計」「ドキュメント」「実装」「テスト」「Reverse」「運用」の単位に分け、各 skill pack は必ず workflow / harness / gate のどれに接続するかを明記する。
 
 特に、追加機能設計では既存設計を破壊しない `add-design` / `add-impl` 原則、ドキュメント・実装・テストの成果物一致では 4 artifact trace / L6 QA doc-first / review 後の追加 regression を skill pack 側から参照できるようにする。skill は知識と観点の層に閉じ、実行条件や fail-close は harness-check 側で機械強制する。
 
@@ -988,7 +990,7 @@ reviewer の自動切替レベル:
 
 ## 8.4 降格判定
 
-`scripts/check-escalation-stale.sh` で定期実行 (週次):
+`dev/scripts/check-escalation-stale.sh` で定期実行 (週次):
 
 - 違反検出ゼロ 90 日継続 → 降格 **推奨表示のみ** (自動降格しない)
 - 未使用 30 日 → warning
@@ -1004,7 +1006,7 @@ v2.1 では `failure_log.jsonl` を「git 管理対象」かつ「pre-push hook 
 
 | ログ種別 | 位置 | git 管理 | 書き込み主体 |
 |---------|------|---------|--------------|
-| **個人作業ログ** | `.ut-tdd/audit/failure_log.jsonl` | **`.gitignore`** | ローカル pre-push hook / `scripts/log-failure.sh` |
+| **個人作業ログ** | `.ut-tdd/audit/failure_log.jsonl` | **`.gitignore`** | ローカル pre-push hook / `dev/scripts/log-failure.sh` |
 | **チーム共有 audit** | GitHub Actions job summary + artifact / PR comment。PR label は状態表示のみ | (Actions が管理) | CI job |
 | **escalation 集計** | チーム共有 audit のみを正本入力にする。個人ログは local advisory | — | `check-escalation-level.sh` |
 
@@ -1088,7 +1090,7 @@ CODEOWNERS で Layer 3 / Layer 4 が自動アサインされる (具体的 path 
 
 | 用語 | 定義 |
 |---|---|
-| **coding-rules SSoT** | TypeScript/Node core の coding rule 正本。`docs/governance/coding-rules.md` を rule ID と workflow placement の SSoT とし、doctor `checkCodingRules` が hard gate として検証する (導入層 L6、PLAN-L6-23/L7-24/REVERSE-23) |
+| **coding-rules SSoT** | TypeScript/Node core の coding rule 正本。`dev/docs/governance/coding-rules.md` を rule ID と workflow placement の SSoT とし、doctor `checkCodingRules` が hard gate として検証する (導入層 L6、PLAN-L6-23/L7-24/REVERSE-23) |
 | **CODING-RULE-WORKFLOW** | coding-rule 文書化が CI 後付けではなく Forward/Add-feature/mode workflow step であることを示す process doc anchor (導入層 L6、PLAN-L6-23) |
 | **coding-rules workflow analyzer** | `loadCodingWorkflowDocs` / `analyzeCodingRules` によって coding-rule SSoT と workflow anchor の欠落を検出する lint (導入層 L7、PLAN-L7-24) |
 | **coding-rules back-fill** | implemented coding-rule workflow を Reverse PLAN へ接続し、add-impl orphan を防ぐ back-fill 記録 (導入層 cross、PLAN-REVERSE-23) |
@@ -1145,7 +1147,7 @@ CODEOWNERS で Layer 3 / Layer 4 が自動アサインされる (具体的 path 
 | **進め方手順書 (= PLAN)** | 工程をきれいに前へ進める段取り / 軌跡 / TODO。機能内容そのものは記述しない (それは L3 要件定義書 / 機能一覧の領域) | L0 | L1 |
 | **工程進捗プラン** | Forward V-model の背骨を L0→L14 へ進める PLAN (メタモデル ① 必須スケルトン) | L0 | — |
 | **駆動モデルプラン (駆動プラン)** | 工程進捗の途中で介在する内部ドライブ PLAN (メタモデル ② ケースバイケース)。「検証へ行く (kind=poc)」か「ドキュメントへ戻す (kind=reverse, fullback)」かで分離 | L0 | — |
-| **駆動モデル (entry mode、11 種)** | 状況 signal で発動する入口 mode の現在集合 = Discovery / Scrum / Reverse / Recovery / Incident / Refactor / Retrofit / Add-feature / Research / design-bottomup / version-up (= `docs/process/modes/`、Forward 除く)。出口は必ず Forward spine へ合流。kind と非1:1 (Discovery/Scrum/design-bottomup=poc / Incident=troubleshoot+recovery / Add-feature=add-design+add-impl / version-up=既存 kind + `version_target`)。**legacy「9-mode ecosystem」(下記、Forward+8・Research 除く) とは同一 universe の別グルーピング、橋渡し = modes/README §3**。L4 function §3.1 が外部設計 (入口/状態遷移/出口/担当 block/gate) を確定 | L0 | L4 |
+| **駆動モデル (entry mode、11 種)** | 状況 signal で発動する入口 mode の現在集合 = Discovery / Scrum / Reverse / Recovery / Incident / Refactor / Retrofit / Add-feature / Research / design-bottomup / version-up (= `dev/docs/process/modes/`、Forward 除く)。出口は必ず Forward spine へ合流。kind と非1:1 (Discovery/Scrum/design-bottomup=poc / Incident=troubleshoot+recovery / Add-feature=add-design+add-impl / version-up=既存 kind + `version_target`)。**legacy「9-mode ecosystem」(下記、Forward+8・Research 除く) とは同一 universe の別グルーピング、橋渡し = modes/README §3**。L4 function §3.1 が外部設計 (入口/状態遷移/出口/担当 block/gate) を確定 | L0 | L4 |
 | **Forward spine (主線)** | L0-L14 V-model 本線。駆動モデルが出口で合流する終着であり、駆動モデルと並ぶ「mode の 1 つ」ではない (IMP-069 reconcile、PO 2026-06-05「Forward=spine」確定)。operational 正本 mode 構成 = Forward spine(1) + 駆動モデル(11、Research / design-bottomup / version-up 含む) + 工程専門(screen/frontend、2) | L0 | L4 |
 | **triage (maturity 判定)** | item の成熟度を判定し「どの検証が要るか」を決める PLAN の役割。検証は opt-in (必須でない) | L0 | — |
 | **確証なき設計 (Discovery 適用拡張)** | 紙上で実現性・妥当性が確定できない設計。確証を装って Forward 凍結せず Discovery (kind=poc) として起票し「設計→仮実装→検証→設計確定」で確定する (§2.5、PLAN-DISCOVERY-01 S4 confirmed 2026-06-04) | L0 | L3 |
@@ -1166,7 +1168,7 @@ CODEOWNERS で Layer 3 / Layer 4 が自動アサインされる (具体的 path 
 | **scrum-reverse lint** | PoC confirmed (promotion_strategy≠redesign) ⇔ Reverse 合流 / reverse→confirmed poc 参照の整合検査 (§1.2、IMP-064)。`src/lint/scrum-reverse.ts` |
 | **propagation lint** | concept §2.6 ⇔ requirements §7.8.1 の signal→mode 語彙一致検査 (L0⇔L3 伝播ドリフト検出、IMP-065)。`src/lint/propagation.ts` |
 | **pair-freeze lint (設計層)** | design doc (①) ⇔ test-design doc (③) の `pair_artifact` 双方向整合・孤児0 検査 (G1-G6 設計層 pair freeze の機械担保、requirements §6.8.3)。function-spec §4 rule pair-exists/ref-resolves/trace-bidir の最小実装。G7 の 4 artifact 12 directed edge trace とは別レイヤー (導入層 L6、IMP-067)。`src/vmodel/lint.ts` |
-| **self-pair (撤去済み)** | 旧: `pair_artifact: self` の doc が③ペアを兼ねる規約 (IMP-039/058)。**PLAN-RECOVERY-09 (2026-07-07) で撤去** — PO 裁定なき作り込みで欠落を pair-freeze から隠していたため。現行は L2 sub-doc が `docs/test-design/harness/L10-ux-validation-test-design.md` を直接参照し、`pair_artifact: self` は `ref-unresolved` 孤児として fail-close する。用語は git 履歴検索用に retired として残す |
+| **self-pair (撤去済み)** | 旧: `pair_artifact: self` の doc が③ペアを兼ねる規約 (IMP-039/058)。**PLAN-RECOVERY-09 (2026-07-07) で撤去** — PO 裁定なき作り込みで欠落を pair-freeze から隠していたため。現行は L2 sub-doc が `dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md` を直接参照し、`pair_artifact: self` は `ref-unresolved` 孤児として fail-close する。用語は git 履歴検索用に retired として残す |
 | **module-drift lint** | architecture §3.1 設計 module 集合 ⊇ `src/` 実在 module の包含 drift (impl→design back-fill 漏れ) を doctor が hard violation として検出する検査 (`src/lint/module-drift.ts`、`checkModuleDrift`、fail-close)。A-103 で handover/setup/web を「将来」放置した meta-drift を再発防止する ADR-002/IMP-032 の最小スライス。asset-drift (roster/skills の内容整合、IMP-033) / dependency-drift (import グラフ循環・逆依存、IMP-032 本体) とは別検査 (導入層 L6、IMP-075) |
 | **検証発火 (verification trigger)** | V-model 層群の Forward freeze 完了を検知して検証サイクル発火タイミングを surface する機構 (doctor `checkVerificationGroups`)。検証ロードマップの「いつ検証するか」を人の記憶でなく V-model 構造で機械化 = 崩れ防止の全体調整 (導入層 L6、IMP-068)。`src/vmodel/lint.ts` |
 | **descent-obligation (降下義務)** | 上流成果物 (要件 FR) + 層隣接 matrix から機械生成される「存在すべき下流/pair 成果物」。下流の自己宣言に依存せず、不在 (取りこぼし) を fail-close で検出する (FR-L1-03 抜け漏れ検出の absence-blind 是正)。pair-freeze (document-driven) を上流駆動 (absence-detecting) へ一般化 (導入層 L6、PLAN-L6-35)。機能設計 = `descent-obligation.md` |
@@ -1215,7 +1217,7 @@ CODEOWNERS で Layer 3 / Layer 4 が自動アサインされる (具体的 path 
 | **agent-slot / slot lifecycle** | subagent / team member の fire→release を機械記録する Layer-2 オーケストレーション単位 (`Slot`、`.ut-tdd/state/agent-slots.json`、`slot_source` = agent_guard/team_runner/manual、gitignored)。source reference の agent slot lifecycle 挙動を UT-TDD TS/Node 実装として再定義したもの = `src/runtime/agent-slots.ts` (fire/release/listActive/listStale/`recordGuardFire`、全 fail-open、導入層 L6、IMP-050) |
 | **peak_parallel** | 与えた slot 群の同時実行ピーク数 (sweep-line、`peakParallel`)。`ut-tdd doctor` が stale slot (5 分超 release なし) と併せて surface (導入層 L6、IMP-050) |
 | **直列化 3 条件** | タスクを直列実行すべきかの機械判定キー: **file_conflict** (同一ファイルを書く) / **downstream_dependency** (前段成果物・判断に依存) / **shared_state** (DB / current-plan / handover 等の共有 state を変更)。いずれか true → 直列化必須 (`mustSerialize`)、すべて false → 並列可 (上限 8)。PLAN §工程表 の各 Step で `[並列]/[直列]` + 該当条件を明示 (要件 §G.4、導入層 L6、IMP-049) |
-| **team 定義 (strategy)** | `.ut-tdd/teams/*.yaml` (`teamDefinitionSchema`、`src/schema/team.ts`)。`strategy: sequential|parallel` + `max_parallel` + `serialization` 3 条件 + `members[].serialize_after` で直列/並列を宣言。source reference の team runner 挙動を UT-TDD TS/Node 実装として再定義したもので、`ut-tdd team run` (hybrid) の入力 (導入層 L6、IMP-050) |
+| **team 定義 (strategy)** | `.ut-tdd/teams/*.yaml` (旧 schema。`src/schema/team.ts` から撤去済み)。`strategy: sequential|parallel` + `max_parallel` + `serialization` 3 条件 + `members[].serialize_after` で直列/並列を宣言。source reference の team runner 挙動を UT-TDD TS/Node 実装として再定義したものだったが、team run の退役により現在は入力契約として使わない (退役済み。経緯は `dev/docs/design/harness/L6-function-design/team-run-retirement.md` を参照) (導入層 L6、IMP-050) |
 | **shared hook entrypoint** | Claude Code hook が個別 hook 実装ではなく package-local `src/cli.ts` の `session start` / `hook post-tool-use` / `session summary` を呼び、`src/runtime/session-log.ts` の shared core に dispatch する入口。`.claude/hooks/session-log.ts` は後方互換 shim (導入層 L6、PLAN-L6-20/L7-21) |
 | **adapter lifecycle wrapper** | `ut-tdd codex\|claude --execute` が provider CLI 実行を SessionStart / PostToolUse / Stop で包み、session-log PLAN digest と handover warning surface を記録する機構。raw guard 共存 env は wrapper が付与する (導入層 L6、PLAN-L6-20/L7-21) |
 | **plan metadata separation** | `ut-tdd codex\|claude --plan <id>` の PLAN は harness/session-log metadata として保持し、provider CLI 引数へ `--plan-id` を転送しない規約。provider 境界を汚さず digest plan_id だけに使う (導入層 L6、PLAN-L6-20/L7-21) |

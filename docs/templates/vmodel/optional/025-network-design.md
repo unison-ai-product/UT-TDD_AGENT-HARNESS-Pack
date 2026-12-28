@@ -5,8 +5,8 @@ source_id: [ZIP-DOC-025]
 source_entries:
   - zip_entry: "vmodel-docgen-clean/templates/25_ネットワーク設計書.yaml"
     sha256: "sha256:cba5f5a01f8b785e245a44d4e6ff9f2c37ce0307bc3da303a14f77cc2f369b0c"
-disposition: "reference → docs/governance/vmodel-document-catalog.md"
-port_index: docs/templates/vmodel/README.md
+disposition: "reference → dev/docs/governance/vmodel-document-catalog.md"
+port_index: product/parts/templates/README.md
 issue: <Issue 番号>
 ---
 

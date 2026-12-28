@@ -1,6 +1,7 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import ts from "typescript";
+import { listScopeFiles } from "../shared/logical-scan.ts";
 import { importedSourceModule, normalizePath, sourceModule } from "./shared.ts";
 
 export type DependencyDriftFindingCode =
@@ -85,30 +86,16 @@ const DEFAULT_DISALLOWED: Record<string, Set<string>> = {
   ]),
 };
 
-function collectTsDocs(repoRoot: string, relDir: "src" | "tests"): DependencyDoc[] {
-  const root = join(repoRoot, relDir);
-  if (!existsSync(root)) return [];
-  const docs: DependencyDoc[] = [];
-  const visit = (absDir: string, relPrefix: string): void => {
-    for (const entry of readdirSync(absDir, { withFileTypes: true })) {
-      const absPath = join(absDir, entry.name);
-      const relPath = normalizePath(join(relPrefix, entry.name));
-      if (entry.isDirectory()) {
-        visit(absPath, relPath);
-        continue;
-      }
-      if (!entry.isFile() || !entry.name.endsWith(".ts")) continue;
-      docs.push({ path: relPath, text: readFileSync(absPath, "utf8") });
-    }
-  };
-  visit(root, relDir);
-  return docs.sort((a, b) => a.path.localeCompare(b.path));
+function collectTsDocs(repoRoot: string, relDir: "src" | "dev/tests"): DependencyDoc[] {
+  return listScopeFiles(repoRoot, relDir, /\.ts$/)
+    .map((path) => ({ path, text: readFileSync(join(repoRoot, path), "utf8") }))
+    .sort((a, b) => a.path.localeCompare(b.path));
 }
 
 export function loadDependencyDriftInput(repoRoot: string = process.cwd()): DependencyDriftInput {
   return {
     sourceDocs: collectTsDocs(repoRoot, "src"),
-    testDocs: collectTsDocs(repoRoot, "tests"),
+    testDocs: collectTsDocs(repoRoot, "dev/tests"),
   };
 }
 

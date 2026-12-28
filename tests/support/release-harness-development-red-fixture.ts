@@ -1,6 +1,6 @@
 /**
  * issue #2117 (UTV4-FR-071 / UTV4-AC-084) Red の fixture。実装に依存しない。
- * 契約: docs/test-design/harness/L7-release-harness-development-test-design.md §3
+ * 契約: dev/docs/test-design/harness/L7-unit/L7-release-harness-development-test-design.md §3
  *
  * 使い捨て consumer は、実際の release 資産 (この source の exact HEAD から作る compiled ESM と
  * consumer runtime の 5 asset、`createRuntimeUpdateFixture`) を `setup --solo --consumer-runtime-release`

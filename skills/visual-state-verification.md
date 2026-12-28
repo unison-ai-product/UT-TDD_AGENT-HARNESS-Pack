@@ -6,8 +6,8 @@ applies_to:
   layers:
     - L2
     - L7
-    - L8
-    - L10
+    - L9
+    - L11
     - L12
   drive_models:
     - Forward
@@ -58,7 +58,7 @@ self-experiences before reaching for automated metrics.
 ## Boundary with existing skills
 
 [[browser-testing-and-screen-verification]] owns the **mechanics** of running
-live verification at the L10 gate: readiness checks, the baseline →
+live verification at the L11 gate: readiness checks, the baseline →
 DOM/network → visual-regression procedure, the security boundary for
 untrusted page content, and evidence storage under `.ut-tdd/audit/`. Load that
 skill to know **how to execute** a browser verification pass.
@@ -68,7 +68,7 @@ earlier design-time review of prototypes, mocks, or screenshots (L2, L7, L8,
 L12): **which states to check, how to describe visual wrongness in
 falsifiable terms, how to classify a diff instead of reacting to its size,
 and where AI self-assessment of an image should defer to measurement or a
-human.** Use both skills together at L10: browser-testing-and-screen-
+human.** Use both skills together at L11: browser-testing-and-screen-
 verification drives the run, visual-state-verification drives what you
 actually look for and how you write it up.
 

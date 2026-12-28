@@ -79,19 +79,6 @@ function isPropertyAccess(
   );
 }
 
-function isTeamSpawn(call: ts.CallExpression): boolean {
-  if (
-    calleeName(call) !== "spawn" ||
-    !isPropertyAccess(call.arguments[0], "invocation", "command")
-  ) {
-    return false;
-  }
-  for (let current = call.parent; current; current = current.parent) {
-    if (ts.isCallExpression(current) && calleeName(current) === "executeTeamRunPlan") return true;
-  }
-  return false;
-}
-
 export function callOptions(
   call: ts.CallExpression | undefined,
 ): ts.ObjectLiteralExpression | undefined {
@@ -133,10 +120,8 @@ export function optionValue(options: ts.ObjectLiteralExpression | undefined, nam
 
 export function scanGhSource(files: { path: string; text: string }[]): {
   launches: GhLaunch[];
-  teamSpawns: (ts.ObjectLiteralExpression | undefined)[];
 } {
   const launches: GhLaunch[] = [];
-  const teamSpawns: (ts.ObjectLiteralExpression | undefined)[] = [];
   for (const { path, text } of files) {
     const source = ts.createSourceFile(path, text, ts.ScriptTarget.ES2022, true, ts.ScriptKind.TS);
     const visit = (node: ts.Node): void => {
@@ -149,13 +134,12 @@ export function scanGhSource(files: { path: string; text: string }[]): {
             launches.push({ site, call: node });
           }
         }
-        if (path === "src/cli.ts" && isTeamSpawn(node)) teamSpawns.push(callOptions(node));
       }
       ts.forEachChild(node, visit);
     };
     visit(source);
   }
-  return { launches, teamSpawns };
+  return { launches };
 }
 
 type Class = "ok" | "unresolved" | "timeout-only" | "no-timeout" | "no-env";

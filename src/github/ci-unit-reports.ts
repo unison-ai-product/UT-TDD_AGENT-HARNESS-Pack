@@ -1,5 +1,5 @@
 // canary.14 (#2179、G2): 集約の `admitUnitRun` へ、実 CI の run から `executed` と `expected` を供給する。
-// 契約: docs/design/harness/L6-function-design/ci-unit-selection.md §13。純関数で、DB・時刻・workflow を読まない。
+// 契約: dev/docs/design/harness/L6-function-design/ci-unit-selection.md §13。純関数で、DB・時刻・workflow を読まない。
 // `expected` は分割前から決まっている規則 (HEAD の tracked file と package.json の test script) だけから作り、
 // 分割後の workflow からは生成しない (§6.1 と同じ規律、L7 CANDIDATE-U-CISPLIT-021)。
 import type { ExecutedEntry, Unit } from "./ci-unit-selection.ts";
@@ -13,8 +13,8 @@ export type CiLane = "full" | "doc";
 /** artifact 名 `unit-report-<unit>[-<job-index>]-attempt-<N>` の単位・環境・attempt。 */
 const ARTIFACT_NAME =
   /^unit-report-(harness-check-linux|harness-check-static|harness-check-windows)(?:-(\d+))?-attempt-(\d+)$/;
-const TEST_FILE = /^tests\/.+\.test\.ts$/;
-const REPORTED_PATH = /(?:^|\/)(tests\/.+\.test\.ts)$/;
+const TEST_FILE = /^dev\/tests\/.+\.test\.ts$/;
+const REPORTED_PATH = /(?:^|\/)(dev\/tests\/.+\.test\.ts)$/;
 
 const ENV_OF: Record<ReportUnit, string> = {
   "harness-check-linux": "linux",
@@ -75,9 +75,9 @@ export function executedEntries(
   }));
 }
 
-/** package.json の `scripts.<name>` の引数。`node scripts/run-vitest-snapshot.ts` の後ろだけを返す。 */
+/** package.json の `scripts.<name>` の引数。`node dev/scripts/run-vitest-snapshot.ts` の後ろだけを返す。 */
 function snapshotArgs(script: unknown): string[] {
-  const prefix = "node scripts/run-vitest-snapshot.ts";
+  const prefix = "node dev/scripts/run-vitest-snapshot.ts";
   if (typeof script !== "string" || !(script === prefix || script.startsWith(`${prefix} `)))
     throw new Error("unknown snapshot script");
   return script.slice(prefix.length).trim().split(/\s+/).filter(Boolean);

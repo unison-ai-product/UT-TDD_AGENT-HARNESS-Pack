@@ -1,6 +1,6 @@
 // UTV4-FR-071 / UTV4-AC-084 (issue #2066 slice A): このリポジトリの開発で、hook・gate・guard の判定を
 // `.ut-tdd/` の下のリリース harness (launcher 経由) だけで行うことを確かめる。
-// 契約: docs/design/harness/L6-function-design/release-harness-development.md §3.1・§4
+// 契約: dev/docs/design/harness/L6-function-design/release-harness-development.md §3.1・§4
 import { spawnSync } from "node:child_process";
 import {
   appendFileSync,

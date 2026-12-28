@@ -53,10 +53,20 @@ describe("Issue #2074: CI の autofix --check (FR-084 oracle 020 b / 023 CI 側)
   });
 
   it("L7 §5: the step adds no write permission to the workflow, its job, or any job", () => {
-    const writes = [workflow.permissions, ...Object.values(workflow.jobs).map((j) => j.permissions)]
-      .flatMap((p) => Object.values(p ?? {}))
-      .filter((v) => v !== "read");
-    expect(writes).toEqual([]);
+    // #2556: 例外は harness-policy status を投稿する pr-discipline job の `statuses: write` だけ。
+    const owners: Array<[string, Record<string, string> | undefined]> = [
+      ["(workflow)", workflow.permissions],
+      ...Object.entries(workflow.jobs).map(
+        ([id, j]): [string, Record<string, string> | undefined] => [id, j.permissions],
+      ),
+    ];
+    const writes = owners.flatMap(([id, p]) =>
+      Object.entries(p ?? {})
+        .filter(([, v]) => v !== "read")
+        .map(([k, v]) => `${id}:${k}:${v}`),
+    );
+    expect(writes).toEqual(["harness-check-pr-discipline:statuses:write"]);
+    expect(autofixSteps.map((s) => s.jobId)).not.toContain("harness-check-pr-discipline");
     const [found] = autofixSteps;
     expect(found?.step.run ?? "").not.toMatch(/\bgit\s+(push|commit|add)\b|--write|\bgh\s/);
   });

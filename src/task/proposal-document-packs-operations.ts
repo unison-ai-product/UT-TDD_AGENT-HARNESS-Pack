@@ -1,4 +1,12 @@
-import { type DocumentPack, doc } from "./proposal-document-pack-types.ts";
+import {
+  acceptanceTestDesign,
+  type DocumentPack,
+  doc,
+  integrationTestDesign,
+  operationalTestDesign,
+  systemTestDesign,
+  unitTestDesign,
+} from "./proposal-document-pack-types.ts";
 
 export const DOCUMENT_PACKS_OPERATIONS: DocumentPack[] = [
   {
@@ -34,16 +42,8 @@ export const DOCUMENT_PACKS_OPERATIONS: DocumentPack[] = [
       ),
     ],
     testDocs: [
-      doc(
-        "unit-test-design",
-        "docs/test-design/harness/L7-unit-test-design.md",
-        "component unit oracle",
-      ),
-      doc(
-        "integration-test-design",
-        "docs/test-design/harness/L8-integration-test-design.md",
-        "component integration",
-      ),
+      unitTestDesign("component unit oracle"),
+      integrationTestDesign("component integration"),
     ],
     evidence: [
       "component_api_contract",
@@ -102,16 +102,8 @@ export const DOCUMENT_PACKS_OPERATIONS: DocumentPack[] = [
       ),
     ],
     testDocs: [
-      doc(
-        "acceptance-test-design",
-        "docs/test-design/harness/L12-acceptance-test-design.md",
-        "security acceptance",
-      ),
-      doc(
-        "system-test-design",
-        "docs/test-design/harness/L9-system-test-design.md",
-        "security/privacy system checks",
-      ),
+      acceptanceTestDesign("security acceptance"),
+      systemTestDesign("security/privacy system checks"),
     ],
     evidence: [
       "role_permission_matrix",
@@ -172,16 +164,8 @@ export const DOCUMENT_PACKS_OPERATIONS: DocumentPack[] = [
       ),
     ],
     testDocs: [
-      doc(
-        "unit-test-design",
-        "docs/test-design/harness/L7-unit-test-design.md",
-        "error/audit unit oracle",
-      ),
-      doc(
-        "system-test-design",
-        "docs/test-design/harness/L9-system-test-design.md",
-        "observability system behavior",
-      ),
+      unitTestDesign("error/audit unit oracle"),
+      systemTestDesign("observability system behavior"),
     ],
     evidence: [
       "error_taxonomy",
@@ -235,16 +219,8 @@ export const DOCUMENT_PACKS_OPERATIONS: DocumentPack[] = [
       ),
     ],
     testDocs: [
-      doc(
-        "operational-test-design",
-        "docs/test-design/harness/L14-operational-test-design.md",
-        "operation test plan",
-      ),
-      doc(
-        "system-test-design",
-        "docs/test-design/harness/L9-system-test-design.md",
-        "release/system verification",
-      ),
+      operationalTestDesign("operation test plan"),
+      systemTestDesign("release/system verification"),
     ],
     evidence: [
       "release_plan",
@@ -290,16 +266,8 @@ export const DOCUMENT_PACKS_OPERATIONS: DocumentPack[] = [
       ),
     ],
     testDocs: [
-      doc(
-        "acceptance-test-design",
-        "docs/test-design/harness/L12-acceptance-test-design.md",
-        "quality acceptance",
-      ),
-      doc(
-        "system-test-design",
-        "docs/test-design/harness/L9-system-test-design.md",
-        "quality/security system check",
-      ),
+      acceptanceTestDesign("quality acceptance"),
+      systemTestDesign("quality/security system check"),
     ],
     evidence: ["nfr_grade", "security_or_performance_tests", "operations_review"],
     gates: ["nfr-quality-review"],
@@ -335,31 +303,11 @@ export const DOCUMENT_PACKS_OPERATIONS: DocumentPack[] = [
       ),
     ],
     testDocs: [
-      doc(
-        "operational-test-design",
-        "docs/test-design/harness/L14-operational-test-design.md",
-        "overall test strategy",
-      ),
-      doc(
-        "acceptance-test-design",
-        "docs/test-design/harness/L12-acceptance-test-design.md",
-        "acceptance criteria and UAT",
-      ),
-      doc(
-        "unit-test-design",
-        "docs/test-design/harness/L7-unit-test-design.md",
-        "unit test design",
-      ),
-      doc(
-        "integration-test-design",
-        "docs/test-design/harness/L8-integration-test-design.md",
-        "integration test design",
-      ),
-      doc(
-        "system-test-design",
-        "docs/test-design/harness/L9-system-test-design.md",
-        "system/regression test design",
-      ),
+      operationalTestDesign("overall test strategy"),
+      acceptanceTestDesign("acceptance criteria and UAT"),
+      unitTestDesign("unit test design"),
+      integrationTestDesign("integration test design"),
+      systemTestDesign("system/regression test design"),
     ],
     evidence: [
       "test_level_matrix",
@@ -397,9 +345,7 @@ export const DOCUMENT_PACKS_OPERATIONS: DocumentPack[] = [
         "unit-level function contract",
       ),
     ],
-    testDocs: [
-      doc("unit-test-design", "docs/test-design/harness/L7-unit-test-design.md", "unit oracle"),
-    ],
+    testDocs: [unitTestDesign("unit oracle")],
     evidence: ["oracle_ids", "targeted_unit_tests"],
     gates: ["pair-freeze"],
   },
@@ -442,16 +388,8 @@ export const DOCUMENT_PACKS_OPERATIONS: DocumentPack[] = [
       ),
     ],
     testDocs: [
-      doc(
-        "unit-test-design",
-        "docs/test-design/harness/L7-unit-test-design.md",
-        "workflow unit oracle",
-      ),
-      doc(
-        "integration-test-design",
-        "docs/test-design/harness/L8-integration-test-design.md",
-        "workflow integration",
-      ),
+      unitTestDesign("workflow unit oracle"),
+      integrationTestDesign("workflow integration"),
     ],
     evidence: ["gate_contract", "regression_green", "doctor_or_lint_output"],
     gates: ["workflow-gate-review"],
@@ -463,8 +401,8 @@ export const DOCUMENT_PACKS_OPERATIONS: DocumentPack[] = [
     designDocs: [
       doc("agent-slots", "docs/design/harness/L6-function-design/agent-slots.md", "agent runtime"),
       doc(
-        "cross-review-enforcement",
-        "docs/design/harness/L6-function-design/cross-review-enforcement.md",
+        "review-request-admission",
+        "docs/design/harness/L6-function-design/review-request-admission.md",
         "cross review",
       ),
       doc(
@@ -473,18 +411,7 @@ export const DOCUMENT_PACKS_OPERATIONS: DocumentPack[] = [
         "handover",
       ),
     ],
-    testDocs: [
-      doc(
-        "unit-test-design",
-        "docs/test-design/harness/L7-unit-test-design.md",
-        "agent routing oracle",
-      ),
-      doc(
-        "integration-test-design",
-        "docs/test-design/harness/L8-integration-test-design.md",
-        "agent integration",
-      ),
-    ],
+    testDocs: [unitTestDesign("agent routing oracle"), integrationTestDesign("agent integration")],
     evidence: ["runtime_routing", "cross_review_evidence", "handover_evidence"],
     gates: ["agent-runtime-review"],
   },
@@ -510,13 +437,7 @@ export const DOCUMENT_PACKS_OPERATIONS: DocumentPack[] = [
         "uncertain design route",
       ),
     ],
-    testDocs: [
-      doc(
-        "acceptance-test-design",
-        "docs/test-design/harness/L12-acceptance-test-design.md",
-        "success condition",
-      ),
-    ],
+    testDocs: [acceptanceTestDesign("success condition")],
     evidence: ["hypothesis", "poc_evidence", "s4_decision", "forward_or_reverse_route"],
     gates: ["discovery-s4-decision"],
   },

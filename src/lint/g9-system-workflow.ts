@@ -1,8 +1,11 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { isAbsolute, relative, resolve } from "node:path";
+import { resolve } from "node:path";
+import { logicalDocFile, logicalDocPath } from "../shared/logical-scan.ts";
+import { pathExistsInsideRepo } from "./shared.ts";
 
 export interface G9SystemWorkflowInput {
   repoRoot?: string;
+  evidencePathExists?: (path: string) => boolean;
   l9TestDesign: string;
   gatesMd: string;
   evidenceManifests: G9SystemEvidenceManifest[];
@@ -100,10 +103,19 @@ export function loadG9SystemWorkflowInput(repoRoot = process.cwd()): G9SystemWor
   return {
     repoRoot,
     l9TestDesign: readFileSync(
-      resolve(repoRoot, "docs/test-design/harness/L9-system-test-design.md"),
+      resolve(
+        repoRoot,
+        logicalDocPath(
+          repoRoot,
+          "dev/docs/test-design/harness/L10-system/L10-system-test-design.md",
+        ),
+      ),
       "utf8",
     ),
-    gatesMd: readFileSync(resolve(repoRoot, "docs/process/gates.md"), "utf8"),
+    gatesMd: readFileSync(
+      resolve(repoRoot, logicalDocPath(repoRoot, "dev/docs/process/gates.md")),
+      "utf8",
+    ),
     evidenceManifests: loadG9SystemEvidenceManifests(repoRoot),
   };
 }
@@ -197,14 +209,6 @@ function normalizedPath(path: string): string {
   return path.replace(/\\/g, "/");
 }
 
-function pathExistsInsideRepo(repoRoot: string | undefined, path: string): boolean {
-  if (!repoRoot || !path || isAbsolute(path)) return false;
-  const resolved = resolve(repoRoot, path);
-  const rel = relative(repoRoot, resolved);
-  if (rel.startsWith("..") || isAbsolute(rel)) return false;
-  return existsSync(resolved);
-}
-
 function hasAllowedEvidencePrefix(path: string): boolean {
   const normalized = normalizedPath(path);
   return ALLOWED_EVIDENCE_PREFIXES.some((prefix) => normalized.startsWith(prefix));
@@ -224,6 +228,7 @@ function extractDesignedStIds(l9TestDesign: string): string[] {
 function validateManifest(
   manifest: G9SystemEvidenceManifest,
   repoRoot: string | undefined,
+  evidencePathExists?: (path: string) => boolean,
 ): string[] {
   const violations: string[] = [];
   if (manifest.schema_version !== EVIDENCE_MANIFEST_SCHEMA) {
@@ -254,7 +259,7 @@ function validateManifest(
         `${manifest.manifest_path}: command ${command.command_id} has invalid digest`,
       );
     }
-    if (!pathExistsInsideRepo(repoRoot, command.evidence_path)) {
+    if (!pathExistsInsideRepo(repoRoot, command.evidence_path, evidencePathExists)) {
       violations.push(
         `${manifest.manifest_path}: command ${command.command_id} evidence_path missing`,
       );
@@ -284,7 +289,7 @@ function validateManifest(
       );
     }
     for (const evidencePath of coverage.evidence_paths) {
-      if (!pathExistsInsideRepo(repoRoot, evidencePath)) {
+      if (!pathExistsInsideRepo(repoRoot, evidencePath, evidencePathExists)) {
         violations.push(
           `${manifest.manifest_path}: coverage ${mandatoryStId} path missing: ${evidencePath}`,
         );
@@ -380,7 +385,7 @@ export function analyzeG9SystemWorkflow(input: G9SystemWorkflowInput): G9SystemW
     }
   }
   for (const manifest of input.evidenceManifests) {
-    violations.push(...validateManifest(manifest, input.repoRoot));
+    violations.push(...validateManifest(manifest, input.repoRoot, input.evidencePathExists));
   }
 
   return {
@@ -406,7 +411,9 @@ export function g9SystemWorkflowMessages(result: G9SystemWorkflowResult): string
 
 export function canLoadG9SystemWorkflowInput(repoRoot: string): boolean {
   return (
-    existsSync(resolve(repoRoot, "docs/test-design/harness/L9-system-test-design.md")) &&
-    existsSync(resolve(repoRoot, "docs/process/gates.md"))
+    logicalDocFile(
+      repoRoot,
+      "dev/docs/test-design/harness/L10-system/L10-system-test-design.md",
+    ) !== null && logicalDocFile(repoRoot, "dev/docs/process/gates.md") !== null
   );
 }

@@ -5,6 +5,7 @@ import {
   frRoadmapCoverageMessages,
   loadFrRoadmapCoverageDocs,
 } from "../src/lint/fr-roadmap-coverage.ts";
+import { OLD_TESTS, withCitedTree } from "./support/cited-evidence-tree.ts";
 
 const compliant = `# A-TEST
 
@@ -52,7 +53,7 @@ const closed = `# A-TEST
 | R5 | docs/design/harness/L3-functional/functional-requirements.md#§3 | src/assets/catalog.ts | tests/asset-catalog.test.ts | doctor fr-roadmap-coverage + npm test | \`closed\` |
 | R6 | docs/design/harness/L3-functional/functional-requirements.md#§3 | src/lint/ddd-tdd-rules.ts | tests/ddd-tdd-rules.test.ts | doctor fr-roadmap-coverage + npm test | \`closed\` |
 | R7 | .ut-tdd/audit/A-124-cross-artifact-graph-tooling.md | src/lint/relation-graph.ts | tests/relation-graph.test.ts | doctor fr-roadmap-coverage + npm test | \`closed\` |
-| R8 | .ut-tdd/audit/A-125-mcp-external-verification-profile-scope.md | src/lint/tool-adapter.ts | tests/tool-adapter.test.ts | doctor fr-roadmap-coverage + npm test | \`closed\` |
+| R8 | .ut-tdd/audit/A-125-mcp-external-verification-profile-scope.md | src/lint/readability.ts | tests/readability.test.ts | doctor fr-roadmap-coverage + npm test | \`closed\` |
 | R9 | .ut-tdd/audit/A-126-canonical-document-export.md | src/export/document-export.ts | tests/document-export.test.ts | doctor fr-roadmap-coverage + npm test | \`closed\` |
 
 ## Next
@@ -154,6 +155,27 @@ describe("fr-roadmap-coverage lint", () => {
       "R7",
       "R8",
       "R9",
+    ]);
+  });
+
+  const analyzeCited = (placement: "old" | "new", omit: string[] = []) => {
+    // 表の cell は区切りの空白を共有しないので、file 名の形だけで source / test の引用を全て拾う。
+    const cited = closed.match(/(?:src|(?:dev\/)?tests)\/[\w./-]+\.ts/g) ?? [];
+    return withCitedTree({ cited, placement, omit }, (root) =>
+      analyzeFrRoadmapCoverageWithRoot([{ file: "A.md", content: closed }], root),
+    );
+  };
+
+  it("CANDIDATE-U-LGTRANS-011: a record citing old paths passes in both placements", () => {
+    const old = analyzeCited("old");
+    expect(old.violations).toEqual([]);
+    expect(old.closureRows).toHaveLength(9);
+    expect(analyzeCited("new")).toEqual(old);
+  });
+
+  it("CANDIDATE-U-LGTRANS-011: a citation missing from both placements is reported", () => {
+    expect(analyzeCited("new", [`${OLD_TESTS}issue-queue.test.ts`]).violations).toEqual([
+      { file: "A.md", bucket: "R3", reason: "missing_evidence_file" },
     ]);
   });
 });

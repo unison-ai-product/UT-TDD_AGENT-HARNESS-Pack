@@ -2,13 +2,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import {
-  checkGhLaunches,
-  type GhExemption,
-  optionValue,
-  propertyName,
-  scanGhSource,
-} from "./support/gh-launch-fence.ts";
+import { checkGhLaunches, type GhExemption, scanGhSource } from "./support/gh-launch-fence.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 const snapshotRoot = headSnapshotRoot();
@@ -166,13 +160,4 @@ describe("CANDIDATE-U-CMDINPUT-032 scan power", () => {
   it("fails the fence when no launch is found", () => {
     expect(checkGhLaunches([], [])).toEqual(["gh-launch-scan-empty"]);
   });
-});
-
-it("U-CMDINPUT-024 leaves the team run provider spawn without a timeout", () => {
-  const { teamSpawns } = scanGhSource(trackedSources());
-  expect(teamSpawns).toHaveLength(1);
-  const options = teamSpawns[0];
-  expect(options).toBeDefined();
-  expect(options?.properties.map(({ name }) => propertyName(name))).not.toContain("timeout");
-  expect(optionValue(options, "timeout")).toBeUndefined();
 });

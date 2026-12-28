@@ -1,0 +1,242 @@
+{
+  "should_launch": true,
+  "mode": "hybrid",
+  "difficulty": "standard",
+  "difficulty_source": "inferred",
+  "trigger": "difficulty",
+  "reason": "proposal document coverage recommends parallel mini/spark subagent lanes with ownership guards",
+  "definition": {
+    "name": "proposal-coverage-team",
+    "strategy": "parallel",
+    "max_parallel": 6,
+    "members": [
+      {
+        "role": "docs",
+        "engine": "codex-docs-t2-mini-1",
+        "task": "template research, adoption split, and document inventory expansion: Design an agent team run gate classifier for Codex and Claude handover.",
+        "difficulty": "simple",
+        "model": "luna",
+        "effort": "middle",
+        "ownership": "disjoint research sources, template families, or documentation sections; shard 1/4"
+      },
+      {
+        "role": "docs",
+        "engine": "codex-docs-t2-mini-2",
+        "task": "template research, adoption split, and document inventory expansion: Design an agent team run gate classifier for Codex and Claude handover.",
+        "difficulty": "simple",
+        "model": "luna",
+        "effort": "middle",
+        "ownership": "disjoint research sources, template families, or documentation sections; shard 2/4"
+      },
+      {
+        "role": "docs",
+        "engine": "codex-docs-t2-mini-3",
+        "task": "template research, adoption split, and document inventory expansion: Design an agent team run gate classifier for Codex and Claude handover.",
+        "difficulty": "simple",
+        "model": "luna",
+        "effort": "middle",
+        "ownership": "disjoint research sources, template families, or documentation sections; shard 3/4"
+      },
+      {
+        "role": "docs",
+        "engine": "codex-docs-t2-mini-4",
+        "task": "template research, adoption split, and document inventory expansion: Design an agent team run gate classifier for Codex and Claude handover.",
+        "difficulty": "simple",
+        "model": "luna",
+        "effort": "middle",
+        "ownership": "disjoint research sources, template families, or documentation sections; shard 4/4"
+      },
+      {
+        "role": "se",
+        "engine": "codex-se-t1-worker-1",
+        "task": "cross-artifact implementation or classifier/lint wiring: Design an agent team run gate classifier for Codex and Claude handover.",
+        "difficulty": "standard",
+        "model": "luna",
+        "effort": "middle",
+        "ownership": "disjoint implementation slices with paired design and test-design updates; shard 1/2"
+      },
+      {
+        "role": "se",
+        "engine": "codex-se-t1-worker-2",
+        "task": "cross-artifact implementation or classifier/lint wiring: Design an agent team run gate classifier for Codex and Claude handover.",
+        "difficulty": "standard",
+        "model": "luna",
+        "effort": "middle",
+        "ownership": "disjoint implementation slices with paired design and test-design updates; shard 2/2"
+      },
+      {
+        "role": "tl",
+        "engine": "pmo-sonnet",
+        "task": "Cross-provider review of proposal lane outputs for: Design an agent team run gate classifier for Codex and Claude handover.",
+        "difficulty": "standard",
+        "effort": "middle",
+        "ownership": "single cross-provider review of mini/spark outputs and coverage guardrails",
+        "serialize_after": "codex-docs-t2-mini-1"
+      }
+    ]
+  },
+  "document_coverage": {
+    "granularity": "G3",
+    "patterns": [
+      "workflow-gate",
+      "agent-orchestration"
+    ],
+    "required_design_docs": [
+      {
+        "id": "technical-requirements",
+        "path": "docs/design/harness/L1-requirements/technical-requirements.md",
+        "reason": "workflow/tooling requirement"
+      },
+      {
+        "id": "architecture",
+        "path": "docs/design/harness/L4-basic-design/architecture.md",
+        "reason": "workflow architecture"
+      },
+      {
+        "id": "internal-processing",
+        "path": "docs/design/harness/L5-detailed-design/internal-processing.md",
+        "reason": "workflow internals"
+      },
+      {
+        "id": "function-spec",
+        "path": "docs/design/harness/L6-function-design/function-spec.md",
+        "reason": "workflow contract"
+      },
+      {
+        "id": "agent-slots",
+        "path": "docs/design/harness/L6-function-design/agent-slots.md",
+        "reason": "agent runtime"
+      },
+      {
+        "id": "review-request-admission",
+        "path": "docs/design/harness/L6-function-design/review-request-admission.md",
+        "reason": "cross review"
+      },
+      {
+        "id": "handover-mechanism",
+        "path": "docs/design/harness/L6-function-design/handover-mechanism.md",
+        "reason": "handover"
+      }
+    ],
+    "required_test_docs": [
+      {
+        "id": "unit-test-design",
+        "path": "docs/test-design/harness/L7-unit-test-design.md",
+        "reason": "workflow unit oracle"
+      },
+      {
+        "id": "integration-test-design",
+        "path": "docs/test-design/harness/L8-integration-test-design.md",
+        "reason": "workflow integration"
+      },
+      {
+        "id": "proposal-document-coverage-routing",
+        "path": "docs/test-design/harness/proposal-document-coverage-routing.md",
+        "reason": "cross-layer document coverage routing"
+      }
+    ],
+    "required_evidence": [
+      "gate_contract",
+      "regression_green",
+      "doctor_or_lint_output",
+      "runtime_routing",
+      "cross_review_evidence",
+      "handover_evidence",
+      "cross_artifact_trace"
+    ],
+    "required_gates": [
+      "workflow-gate-review",
+      "agent-runtime-review"
+    ],
+    "research_adoption": [
+      {
+        "pattern": "workflow-gate",
+        "disposition": "ut-tdd-specific",
+        "sources": [
+          "UT-TDD governance",
+          "UT-TDD workflow contracts"
+        ],
+        "use_cases": [
+          "gate",
+          "doctor",
+          "lint",
+          "PLAN routing",
+          "workflow classifier"
+        ],
+        "incorporated_as": [
+          "process/gate contract",
+          "projection impact",
+          "regression evidence"
+        ],
+        "not_incorporated": [
+          "generic PM checklist",
+          "template-only approval stamp"
+        ],
+        "reason": "workflow/gate behavior is product-specific and cannot be delegated to external template shape"
+      },
+      {
+        "pattern": "agent-orchestration",
+        "disposition": "ut-tdd-specific",
+        "sources": [
+          "UT-TDD governance",
+          "UT-TDD runtime contracts"
+        ],
+        "use_cases": [
+          "Codex/Claude delegation",
+          "team run",
+          "provider routing",
+          "handover",
+          "cross review"
+        ],
+        "incorporated_as": [
+          "runtime contract",
+          "cross-review evidence",
+          "handover evidence"
+        ],
+        "not_incorporated": [
+          "generic AI prompt template",
+          "agent marketing workflow"
+        ],
+        "reason": "agent orchestration is a UT-TDD runtime concern and external templates are reference-only at most"
+      }
+    ],
+    "research_rejections": [],
+    "recommended_lanes": [
+      {
+        "role": "docs",
+        "tier": "T2-mini",
+        "model": "luna",
+        "purpose": "template research, adoption split, and document inventory expansion",
+        "parallelizable": true,
+        "parallel_slots": 4,
+        "closing_authority": false,
+        "ownership": "disjoint research sources, template families, or documentation sections",
+        "guard": "read-only or disjoint documentation/research edits; cannot reduce required coverage",
+        "reason": "research and catalog work is broad but low-risk, so mini is the default cost-saving lane"
+      },
+      {
+        "role": "se",
+        "tier": "T1-worker",
+        "model": "luna",
+        "purpose": "cross-artifact implementation or classifier/lint wiring",
+        "parallelizable": true,
+        "parallel_slots": 2,
+        "closing_authority": false,
+        "ownership": "disjoint implementation slices with paired design and test-design updates",
+        "guard": "must update paired design and test-design evidence before review",
+        "reason": "multi-document or implementation-heavy work needs the normal worker tier"
+      }
+    ],
+    "risk_flags": [],
+    "escalators": [
+      "multi_pattern_union"
+    ],
+    "guardrails": [
+      "required-documents-are-additive",
+      "llm-cannot-remove-required-documents",
+      "unknown-or-low-confidence-increases-granularity",
+      "cheap-subagents-cannot-close-risk-or-shrink-coverage"
+    ],
+    "findings": []
+  }
+}

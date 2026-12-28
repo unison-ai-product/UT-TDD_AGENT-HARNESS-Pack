@@ -6,8 +6,8 @@ source_id: [ZIP-DOC-002]
 source_entries:
   - zip_entry: "vmodel-docgen-clean/templates/02_要求定義書.yaml"
     sha256: "sha256:c59798628b3b2b4ca45df27be164bedb8d1dc35a6ad62200d72ff7205a787a5a"
-disposition_target: "docs/design/harness/L1-requirements/"
-pair_artifact: docs/test-design/harness/L7-release-consumer-dev-start-test-design.md
+disposition_target: "dev/docs/design/harness/L1-requirements/"
+pair_artifact: dev/docs/test-design/harness/L7-unit/L7-release-consumer-dev-start-test-design.md
 issue: <Issue 番号>
 ---
 

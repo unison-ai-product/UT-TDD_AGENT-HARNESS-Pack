@@ -1,6 +1,9 @@
 // レッドチームの gate を実際の PR の経路 (`ut-tdd github guard`) へ接続する (UTV4-AC-092 / 094、Issue #2482)。
 // repo の実体の読み取りは RepoGatePort に閉じ込め、判定は contract.ts / release-gate.ts の純粋関数で行う。
 // 失敗はすべて finding にする (fail-close。例外を投げない)。
+
+import { posix } from "node:path";
+import { placedAuthoringSourcePath } from "../shared/design-root.ts";
 import {
   type AttackRecord,
   type Finding,
@@ -12,7 +15,7 @@ import {
 import { evaluateRedTeamReleaseGate, prRerunDenial, type Resolution } from "./release-gate.ts";
 import { SCENARIOS, SURFACE_PATHS, THREATS } from "./threat-scenario-registry.ts";
 
-export const BASELINE_PATH = "docs/governance/redteam-baseline.json";
+export const BASELINE_PATH = "dev/docs/governance/redteam-baseline.json";
 export const REGISTRY_PATH = "src/redteam/threat-scenario-registry.ts";
 export const RECORDS_DIR = ".ut-tdd/audit/redteam/records";
 export const RESOLUTIONS_PATH = ".ut-tdd/audit/redteam/resolutions.json";
@@ -128,18 +131,50 @@ function rerunIds(git: RepoGatePort, records: readonly AttackRecord[], headRef: 
   return [...ids];
 }
 
+const RELATIVE_REFERENCE = /(?<![\w./-])\.\.?\/[\w./-]+/g;
+const PATH_TOKEN = /[\w.-]+(?:\/[\w.-]+)+/g;
+
+/** 中身の比較の形。相対参照は repo の path に解決し、path は移動表で写す (§11)。 */
+function placedForm(file: string, text: string): string {
+  return text
+    .replace(RELATIVE_REFERENCE, (ref) => posix.join(posix.dirname(file), ref))
+    .replace(PATH_TOKEN, (path) => placedAuthoringSourcePath(path) ?? path);
+}
+
+/** 移動表の写し先へ動き、path の書き換えのほかに差が無い回帰 test (旧 → 新)。 */
+export function movedRegressionTests(
+  git: RepoGatePort,
+  refs: { base: string; head: string },
+  paths: readonly string[],
+): ReadonlyMap<string, string> {
+  const moved = new Map<string, string>();
+  for (const from of paths) {
+    const to = placedAuthoringSourcePath(from);
+    if (to === null || git.showAtRef(refs.head, from) !== undefined) continue;
+    if (git.showAtRef(refs.base, to) !== undefined) continue;
+    const before = git.showAtRef(refs.base, from);
+    const after = git.showAtRef(refs.head, to);
+    if (before === undefined || after === undefined) continue;
+    if (placedForm(from, before) === placedForm(to, after)) moved.set(from, to);
+  }
+  return moved;
+}
+
 function evaluate(git: RepoGatePort, baseRef: string, headRef: string): Finding[] {
   const findings: Finding[] = [];
   const testPaths = new Set(
     SCENARIOS.map((s) => s.regressionTest).filter((p) => git.readWorking(p) !== undefined),
   );
+  const trustedBaseline = loadBaseline(git, baseRef);
+  const baselineTests = new Set((trustedBaseline?.scenarios ?? []).map((s) => s.regressionTest));
   findings.push(
     ...lintThreatScenarioMap({
       threats: THREATS,
       scenarios: SCENARIOS,
       testPaths,
-      trustedBaseline: loadBaseline(git, baseRef),
+      trustedBaseline,
       surfacePaths: SURFACE_PATHS,
+      movedTests: movedRegressionTests(git, { base: baseRef, head: headRef }, [...baselineTests]),
     }).findings,
   );
   const { records, resolutions } = loadRecords(git, findings);

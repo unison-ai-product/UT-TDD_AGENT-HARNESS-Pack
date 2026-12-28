@@ -1,5 +1,5 @@
 // snapshot runner lock (issue #1665) の block B 用の偽の io と stub の束ね。
-// 契約: docs/test-design/harness/L7-snapshot-runner-lock-test-design.md §2。
+// 契約: dev/docs/test-design/harness/L7-unit/L7-snapshot-runner-lock-test-design.md §2。
 import type {
   ClaimState,
   Presence,
@@ -37,6 +37,7 @@ export interface FakeOp {
   from?: string;
   /** 操作の時点で path が既に在ったか。 */
   existed: boolean;
+  recursive?: boolean;
 }
 
 const norm = (p: string): string => p.replace(/\\/g, "/");
@@ -68,13 +69,33 @@ export function makeRecord(o: {
 
 export class FakeLockFs {
   readonly files = new Map<string, string>();
+  readonly directories = new Set<string>();
   readonly ops: FakeOp[] = [];
   private readonly counts = new Map<string, number>();
   private readonly hooks: { name: FakeOpName; match: RegExp; nth: number; fn: () => void }[] = [];
   private readonly failures: { names: FakeOpName[]; match: RegExp; code: string }[] = [];
 
   seed(path: string, data = ""): void {
-    this.files.set(norm(path), data);
+    const key = norm(path);
+    this.ensureParent(key);
+    this.files.set(key, data);
+  }
+  hasDir(name: string): boolean {
+    return this.directories.has(lockPath(name));
+  }
+  removeDir(name: string): void {
+    const path = lockPath(name).replace(/\/$/, "");
+    this.directories.delete(path);
+    for (const dir of [...this.directories])
+      if (dir.startsWith(`${path}/`)) this.directories.delete(dir);
+    for (const file of [...this.files.keys()])
+      if (file.startsWith(`${path}/`)) this.files.delete(file);
+  }
+  removeLockDir(): void {
+    for (const dir of [...this.directories])
+      if (dir === LOCK_DIR || dir.startsWith(`${LOCK_DIR}/`)) this.directories.delete(dir);
+    for (const file of [...this.files.keys()])
+      if (file.startsWith(`${LOCK_DIR}/`)) this.files.delete(file);
   }
   seedGen(generation: number, record: SnapshotLockRecord): void {
     this.seed(lockPath(`gen-${generation}.json`), JSON.stringify(record));
@@ -154,19 +175,46 @@ export class FakeLockFs {
   private set(path: string, data: string): void {
     this.files.set(path, data);
   }
+  private parent(path: string): string {
+    const index = path.lastIndexOf("/");
+    return index <= 0 ? "/" : path.slice(0, index);
+  }
+  private ensureParent(path: string): void {
+    const parent = this.parent(path);
+    if (parent === "/") {
+      this.directories.add(parent);
+      return;
+    }
+    this.ensureParent(parent);
+    this.directories.add(parent);
+  }
+  private requireParent(path: string): void {
+    if (!this.directories.has(this.parent(path))) throw codeError("ENOENT");
+  }
 
   readonly io: SnapshotLockIo = {
-    mkdir: (path) => {
+    mkdir: (path, recursive = true) => {
       this.enter("mkdir", path);
+      const normalized = norm(path).replace(/\/$/, "");
+      const op = this.ops.at(-1);
+      if (op) op.recursive = recursive;
+      if (recursive) this.ensureParent(`${normalized}/entry`);
+      else {
+        this.requireParent(normalized);
+        if (this.directories.has(normalized)) throw codeError("EEXIST");
+      }
+      this.directories.add(normalized);
     },
     writeFile: (path, data) => {
       this.enter("writeFile", path);
+      this.requireParent(norm(path));
       this.set(norm(path), data);
     },
     rename: (from, to) => {
       this.enter("rename", to, from);
       const data = this.files.get(norm(from));
       if (data === undefined) throw codeError("ENOENT");
+      this.requireParent(norm(to));
       this.files.delete(norm(from));
       this.set(norm(to), data);
     },
@@ -174,6 +222,7 @@ export class FakeLockFs {
       this.enter("link", created, existing);
       const data = this.files.get(norm(existing));
       if (data === undefined) throw codeError("ENOENT");
+      this.requireParent(norm(created));
       if (this.files.has(norm(created))) throw codeError("EEXIST");
       this.set(norm(created), data);
     },
@@ -185,7 +234,9 @@ export class FakeLockFs {
     },
     readdir: (path) => {
       this.enter("readdir", path);
-      const prefix = `${norm(path).replace(/\/$/, "")}/`;
+      const dir = norm(path).replace(/\/$/, "");
+      if (!this.directories.has(dir)) throw codeError("ENOENT");
+      const prefix = `${dir}/`;
       return [...this.files.keys()]
         .filter((key) => key.startsWith(prefix) && !key.slice(prefix.length).includes("/"))
         .map((key) => key.slice(prefix.length));

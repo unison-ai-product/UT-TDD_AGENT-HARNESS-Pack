@@ -25,7 +25,6 @@ import {
 } from "../../src/schema/release-manifest.ts";
 import {
   buildCleanDistributionPlan,
-  cleanDistributionSourcePath,
   digestConsumerRuntimeBytes,
   releaseArtifactFileNames,
 } from "../../src/setup/index.ts";
@@ -36,8 +35,10 @@ import {
 } from "../../src/setup/release-artifact-resolver.ts";
 import { materializeReleaseArtifacts } from "../../src/setup/release-materializer.ts";
 import { cleanArtifactForTag } from "./artifact-package-version.ts";
+import { copyPackFiles } from "./pack-build-input-fixture.ts";
 import { readCanaryProducerResult } from "./pack-canary-producer-result.ts";
 import { writeSyntheticPrivacyDenylist } from "./privacy-denylist-home.ts";
+import { prepareIsolatedHomes } from "./review-home-fixture.ts";
 import { removeTestTree } from "./temp-tree.ts";
 
 export const CANARY_FIXTURE_TAG = "v0.0.0-canary.0";
@@ -112,20 +113,9 @@ function materializeProducerRoot(root: string, tag: string): void {
   const plan = buildCleanDistributionPlan({ paths, sourceTag: tag });
   if (!plan.ok) throw new Error(`clean distribution plan denied: ${JSON.stringify(plan)}`);
 
-  for (const artifactPath of plan.artifactPaths) {
-    const sourcePath = join(SOURCE_ROOT, cleanDistributionSourcePath(artifactPath, paths));
-    const destination = join(root, artifactPath);
-    mkdirSync(dirname(destination), { recursive: true });
-    if (artifactPath === "package.json") {
-      writeFileSync(
-        destination,
-        cleanArtifactForTag(artifactPath, readFileSync(sourcePath, "utf8"), tag),
-        "utf8",
-      );
-    } else {
-      cpSync(sourcePath, destination, { recursive: true, errorOnExist: true });
-    }
-  }
+  copyPackFiles(SOURCE_ROOT, root, plan.artifactPaths, paths, (path, text) =>
+    cleanArtifactForTag(path, text, tag),
+  );
 
   // Explicit tagged-source build inputs, not Pack entries or runtime fallbacks.
   const buildInputs = selectPackBuildInputs(trackedPaths(), (path) =>
@@ -133,10 +123,10 @@ function materializeProducerRoot(root: string, tag: string): void {
   );
   if (!buildInputs.ok)
     throw new Error(`Node build input selection failed: ${JSON.stringify(buildInputs)}`);
-  for (const path of buildInputs.paths) {
-    const destination = join(root, path);
+  for (const { sourcePath, c1Name } of buildInputs.mappings) {
+    const destination = join(root, c1Name);
     mkdirSync(dirname(destination), { recursive: true });
-    cpSync(join(SOURCE_ROOT, path), destination);
+    cpSync(join(SOURCE_ROOT, sourcePath), destination);
   }
 
   mkdirSync(join(root, "releases", "canary"), { recursive: true });
@@ -313,14 +303,7 @@ export function runNode(
 }
 
 export function isolatedCanaryEnv(root: string): NodeJS.ProcessEnv {
-  const home = join(root, "home");
-  for (const directory of [
-    home,
-    join(root, "appdata"),
-    join(root, "localappdata"),
-    join(root, "codex-home"),
-  ])
-    mkdirSync(directory, { recursive: true });
+  const home = prepareIsolatedHomes(root);
   const pathSeparator = process.platform === "win32" ? ";" : ":";
   const basePath = process.env.PATH?.split(pathSeparator).filter((item) => item.length > 0) ?? [];
   return {
@@ -366,7 +349,10 @@ if (executable === "gh" || executable === "gh.exe") {
   if (exact("pr", "view", "418", "--json", "headRefOid", "--jq", ".headRefOid")) record(expectedHead + "\\n");
   if (exact("pr", "view", "418", "--json", "author")) record(JSON.stringify({ author: { login: "canary-operator" } }) + "\\n");
   if (exact("api", "user", "--jq", ".login")) record("canary-operator\\n");
-  if (exact("pr", "view", "418", "--json", "headRefOid,state,statusCheckRollup") || exact("pr", "view", "418", "--json", "labels,body,closingIssuesReferences")) record(JSON.stringify(argv[4].startsWith("labels") ? { labels: [], body: "", closingIssuesReferences: [] } : { headRefOid: expectedHead, state: "OPEN", statusCheckRollup: [{ conclusion: "SUCCESS" }] }) + "\\n");
+  if (exact("pr", "view", "418", "--json", "headRefOid,state,statusCheckRollup,isDraft,mergeable") || exact("pr", "view", "418", "--json", "labels,body,closingIssuesReferences") || exact("pr", "view", "418", "--json", "headRefName,baseRefName,body")) record(JSON.stringify(argv[4].startsWith("labels") ? { labels: [], body: "", closingIssuesReferences: [] } : argv[4].startsWith("headRefName") ? { headRefName: "feat/canary-418", baseRefName: "main", body: "" } : { headRefOid: expectedHead, state: "OPEN", isDraft: false, mergeable: "MERGEABLE", statusCheckRollup: [{ __typename: "CheckRun", conclusion: "SUCCESS" }] }) + "\\n");
+  // Harness Policy Guard 段 B の事実: 変更 path 無し (対象外) と status 無し。 #1337 の refactor gate には空の一覧を返す (開発元だけの範囲の外に保つ)。
+  if (exact("api", "--paginate", "repos/{owner}/{repo}/pulls/418/files", "--jq", ".[] | .filename, (.previous_filename // empty)")) record();
+  if (exact("api", "repos/{owner}/{repo}/pulls/418/files", "--paginate", "--jq", "[.[] | {filename, previous_filename, status}] | @json") || exact("api", "repos/{owner}/{repo}/commits/" + expectedHead + "/status", "--jq", "[.statuses[] | {context, state}]")) record("[]\\n");
   if (argv.length === 5 && argv[0] === "pr" && argv[1] === "comment" && argv[2] === "418" && argv[3] === "--body" && new RegExp("^PR #418 exact HEAD " + expectedHead + " のcanonical review receipt。\\\\nverdict=PASS blocking=0\\\\nreviewRevision=rv1-[a-f0-9]{64}\\\\nreviewerFamily=claude\\\\nreceiptDigest=[a-f0-9]{64}$").test(argv[4])) record();
   if (exact("pr", "merge", "418", "--merge", "--match-head-commit", expectedHead)) record();
   record(JSON.stringify({ denied: true, argv }) + "\\n", 2);
@@ -392,7 +378,7 @@ process.stdin.on("end", () => {
   }).join("\\n");
   const verdictFile = process.env.UT_TDD_REVIEW_VERDICT_FILE;
   if (!verdictFile) process.exit(2);
-  fs.writeFileSync(verdictFile, fields + "\\nVERDICT: PASS\\n", "utf8");
+  fs.writeFileSync(verdictFile, fields + "\\nATTACK: fixture counter-example attempt\\nVERDICT: PASS\\n", "utf8");
   process.stdout.write("VERDICT: PASS\\n");
 });
 `,
@@ -575,46 +561,4 @@ export function countAbsolutePathReferences(
   return findings;
 }
 
-export function writeAccessTrace(
-  root: string,
-  watchedPaths: readonly string[],
-): {
-  readonly nodeOptions: string;
-  readonly logPath: string;
-} {
-  const logPath = join(root, "denied-path-access.jsonl");
-  const tracePath = join(root, "access-trace.mjs");
-  const source = `import fs from "node:fs";
-import { syncBuiltinESMExports } from "node:module";
-const watched = ${JSON.stringify(watchedPaths.map((path) => resolve(path).replaceAll("\\", "/").toLowerCase()))};
-const log = ${JSON.stringify(logPath)};
-const pathText = (value) => typeof value === "string" ? value.replaceAll("\\\\", "/").toLowerCase() : String(value);
-for (const name of ["access", "accessSync", "existsSync", "open", "openSync", "readFile", "readFileSync", "stat", "statSync", "lstat", "lstatSync", "realpath", "realpathSync", "createReadStream"]) {
-  const original = fs[name];
-  if (typeof original !== "function") continue;
-  const wrapped = function(path, ...args) {
-    const candidate = pathText(path);
-    if (watched.some((value) => candidate === value || candidate.startsWith(value + "/"))) fs.appendFileSync(log, JSON.stringify({ api: name, path: candidate }) + "\\n");
-    return original.call(this, path, ...args);
-  };
-  if (typeof original.native === "function") wrapped.native = function(path, ...args) {
-    const candidate = pathText(path);
-    if (watched.some((value) => candidate === value || candidate.startsWith(value + "/"))) fs.appendFileSync(log, JSON.stringify({ api: name + ".native", path: candidate }) + "\\n");
-    return original.native.call(original, path, ...args);
-  };
-  fs[name] = wrapped;
-}
-syncBuiltinESMExports();
-for (const name of ["access", "open", "readFile", "stat", "lstat", "realpath"]) {
-  const original = fs.promises[name];
-  if (typeof original !== "function") continue;
-  fs.promises[name] = async function(path, ...args) {
-    const candidate = pathText(path);
-    if (watched.some((value) => candidate === value || candidate.startsWith(value + "/"))) fs.appendFileSync(log, JSON.stringify({ api: "promises." + name, path: candidate }) + "\\n");
-    return original.call(this, path, ...args);
-  };
-}
-`;
-  writeFileSync(tracePath, source, "utf8");
-  return { nodeOptions: `--import=${pathToFileURL(tracePath).href}`, logPath };
-}
+export { writeAccessTrace } from "./write-access-trace.ts";

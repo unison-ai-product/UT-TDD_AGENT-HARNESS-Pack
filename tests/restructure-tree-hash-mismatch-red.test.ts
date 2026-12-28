@@ -252,7 +252,7 @@ describe("restructure tree hash: mismatch reporting (Red)", () => {
             f["lib/a.ts"] = { content: "rewritten differently\n" }; // 3a
             f["lib/c.ts"] = { content: "moved but edited\n" }; // 3b
             f["docs/y.md"] = { content: "edited elsewhere\n" }; // 3c
-            f["scripts/run.ps1"] = { mode: "100755", content: "changed\r\n" }; // 3c + mode_also_differs
+            f["dev/scripts/run.ps1"] = { mode: "100755", content: "changed\r\n" }; // 3c + mode_also_differs
             delete f["docs/guide/x.md"]; // 4a (unpaired)
             f["elsewhere/b.ts"] = f["lib/b.ts"] as Files[string]; // 4c
             delete f["lib/b.ts"]; // 4a (paired)
@@ -281,7 +281,7 @@ describe("restructure tree hash: mismatch reporting (Red)", () => {
           ).toBe(true);
           const counts: Record<string, number> = r.result?.mismatch?.counts ?? {};
           t.expect(Object.values(counts).reduce((a, b) => a + b, 0)).toBe(total);
-          t.expect(pick(r, "scripts/run.ps1")?.mode_also_differs).toBe(true);
+          t.expect(pick(r, "dev/scripts/run.ps1")?.mode_also_differs).toBe(true);
           t.expect(pick(r, "src/a.ts")).toMatchObject({
             classification: "move_mismatch",
             role: "source_remains",

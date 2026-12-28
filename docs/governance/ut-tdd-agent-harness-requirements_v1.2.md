@@ -12,6 +12,8 @@
   - WSL2: 任意の互換実行環境。必須条件にはしない
   - CI: `ubuntu-latest` を基準にしつつ、Windows smoke を追加する
 
+> **層名と層番号の注記**: 本書の層名と層番号は v3.1 のもの。v4 は層の registry (`vmodel-layer-registry.yaml`) を見る。
+
 ## 本書の位置付け
 
 本書は構想書 v3.1 に対する **要件定義 (HOW を満たす条件)** を確定する。**実装詳細 (TypeScript/Node core / YAML 全文 / hook wrapper 本体)** は将来の個別 PLAN-XXX 詳細設計で詰める。
@@ -206,7 +208,7 @@ v1.2 で **V2 source snapshot reference の L0-L14 + V-model** を base に採�
 > - **谷 = 3 点合算 (最小単位)**: L7 実装は **L6 機能設計 ① + 単体テスト設計 ③** の 2 点を見て、単体テストを先に具体化 (TDD red) → コード ② を実装する。単体テストの居場所は谷 (L6⇔L7) であり独立層ではない。
 > - **右腕 = データ実在性エスカレーション** (右腕工程順 L8→L14 に従う): 合成/テストデータ (L6 単体 / L5 結合 → L8 / L4 総合 → L9) → 本番実データ (**L2 実データ検証 = 画面 → L10** が先、**L3 本番受入 = 要件 → L12** が後) → L1 運用 → L14 (実データ×時間) → L0 価値 (実成果)。
 > - **L2 画面 = L1 のフェーズ分離**: 画面要求 → 要求/要件 (L1→L3 上流)、画面詳細 → L5 詳細設計に分配。L2 は純粋独立ペアでなく検証本質は実データ検証。
-> 詳細・全表は `concept_v3.1.md §2.3` / `docs/process/forward/overview.md §4`。
+> 詳細・全表は `concept_v3.1.md §2.3` / `dev/docs/process/forward/overview.md §4`。
 
 ## 1.5 VALID_WORKFLOW_PHASES (10 種、Scrum / Reverse 専用)
 
@@ -275,7 +277,7 @@ validator は本表で組み合わせ違反を fail-close。**機械強制の実
 |---------------|------|---------|
 | `design_doc` | 設計ドキュメント | ① |
 | `adr_snapshot` | ADR 凍結スナップショット | ① |
-| `skill_doc` | UT-TDD 正本化済み skill doc (`skills/*.md`) | — |
+| `skill_doc` | UT-TDD 正本化済み skill doc (`product/parts/skills/*.md`) | — |
 | `markdown_doc` | 一般 markdown ドキュメント | — |
 | `doc_update` | 既存 doc の更新 | — |
 | `source_module` | ソースモジュール (harness core は TypeScript、対象リポジトリは言語非依存。旧 `python_module` を改名、ADR-001) | ② |
@@ -409,7 +411,7 @@ validator は `requires` の各 PLAN の `status=completed` を機械検証。
 - [ ] **`kind=refactor` の Green 条件** は before/after behavior 一致、regression exit_code=0、linked regression `test_id` 1 件以上、relation-graph impact closure、review after green を満たすこと。`harness.db` の `findings` / `quality_signals` / `feedback_events` / `impact_results` / `artifact_progress` は Refactor 発火元として扱えるが、DB は projection であり PLAN/doc/source の正本を直接置換しない。
 - [ ] **TDD型駆動モデル分類**: Forward design / Add-feature / Refactor / Reverse / Retrofit / Recovery / Incident / screen-design / frontend-design は TDD型 strong、Discovery / Scrum は hypothesis/increment 検証として partial、Research は decision evidence 型として weak とする。Red 発火点は `findings` / `quality_signals` / `feedback_events` / `graph_nodes` / `dependency_edges` / `impact_results` / `artifact_progress` の projection から生成できるが、発火結果は PLAN 入力または workflow signal であり、DB が authored source を直接更新してはならない。
 - [ ] 既存 conditional back-fill debt の allowlist は
-      `docs/governance/conditional-backfill-decision-audit-2026-06-22.md` の Legacy Debt 表と完全一致する。
+      `dev/docs/governance/conditional-backfill-decision-audit-2026-06-22.md` の Legacy Debt 表と完全一致する。
       片側だけに存在する場合は `backfill-pairing` の `legacyAuditGaps` で fail-close する。
 - [ ] **全 PLAN (設計系 PLAN は設計文書側、§G.9 例外) の `§6 用語更新` で宣言した語が L0 §10 用語集 (`concept_v3.1.md`) に存在** (living glossary back-merge、§G.9 と連動)。未 merge → doctor hard violation。
 - 機構: `ut-tdd doctor` の `backfill` 行が `reverseOrphans` / `reverseLinkMissing` / `legacyAuditGaps` /
@@ -453,15 +455,15 @@ VALID_SUB_DOCS = {
 
 PLAN ID 命名は `PLAN-L<N>-<NN>-<sub-doc-slug>` (例: `PLAN-L1-03-screen-requirements`、`PLAN-L4-02-function`)。NN は layer × sub-doc を跨いだ通し連番 (sub-doc が決まれば slug で識別可)。
 
-> **L4 標準成果物カタログ拡張 (2026-06-22、`report`/`batch`/`notification`/`code-value`)**: L4 基本設計 = 外部設計。[document-system-map.md](./document-system-map.md) §1 が業界標準 (IPA 共通フレーム 2013) で grounding する外部設計成果物は「**画面 / 帳票 / IF / データ / 業務処理**」。画面は L2 (画面専用層) が持つため、残る標準成果物 = `report` (帳票)・`batch` (バッチ)・`notification` (メール/通知)・`code-value` (コード値一覧) を L4 へ追加し SI 標準成果物カタログを完成させる。これらは §G.13 の「**② プロダクト選択**」(当該成果物を産出する製品のみ起票。CLI/BE-only 等の不産出製品は `skip_sub_doc[].reason` で省略) であり、製品非依存の ① 必須ではない。当初「downstream プロダクト形状確定後」と carry されていたが、標準成果物は業界標準で確定済 = 自己スコープ (harness 自身が帳票を持たない) を理由にした先送りは [[judge-tooling-by-mission-not-self-scope]] に反するため本拡張で解消 (PO 指示 2026-06-22「カタログ拡張の完遂」)。正本は `src/schema/index.ts` の `VALID_SUB_DOCS` (本表は §正本同期方針に従いそれを mirror)。
+> **L4 標準成果物カタログ拡張 (2026-06-22、`report`/`batch`/`notification`/`code-value`)**: L4 基本設計 = 外部設計。[document-system-map.md](document-system-map.md) §1 が業界標準 (IPA 共通フレーム 2013) で grounding する外部設計成果物は「**画面 / 帳票 / IF / データ / 業務処理**」。画面は L2 (画面専用層) が持つため、残る標準成果物 = `report` (帳票)・`batch` (バッチ)・`notification` (メール/通知)・`code-value` (コード値一覧) を L4 へ追加し SI 標準成果物カタログを完成させる。これらは §G.13 の「**② プロダクト選択**」(当該成果物を産出する製品のみ起票。CLI/BE-only 等の不産出製品は `skip_sub_doc[].reason` で省略) であり、製品非依存の ① 必須ではない。当初「downstream プロダクト形状確定後」と carry されていたが、標準成果物は業界標準で確定済 = 自己スコープ (harness 自身が帳票を持たない) を理由にした先送りは [[judge-tooling-by-mission-not-self-scope]] に反するため本拡張で解消 (PO 指示 2026-06-22「カタログ拡張の完遂」)。正本は `src/schema/index.ts` の `VALID_SUB_DOCS` (本表は §正本同期方針に従いそれを mirror)。
 
 > **L4 FE 設計標準 `ui-standard` 追加 (2026-06-24、PLAN-L4-14)**: 外部設計成果物「画面」は L2 (画面一覧/遷移/UI 要素/wireframe = 画面の棚卸し) が持つが、**再利用 FE 設計標準 (UI 設計標準 + UI 部品カタログ + design tokens=色)** の降下先が L4 に無かった = 「部品/色がどこに降りるか未定義」の穴 (PO 指摘 2026-06-24)。業界標準 (Nablarch 方式設計/開発標準/設計標準 = `UI標準(画面)` + `UI部品カタログ` + `共通コンポーネント設計標準`、`DB設計標準` と同階層) では FE 設計標準は方式設計 (= 当方 L4) に降りる。よって `data` (DB 設計標準) の FE 対応物として `ui-standard` を L4 へ追加する。区分 = 「**② プロダクト選択 (UI 有時)**」(BE-only/no-UI は `skip_sub_doc[].reason` で省略)。L10 (UX 磨き) は `V_MODEL_PAIRS` L2↔L10 のとおり impl **後**の検証ペアであり、impl 前に要る FE 設計標準の降下先ではない (document-system-map §1 L10 行 = 「FE デザイン確定 / UX 検証 WCAG」)。正本は `src/schema/index.ts` の `VALID_SUB_DOCS`。
 
-> **FE/UI 設計 doc カタログ vocabulary 登録 (2026-06-25、PLAN-L4-14 §4)**: [document-system-map.md](./document-system-map.md) §1c が定義する per-layer FE/UI 設計 doc カバレッジ (左腕) のうち、これまで「穴 + 未登録候補 slug」だった L3/L5/L6 の FE 設計 doc 型を `VALID_SUB_DOCS` へ登録し、定義を機械可知にする。**L3 `screen-functional`** (画面/UI 機能要件 + 画面 AC、SyRS/BDD) / **L5 `ui-detail`** (FE 内部設計 = component 分割・状態管理・routing・画面内部処理、IEEE 1016 SDD) / **L6 `screen-spec`** (per-screen 機能設計 = 項目/イベント/バリデーション/画面内遷移、Nablarch システム機能設計書(画面) 相当)。いずれも §G.13 の「**② プロダクト選択 (UI 有時)**」(UI を持つ製品のみ起票、BE-only/no-UI は `skip_sub_doc[].reason` で省略)。**vocabulary 登録が先・各型の必須 § 構造定義と body 実体化は body 起票時 (作成段階) に後続** (`report`/`batch` 等を vocabulary 先行登録した PLAN-L7-97 §4 と同方針、speculative な § 定義をしない)。正本は `src/schema/index.ts` の `VALID_SUB_DOCS`、左腕カバレッジ定義の正本は document-system-map §1c。
+> **FE/UI 設計 doc カタログ vocabulary 登録 (2026-06-25、PLAN-L4-14 §4)**: [document-system-map.md](document-system-map.md) §1c が定義する per-layer FE/UI 設計 doc カバレッジ (左腕) のうち、これまで「穴 + 未登録候補 slug」だった L3/L5/L6 の FE 設計 doc 型を `VALID_SUB_DOCS` へ登録し、定義を機械可知にする。**L3 `screen-functional`** (画面/UI 機能要件 + 画面 AC、SyRS/BDD) / **L5 `ui-detail`** (FE 内部設計 = component 分割・状態管理・routing・画面内部処理、IEEE 1016 SDD) / **L6 `screen-spec`** (per-screen 機能設計 = 項目/イベント/バリデーション/画面内遷移、Nablarch システム機能設計書(画面) 相当)。いずれも §G.13 の「**② プロダクト選択 (UI 有時)**」(UI を持つ製品のみ起票、BE-only/no-UI は `skip_sub_doc[].reason` で省略)。**vocabulary 登録が先・各型の必須 § 構造定義と body 実体化は body 起票時 (作成段階) に後続** (`report`/`batch` 等を vocabulary 先行登録した PLAN-L7-97 §4 と同方針、speculative な § 定義をしない)。正本は `src/schema/index.ts` の `VALID_SUB_DOCS`、左腕カバレッジ定義の正本は document-system-map §1c。
 >
 > **FE/UI 本文実体化 (2026-06-30、PLAN-L3-06 / PLAN-L5-09 / PLAN-L6-36)**: harness central UI は L3 `screen-functional`、L5 `ui-detail`、L6 `screen-spec` の本文を confirmed 化済み。上記の vocabulary-first rule は一般的なプロダクト選択ルールとして残すが、本プロダクトでは `frontend-design-coverage` が FE 左腕 6 本文ファイルすべてを要求し、pending 0 を報告する。
 
-> **L4 security slot 追加 (2026-07-09、PLAN-L4-16)**: `security` は認証・認可・秘密情報・監査証跡・配布前検査の L4 降下先である。`docs/governance/vmodel-document-catalog.md` の `DOC-L4-SECURITY` と同期し、`docs/design/harness/L4-basic-design/security.md` を正本 body とする。L6 の docs 横断 secret-scan (`PLAN-L6-62`) はこの L4 方針を上流設計として参照する。正本は `src/schema/index.ts` の `VALID_SUB_DOCS`。
+> **L4 security slot 追加 (2026-07-09、PLAN-L4-16)**: `security` は認証・認可・秘密情報・監査証跡・配布前検査の L4 降下先である。`dev/docs/governance/vmodel-document-catalog.md` の `DOC-L4-SECURITY` と同期し、`dev/docs/design/harness/L4-basic-design/security.md` を正本 body とする。L6 の docs 横断 secret-scan (`PLAN-L6-62`) はこの L4 方針を上流設計として参照する。正本は `src/schema/index.ts` の `VALID_SUB_DOCS`。
 
 > **内部資産拡張 sub-doc (REVERSE-01 V4 注記、2026-06-04)**: harness 自身が統制する内部資産 (roster / skill-pack / drift-lint) は、上記コア sub-doc enum とは別の **拡張 sub-doc** として L4/L5 に存在する (実 PLAN: `PLAN-L4-10〜13` (internal-asset-master/roster/skill-pack/drift-lint) / `PLAN-L5-05〜07` (roster/skill/drift))。これらは製品ドメインの設計 sub-doc でなく harness メタ資産のため、コア `VALID_SUB_DOCS[L4|L5]` の件数確定 (5/4 種) には含めず、**拡張点**として別管理する。lint engine 実装時は `VALID_SUB_DOCS` を「コア + 内部資産拡張」の 2 群で持つ (件数 audit はコア群で行い、拡張群は allow-list 追加)。
 
@@ -474,7 +476,7 @@ skip_sub_doc: []                             # 当該 PLAN で扱わない sub-d
   # - sub_doc: screen
   #   reason: "BE-only drive, no UI"
 pair_artifact: docs/test-design/<area>/L14-operational-test-design.md   # V-model pair 相手 (L1 sub-doc は L14、L3 sub-doc は L12 等)
-related_l0: docs/governance/ut-tdd-agent-harness-concept_v3.1.md         # L0 概念層への parent_doc reference (anti-corruption layer)
+related_l0: dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md         # L0 概念層への parent_doc reference (anti-corruption layer)
 related_br: docs/design/<area>/L1-requirements/business-requirements.md  # NFR / 技術要求 sub-doc のみ、業務要求への relate
 next_pair_freeze: L3                                                     # L1 業務/機能 = L3 / L1 技術/NFR = L4 / L4-L6 = 対応する右腕 L
 ```
@@ -531,7 +533,7 @@ validator は移行期間中 (v1.2 reception session 内)、`sub_doc` 不在の�
 
 ##### G.6.1 L4 標準成果物 (外部設計) 必須 § 構造 (IPA 共通フレーム 2013 外部設計 grounding、2026-06-22)
 
-§1b ([document-system-map.md](./document-system-map.md) §1b) の SI 標準成果物カタログ 4 型
+§1b ([document-system-map.md](document-system-map.md) §1b) の SI 標準成果物カタログ 4 型
 (`report`/`batch`/`notification`/`code-value`、いずれも **② プロダクト選択**) の必須 § を、IPA 共通フレーム
 外部設計の標準成果物内容で確定する。`sub_doc` ∈ これら 4 型の `kind=design + layer=L4` PLAN は本表の必須 §
 を h2 (`^## §<N> <名称>`) として持つことを `ut-tdd plan lint` が fail-close 検証する
@@ -553,7 +555,7 @@ L0 → L1 → L4 のドメイン継承チェーンを `ut-tdd plan lint` (sub_do
 
 - [ ] business sub-doc §10.1 の業務 entity 一覧 table が以下 4 列を持つ:
   - `業務 entity` / `L0 用語 (参照 path 含む)` / `業務的意味 (BR で扱う側面)` / `対応 .ut-tdd state / CLI subcommand / file`
-- [ ] 各業務 entity の `L0 用語` 列が L0 概念層 (`docs/governance/ut-tdd-agent-harness-concept_v3.1.md §10 用語集`) に存在する用語と完全一致 (独自定義 → exit 1、anti-corruption layer)
+- [ ] 各業務 entity の `L0 用語` 列が L0 概念層 (`dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md §10 用語集`) に存在する用語と完全一致 (独自定義 → exit 1、anti-corruption layer)
 - [ ] §10.2 L4 carry section に **集約境界 / 値オブジェクト / entity ID 規約 / ライフサイクル / 不変条件 / 集約間整合性 / `ut-tdd doctor check_business_entity_coverage` 新設** の 7 項目が列挙されている (欠落 → P1 warning)
 - [ ] §10.3 SSoT 参照 section に **ユビキタス言語 SSoT / Bounded Context SSoT / 業界標準整合 SSoT** の 3 項目が path 付き reference として明示されている
 
@@ -570,7 +572,7 @@ L0 → L1 → L4 のドメイン継承チェーンを `ut-tdd plan lint` (sub_do
 各 L 層 design / impl PLAN の §用語更新 section を `ut-tdd plan lint` で検証 (living glossary の back-merge 強制、ユビキタス言語の各工程更新):
 
 - [ ] 各 design / impl PLAN に `## §6 用語更新` section が存在 (欠落 → exit 1)。当該工程で新規導入 / 精緻化した用語が無ければ本文に `用語更新なし` を明記。**例外 (issue #648)**: 新規起票の設計系 PLAN (`kind: design` / `add-design`、本文 4 項目規則。正本 `CLAUDE.md` §設計系 PLAN の本文 4 項目) は PLAN 本文に §6 を置かず、この section 存在義務は成果物の設計文書側に適用する (同等の検証は設計文書側で行う)。L0 §10 用語集への back-merge 義務は変わらない。impl PLAN は従来どおり PLAN 本文に §6 を要求する
-- [ ] §6 用語更新 に挙げた**新規用語**は L0 §10 用語集 (`docs/governance/ut-tdd-agent-harness-concept_v3.1.md`) に同名 entry として back-merge 済み (未 merge の独自定義 → exit 1、anti-corruption layer)
+- [ ] §6 用語更新 に挙げた**新規用語**は L0 §10 用語集 (`dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md`) に同名 entry として back-merge 済み (未 merge の独自定義 → exit 1、anti-corruption layer)
 - [ ] back-merge した §10 entry の **導入層** 列が当該 PLAN の `layer` と一致 (不一致 → P1 warning)
 - [ ] 既存用語の**意味変更**を行った場合、§10 該当 entry の **更新層** 列に当該 `layer` が追記済み (欠落 → P1 warning)
 - [ ] §6 用語更新 で参照する用語名が §10 と表記揺れ無く一致 (揺れ → warning)
@@ -959,7 +961,7 @@ R4 outcome の `promotion_strategy` で PoC / 検証成果物の扱いを明示:
       10 文字以上の `backprop_decision_reason` を持つ。契約・挙動・要件・設計・テスト設計の意味が変わる場合は
       `not_required` を宣言せず Reverse PLAN を起票する。欠落時は `backfill-pairing`
       `conditionalDecisionMissing` で fail-close。既存 legacy 欠落は
-      `docs/governance/conditional-backfill-decision-audit-2026-06-22.md` で debt 管理する。
+      `dev/docs/governance/conditional-backfill-decision-audit-2026-06-22.md` で debt 管理する。
 - [ ] `promotion_strategy=reuse-as-is` は trace / test / security 条件が揃わなければ exit 1
 - [ ] `promotion_strategy in [reuse-as-is, reuse-with-hardening]` でも feature PR で Forward gate を通さなければ main merge 不可
 - [ ] poc/* ブランチから main への直 PR は §6.4 で物理ブロック
@@ -1093,7 +1095,7 @@ add-* 完了時、既存 PLAN との双方向 reference を更新:
 | `docs/*` | (PLAN 不要、例外) | ドキュメントのみ修正 (§7.4 例外 branch) |
 | `chore/*` | (PLAN 不要、例外) | 雑務 (依存更新、CI 設定変更等) |
 
-`docs/*` と `chore/*` は PLAN 起票不要の例外 branch (§7.4 で `branch-kind-check` の対象外として扱う)。ただし `skills/*.md` の追加・更新は harness behavior に影響するため例外扱いしない。`skill_doc` 成果物を持つ PLAN 付き branch (`design/*` または `add/*`) で扱う。
+`docs/*` と `chore/*` は PLAN 起票不要の例外 branch (§7.4 で `branch-kind-check` の対象外として扱う)。ただし `product/parts/skills/*.md` の追加・更新は harness behavior に影響するため例外扱いしない。`skill_doc` 成果物を持つ PLAN 付き branch (`design/*` または `add/*`) で扱う。
 
 ## 6.2 Required Status Checks の集約方針
 
@@ -1149,7 +1151,7 @@ add-* 完了時、既存 PLAN との双方向 reference を更新:
 - Branch Protection の `required_pull_request_reviews.required_approving_review_count` を 1 に設定
 - bootstrap-owner から各 owner team へレビュー責任を移管
 
-> **`ut-tdd setup` solo/team がこの 2-stage の emission を担う** (PLAN-L6-05/L7-03、REVERSE-04 back-fill): 参加規模 (owner 種別 / collaborator 数 / 既存 CODEOWNERS・protection) を gh で検出 → solo(0-A)/team(0-B) を提案 → 人間確認 → `.ut-tdd/state/setup.json` に確定値記録 → phase 別の GitHub 設定を出し分け生成。数だけで自動確定しない (提案どまり)。`--solo`/`--team` で上書き、検出不能・非対話は solo 安全フォールバック。CODEOWNERS / workflow / ISSUE・PR テンプレ等の **ファイルは harness が emit** するが、**branch protection / Required 化は gh-api 操作で emit-only 既定** (`scripts/setup-branch-protection.sh` 生成のみ、適用は admin 人間サインオフ = 認可・本番影響境界)。境界契約は L4 external-if §3 を正本とする。
+> **`ut-tdd setup` solo/team がこの 2-stage の emission を担う** (PLAN-L6-05/L7-03、REVERSE-04 back-fill): 参加規模 (owner 種別 / collaborator 数 / 既存 CODEOWNERS・protection) を gh で検出 → solo(0-A)/team(0-B) を提案 → 人間確認 → `.ut-tdd/state/setup.json` に確定値記録 → phase 別の GitHub 設定を出し分け生成。数だけで自動確定しない (提案どまり)。`--solo`/`--team` で上書き、検出不能・非対話は solo 安全フォールバック。CODEOWNERS / workflow / ISSUE・PR テンプレ等の **ファイルは harness が emit** するが、**branch protection / Required 化は gh-api 操作で emit-only 既定** (`dev/scripts/setup-branch-protection.sh` 生成のみ、適用は admin 人間サインオフ = 認可・本番影響境界)。境界契約は L4 external-if §3 を正本とする。
 
 ## 6.6 commitlint 設定
 
@@ -1338,7 +1340,7 @@ Ledgerを直接上書きせず、remote observation eventだけを追加でき�
 
 補強に使った外部設計 reference: SQLite FTS5 の external/contentless index pattern は再構築可能な検索 projection の参考、OpenTelemetry semantic conventions は traces/logs/metrics/events 命名の参考、W3C PROV entity/activity/agent provenance model は reference graph 思考の参考とする。これらは L5 時点で外部 runtime 依存を追加しない。
 
-L5/L6 降下先: `docs/plans/PLAN-L5-08-harness-db-feedback.md`、`docs/design/harness/L5-detailed-design/physical-data.md` §9 / §9.4、`module-decomposition.md` Appendix B、`internal-processing.md` Appendix B、`if-detail.md` Appendix B、`docs/design/harness/L6-function-design/test-before-review.md` §8、`docs/design/harness/L6-function-design/function-spec.md` Harness DB addendum、`docs/test-design/harness/L8-integration-test-design.md` IT-DB/IT-SEARCH/IT-FEEDBACK/IT-AUTOMATION/IT-GUARDRAIL/IT-ASSET-DB。A-122 の Phase 3/4 seed は IMP-107..116。
+L5/L6 降下先: `docs/plans/PLAN-L5-08-harness-db-feedback.md`、`dev/docs/design/harness/L5-detailed-design/physical-data.md` §9 / §9.4、`module-decomposition.md` Appendix B、`internal-processing.md` Appendix B、`if-detail.md` Appendix B、`dev/docs/design/harness/L4-basic-design/function.md` §3.1「駆動入口の外部設計 — 12 行 (11 駆動モデル + Verify 右肺入口)」(定量検証後のレビュー順序)、`dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md` §2.1.2.1 (review tier)、`dev/docs/design/harness/L6-function-design/function-spec.md` Harness DB addendum、`dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md` IT-DB/IT-SEARCH/IT-FEEDBACK/IT-AUTOMATION/IT-GUARDRAIL/IT-ASSET-DB。A-122 の Phase 3/4 seed は IMP-107..116。
 
 ### §6.8.8 下位 L discovery の Reverse back-propagation (全体一貫性原則、2026-06-09)
 
@@ -1365,7 +1367,7 @@ L5/L6 降下先: `docs/plans/PLAN-L5-08-harness-db-feedback.md`、`docs/design/h
 
 - **不変条件**: spine-外 (parent_design が `docs/design/` を含まず、requires が L1-L6 設計 PLAN / `docs/design/` を指さず、roadmap span 未登録) の `kind=impl` が landed (status=confirmed/completed) かつ backprop_decision / Reverse 合流 / version-up parked のいずれも無い場合、**NEW unconverged-landed = fail-close 違反**とする。`ut-tdd doctor` の `forward-convergence` gate が hard-fail する。
 - **SSoT 非重複**: poc confirmed の集約は scrum-reverse (IMP-064)、add-impl/refactor/retrofit/troubleshoot は §6.8.8 の back-prop decision (KIND_BACKFILL) が担う。forward-convergence は残ギャップ (kind=impl spine-外 landed) のみを担い、判定を二重実装しない。
-- **legacy debt**: fail-close 化以前から存在した未集約は `FORWARD_CONVERGENCE_LEGACY_DEBT` allowlist で grandfather し、`docs/governance/forward-convergence-legacy-debt-audit.md` との双方向一致を `forward-convergence-audit` hard check で担保する (免除でなく繰延。最終 disposition = Forward 集約 or `local_impl_only`、version-up 不可 = landed 済)。
+- **legacy debt**: fail-close 化以前から存在した未集約は `FORWARD_CONVERGENCE_LEGACY_DEBT` allowlist で grandfather し、`dev/docs/governance/forward-convergence-legacy-debt-audit.md` との双方向一致を `forward-convergence-audit` hard check で担保する (免除でなく繰延。最終 disposition = Forward 集約 or `local_impl_only`、version-up 不可 = landed 済)。
 - **version-up parked**: `version_target` (status=draft 限定、landed 付与禁止) を持つ将来版保全は正当な deferred 種別であり違反でない (§2.5 version-up mode、`version_deferral` signal §7.8.1、PLAN-DISCOVERY-09)。
 
 ### §6.8.9 成果物横断 relation graph / 可視化 / tool adapters (A-124, 2026-06-09)
@@ -1514,7 +1516,7 @@ runner コスト比 Linux : Windows : macOS ≒ **1 : 1.67 : 10** → **Linux �
 | 設計層 Pair freeze (L1-L6 各層) | ❌ ローカルのみ | trace / doc-consistency lint。層ごと CI は無駄 |
 | **設計 PLAN / Master hub 完了 PR** | ✅ 1 回 | `vmodel-lint` 必須 (§6.8.3、G1-G6 を CI 担保) + doc-consistency + plan-lint |
 | **L7 trace freeze (G7)** | ✅ **本命アンカー** | 全 vitest + coverage ≥ 80% + 8-edge + vmodel-validator (§2.7) |
-| **正本文書だけの PR (`design` lane)** | ✅ 限定 Windows 補償 | §6.9.5 の graph 由来 `design-read` shard 1 つ。Linux 全回帰と required checks は維持し、Windows の残る shard だけを省く。条件不成立は full lane。詳細設計は `docs/design/harness/L6-function-design/ci-unit-selection-design-lane.md`、oracle は対の `docs/test-design/harness/L7-ci-unit-selection-design-lane-test-design.md` |
+| **正本文書だけの PR (`design` lane)** | ✅ 限定 Windows 補償 | §6.9.5 の graph 由来 `design-read` shard 1 つ。Linux 全回帰と required checks は維持し、Windows の残る shard だけを省く。条件不成立は full lane。詳細設計は `dev/docs/design/harness/L6-function-design/ci-unit-selection-design-lane.md`、oracle は対の `dev/docs/test-design/harness/L7-unit/L7-ci-unit-selection-design-lane-test-design.md` |
 | 詳細設計 API/Schema freeze (G5) | △ | 契約変更時のみ軽 CI。**ただし L5-L7 を同一 feature branch で完結する場合のみ G7 に畳む**。設計 PR / 実装 PR を分ける運用では G5 CI 必須 |
 | 右腕 L8-L14 | ✅ **post-merge / scheduled** | 既に main/staging 上の検証。PR 毎でなく deploy・夜間 schedule。失敗は §6.8.4 で Issue 自動起票 |
 | off-Forward 合流 | ✅ 合流先 feature/* の G7 で | **poc/* は merge せず CI を浪費しない** (§6.4 物理ブロック) |
@@ -1589,7 +1591,7 @@ jobs:
 
 この要件の実装・有効化は、2026-12-09 夜の tripwire まで凍結する。#2329 と #2320 merge 後に、#2321 と同じ 8.5 時間の窓で次を再計測する。(1) PR run の wait time は run 作成から最初の Windows job 開始までとし、累積 wait 分、sample count、p50、p90 を記録する。window 終了までに Windows job が始まらなかった run は right-censored として件数と終了時点の経過 wait を別に記録し、percentile から除外したことを明示する。(2) superseded / discarded run は run 数、開始済み・未開始 job 数と、それら全 run の実行済み job duration 合計 (job-minutes) を記録する。#2321 の観測 baseline は 8.5 時間 / 138 harness-check run、累積 wait 約 320 分、置換 32 run / 23 PR の浪費約 591 runner 分である。138 は全 event の harness-check 総数で、PR wait の sample count とみなさず、run records から同じ PR 母集団を抽出する。比較には同じ集計定義・窓を使い、percentile の変化を述べる場合は #2321 の run-level wait から baseline p50 / p90 も再導出する。wait time と discarded job-minutes から concurrency 上限への張り付きが続くこと、tripwire が Green であることの両方を確認してから別 Issue で着手する。最初の有効化は 24 時間以上の shadow とし、その間 Windows full baseline (3 shard / 全 `test:windows` inventory) を実行する。各 report を graph 由来 `design-read` set と比較し、その外の失敗 (flaky を含む) は miss として run ごとに記録する。各 shard の result / report / path mapping を exact run+attempt に一意に結び付けられない、欠けている、または曖昧な telemetry は miss-free success に数えず shadow admission failure として期間をやり直す。miss 0、`denominator_shrunk` 0、graph/tree mismatch 0 を連続 24 時間以上満たすことは §12.2 の `min_runs` / `min_failed_runs` と未決閾値に追加する最低条件であり、それらを置き換えない。未達なら全 Windows 回帰を維持し、design lane の設計を改訂して shadow をやり直す。
 
-設計本文は `docs/design/harness/L6-function-design/ci-unit-selection-design-lane.md`、test oracle と case 対応は対の `docs/test-design/harness/L7-ci-unit-selection-design-lane-test-design.md` を参照する。
+設計本文は `dev/docs/design/harness/L6-function-design/ci-unit-selection-design-lane.md`、test oracle と case 対応は対の `dev/docs/test-design/harness/L7-unit/L7-ci-unit-selection-design-lane-test-design.md` を参照する。
 
 ---
 
@@ -1600,14 +1602,14 @@ jobs:
 `ut-tdd` は **薄い OS 別ラッパー + TypeScript core (Node)** で実装する (ADR-001)。これは **harness 自身の実装言語**であり、UT-TDD が統制する **対象リポジトリの言語は非依存** (§2.3 等の trace 例に出る `.py` / `tests/*` は target repo の一例で、TS への統一対象ではない)。Windows / macOS / Linux の entrypoint は同一 TypeScript core を呼び、OS 差分は wrapper 層に閉じ込める。Windows では PowerShell entrypoint を提供し、Git Bash が必要な既存 hook / shell script は明示的に bridge する。
 
 ```
-scripts/
+dev/scripts/
 ├── ut-tdd                    # POSIX / Git Bash ディスパッチャ (compiled core を呼ぶ)
 ├── ut-tdd.ps1                # Windows PowerShell ディスパッチャ (compiled core を呼ぶ)
 ├── install-hooks.sh
 └── install-hooks.ps1
 ```
 
-`plan lint` / `vmodel lint` / `doctor` / `gate` は個別 `.sh` ではなく compiled `ut-tdd` の **サブコマンド**として実装する。PowerShell と POSIX shell の entrypoint は同じ **TypeScript core** (開発時 `node src/cli.ts`、配布時 `.ut-tdd/bin/ut-tdd.mjs` の thin wrapper (Node)) を呼び、検証結果と exit code を一致させる。`scripts/` 配下は薄い entrypoint / installer / CI helper に限定し、validator や runtime 判定などの実体は `src/` (TypeScript) に置く。OS 片系だけが通る状態は Phase 0 受入不可とする。
+`plan lint` / `vmodel lint` / `doctor` / `gate` は個別 `.sh` ではなく compiled `ut-tdd` の **サブコマンド**として実装する。PowerShell と POSIX shell の entrypoint は同じ **TypeScript core** (開発時 `node src/cli.ts`、配布時 `.ut-tdd/bin/ut-tdd.mjs` の thin wrapper (Node)) を呼び、検証結果と exit code を一致させる。`dev/scripts/` 配下は薄い entrypoint / installer / CI helper に限定し、validator や runtime 判定などの実体は `src/` (TypeScript) に置く。OS 片系だけが通る状態は Phase 0 受入不可とする。
 
 ### 実行モード検出
 
@@ -1624,7 +1626,7 @@ scripts/
 
 ### 複数 AI orchestration
 
-`hybrid` mode または `task-capable` 以上の optional adapter が複数ある場合、`ut-tdd team run` は以下の原則で role を割り当てる。モデルの実名は頻繁に変わるため、要件定義では能力クラスを正本とし、実モデル名は `.ut-tdd/teams/*.yaml` または local override で指定する。
+`hybrid` mode または `task-capable` 以上の optional adapter が複数ある場合、以下の原則で role を割り当てる。team run コマンドと team 定義 (`.ut-tdd/teams/*.yaml`) は退役済みで、現行の入口ではない (退役済み。経緯は `dev/docs/design/harness/L6-function-design/team-run-retirement.md` を参照)。モデルの実名は頻繁に変わるため、要件定義では能力クラスを正本とし、実モデル名は local override で指定する。
 
 | capability_class | 用途 | 推奨割当 | 禁止事項 |
 |------------------|------|----------|----------|
@@ -1651,7 +1653,7 @@ policy:
   prefer_cross_provider_review: true
   same_model_approval: forbidden
   single_runtime_review: mandatory_subagent_checklist   # 単一エージェント時は ② 専門サブエージェント review を hard 必須 (§7.8.7.1)
-  single_runtime_review_checklist: skills/review-checklist.yaml  # DOC/TST/COD/XR/DEP/DUP/MOD 明文化 checklist の正本
+  single_runtime_review_checklist: product/parts/skills/review-checklist.yaml  # DOC/TST/COD/XR/DEP/DUP/MOD 明文化 checklist の正本
 members:
   - role: tl
     capability_class: frontier-reviewer
@@ -1673,7 +1675,7 @@ budgets:
 
 #### orchestration 判定
 
-`ut-tdd team run --definition .ut-tdd/teams/<team>.yaml` は実行前に以下を検証する。
+旧 team 定義に対する実行前検証は、team run の退役により実行主体が無い (退役済み。経緯は `dev/docs/design/harness/L6-function-design/team-run-retirement.md` を参照)。以下は役割割当の判定原則として履歴に残す。
 
 1. `members[].role` が §1.8 の role enum に含まれる。
 2. `members[].capability_class` が `frontier-reviewer / worker / fast-checker` のいずれか。
@@ -1754,13 +1756,13 @@ adapter は「存在する」と「harness から連携できる」を分けて�
 | `ut-tdd gate G<N>` | G0.5-G14 ゲート判定 |
 | `ut-tdd claude ...` | Claude Code 用 prompt / hook 状態操作。`claude-only` / `hybrid` で有効 |
 | `ut-tdd codex ...` | Codex CLI 実行。`codex-only` / `hybrid` で有効 |
-| `ut-tdd team run ...` | Claude Code × Codex 連携実行。`hybrid` のみ有効 |
+| (退役) team run | 退役済みで利用できない。委譲は `ut-tdd codex` / `ut-tdd claude` を使う (退役済み。経緯は `dev/docs/design/harness/L6-function-design/team-run-retirement.md` を参照) |
 | `ut-tdd handover ...` | mode をまたぐ引き継ぎ状態の確認・更新 |
 | `ut-tdd adapter list` | optional AI IDE adapter の検出状態を表示 |
 | `ut-tdd adapter probe <name>` | adapter の integration_level と capability を再判定 |
 | `ut-tdd adapter run <name> ...` | safe_commands に含まれる adapter command のみ実行 |
 
-> 改定 (2026-09-29): `ut-tdd self-test` は CLI に登録されないまま本表に載っていたため削除した。同等の検証は CI `harness-check` (`.github/workflows/harness-check.yml`) と、ローカルの明示コマンドで行う。`npm run test` は `scripts/run-vitest-snapshot.ts` 経由で引数なしなら全 Vitest を流す (smoke / 差分対象の限定実行ではない)。限定実行は `package.json` の `test:fast` / `test:pack` / `test:doc-lane` 等を使う。
+> 改定 (2026-09-29): `ut-tdd self-test` は CLI に登録されないまま本表に載っていたため削除した。同等の検証は CI `harness-check` (`.github/workflows/harness-check.yml`) と、ローカルの明示コマンドで行う。`npm run test` は `dev/scripts/run-vitest-snapshot.ts` 経由で引数なしなら全 Vitest を流す (smoke / 差分対象の限定実行ではない)。限定実行は `package.json` の `test:fast` / `test:pack` / `test:doc-lane` 等を使う。
 
 詳細実装は将来の個別 PLAN-XXX で詰める。
 
@@ -1810,7 +1812,7 @@ JSON 出力:
 
 | 判定 | 目安 | 動作 |
 |------|------|------|
-| `XS` | 1 file / docs typo / small config | PLAN 不要候補。ただし `skills/*.md` は例外なく PLAN 必須 |
+| `XS` | 1 file / docs typo / small config | PLAN 不要候補。ただし `product/parts/skills/*.md` は例外なく PLAN 必須 |
 | `S` | 1-3 files / 100 行以下 / API・DB 変更なし | 軽量 Forward |
 | `M` | 4-10 files / 101-500 行 / API または DB 片方 | 通常 Forward + L7 TDD Red |
 | `L` | 11+ files / 501+ 行 / API+DB / 複数 role | 分割推奨、frontier-reviewer review |
@@ -1853,7 +1855,7 @@ buffered_hours = expected_hours * risk_factor
 
 ### `ut-tdd skill suggest`
 
-PLAN / diff / text から、適用する `skills/*.md` の候補を返す。未正本化 skill は `vendor_candidate=true` として表示し、正本化なしに gate input にしない。
+PLAN / diff / text から、適用する `product/parts/skills/*.md` の候補を返す。未正本化 skill は `vendor_candidate=true` として表示し、正本化なしに gate input にしない。
 
 ```bash
 ut-tdd skill suggest --plan docs/plans/PLAN-123-audit.md
@@ -1888,9 +1890,9 @@ JSON 出力:
 > **Dynamic skill injection の実体化 (PLAN-L7-135、2026-06-23)**:
 > `ut-tdd skill suggest --inject --json` は provider-neutral manifest を返さなければならない。
 > manifest は skill paths/reasons のみを含む。`ut-tdd codex --plan ...`、`ut-tdd claude --plan ...`、
-> `ut-tdd team run --plan ...`、`ut-tdd task route --plan ... --execute` などのコマンドは、
+> `ut-tdd task route --plan ... --execute` などのコマンドは、
 > その manifest を argv ではなく provider stdin に実体化しなければならない。
-> これにより Claude と Codex は `skills/*` 本文全量を読まず、同一の scoped context を受け取る。
+> これにより Claude と Codex は `product/parts/skills/*` 本文全量を読まず、同一の scoped context を受け取る。
 
 ## 7.3 vmodel_validator I/O 仕様 (R-I7 fix で exit code 3 段階明記)
 
@@ -1949,7 +1951,7 @@ output:
 
 判定:
   prefix = branch_name.split('/')[0]
-  if prefix in {docs, chore} and not touches("skills/*.md"): exit 0  # 例外 branch
+  if prefix in {docs, chore} and not touches("product/parts/skills/*.md"): exit 0  # 例外 branch
   if prefix not in §6.1 表: exit 1   # unknown prefix
   expected_kinds = §6.1 表で prefix から決まる
   touched_plans = PR diff から PLAN ファイル抽出
@@ -1965,8 +1967,8 @@ output:
 
 | Hook | 検証内容 | 想定時間 |
 |------|----------|----------|
-| **pre-commit** | gitleaks / commitlint format / 軽量 lint (markdown / yaml) (`self-test --smoke` は未登録のため削除。tracked の `scripts/git-hooks/` に pre-commit は無い。commit-msg は tracked で Conventional Commits を検査し git 既定の merge message を通す) | < 5s |
-| **pre-push** | §5.3 session 終了前 4 項目 + 軽量 plan lint + 差分対象テスト (設計目標。現実装の tracked hook `scripts/git-hooks/pre-push` は secret scan のみ、`core.hooksPath` 有効化が前提 (`ut-tdd setup` が設定し、doctor の `git-hooks-path` が未設定を知らせる。autofix-before-fail.md §8.1)、既定 warn-only、対象は `docs/` `.ut-tdd/audit|logs|memory/`) | < 15s |
+| **pre-commit** | gitleaks / commitlint format / 軽量 lint (markdown / yaml) (`self-test --smoke` は未登録のため削除。tracked の `dev/scripts/git-hooks/` に pre-commit は無い。commit-msg は tracked で Conventional Commits を検査し git 既定の merge message を通す) | < 5s |
+| **pre-push** | §5.3 session 終了前 4 項目 + 軽量 plan lint + 差分対象テスト (設計目標。現実装の tracked hook `dev/scripts/git-hooks/pre-push` は secret scan のみ、`core.hooksPath` 有効化が前提 (`ut-tdd setup` が設定し、doctor の `git-hooks-path` が未設定を知らせる。autofix-before-fail.md §8.1)、既定 warn-only、対象は `docs/` `.ut-tdd/audit|logs|memory/`) | < 15s |
 | **harness-check (CI on every PR base)** | §6.3 の 8 subjob (重い検証 + 全テスト + 回帰確認)。`pull_request`に`branches` / `branches-ignore`を置かない | 数分 |
 
 `vmodel_lint` の完全検証は **pre-push と CI のみ** で実行。pre-commit には乗せない。
@@ -1995,28 +1997,28 @@ output:
 - [ ] `npm run test` (CI `harness-check` の test 工程) はネットワーク不要・外部 AI runtime 不要で通る
 - [ ] PR merge gate は GitHub Actions `harness-check` のみを正本とし、ローカル hook 成否だけを merge 条件にしない
 - [x] `harness-check` は全PR base/pathで発火し、`pull_request`の不正な型・base/path filter・不完全/未知activity types・trigger欠落、`push: branches: [main]`の欠落/paths filter、workflow構造異常、権限誤指定、検査対象本文によるprofile偽装を`github-ci-policy`がfail-closeする (PLAN-L6-82 / U-CIPOL-001..012、2026-07-15)
-- [x] **ルール同一性 (MUST、構想書 §2.1.0)**: gate / V-model / checklist / enum / route の正本は `ut-tdd` core + governance docs に単一定義され、`.claude/CLAUDE.md` / `AGENTS.md` がルールを再定義・分岐していない (doctor が両 adapter のルール重複・drift を検出し、検出時 fail)。`src/lint/rule-drift.ts` + doctor `checkRuleDrift` が AGENTS / CLAUDE adapter docs の必須 mode / command marker drift を fail-close 検出 (2026-06-08)。
+- [x] **ルール同一性 (MUST、構想書 §2.1.0)**: gate / V-model / checklist / enum / route の正本は `ut-tdd` core + governance docs に単一定義され、`.claude/CLAUDE.md` / `AGENTS.md` がルールを再定義・分岐していない (doctor が両 adapter のルール重複・drift を検出し、検出時 fail)。`src/lint/rule-drift.ts` + doctor `checkRuleDrift` が AGENTS / CLAUDE adapter docs の必須 mode / command marker drift を fail-close 検出 (2026-06-08)。この項目の実装は team run の退役 (#1119) で撤去済み (退役済み。経緯は `dev/docs/design/harness/L6-function-design/team-run-retirement.md` を参照)。
 - [x] **rule parity test**: 同一 PLAN / diff を claude-only と codex-only で処理した際、`ut-tdd gate` / `ut-tdd plan lint` / `ut-tdd vmodel lint` の **判定結果と exit code が一致**する (runtime 差で結果が変わらない)。`ut-tdd gate` の判断ゲート review-tier は `evaluateGateReview` parity test で codex-only/claude-only 同一結果を機械検証 (2026-06-08)。
-- [x] **hybrid 機能分散 (MUST、構想書 §2.1.0)**: `ut-tdd team run` が `hybrid` で判断系 / 実行系を別 runtime に割り当て、同一 role の同一 runtime 重複・同一作業の二重実行を exit 1 で弾く (§7.1 team run 検証 7)。`validateTeamRun` が worker/reviewer provider 分離・duplicate role/provider を fail-close (2026-06-08)。
+- [x] **hybrid 機能分散 (MUST、構想書 §2.1.0)**: 旧 team run が `hybrid` で判断系 / 実行系を別 runtime に割り当て、同一 role の同一 runtime 重複・同一作業の二重実行を exit 1 で弾く (§7.1 team run 検証 7)。旧 `validateTeamRun` が worker/reviewer provider 分離・duplicate role/provider を fail-close (2026-06-08)。
 
 ### 7.6.1 Coding Rules SSoT (TypeScript core) の正本
 
-ADR-001 により `src/` core は TypeScript/Node で実装する。coding rules は本要件定義と `docs/governance/coding-rules.md` を SSoT とし、AGENTS / CLAUDE adapter は再定義せず参照する。
+ADR-001 により `src/` core は TypeScript/Node で実装する。coding rules は本要件定義と `dev/docs/governance/coding-rules.md` を SSoT とし、AGENTS / CLAUDE adapter は再定義せず参照する。
 
 - [x] `tsconfig.json` は `strict: true` / `noImplicitOverride: true` / `noFallthroughCasesInSwitch: true` を維持し、`npm run typecheck` を必須検証に含める。
 - [x] formatter/linter は Biome (`npm run lint`) を正本とし、手動整形ルールではなく tool output を優先する。
 - [x] explicit `any` を禁止する。必要な場合は `unknown`、generic、または具体型を使う。
 - [x] `@ts-ignore` / `@ts-expect-error` / `eslint-disable` / `biome-ignore` を禁止する。例外が必要な場合は先に policy PLAN で例外条件を定義する。
-- [x] `src/**` の function / method / constructor / arrow function は 3 params 以下とする。4 以上は input object 化する。`tests/**` の helper arity は対象外だが、no-any / suppression / file naming は対象内。
+- [x] `src/**` の function / method / constructor / arrow function は 3 params 以下とする。4 以上は input object 化する。`dev/tests/**` の helper arity は対象外だが、no-any / suppression / file naming は対象内。
 - [x] TypeScript file name は kebab-case、kebab-case + `.test.ts`、または `index.ts` とする。
 - [x] Error handling は fail-open を許容するが、無記録の空 `catch` と rethrow-only `catch` を禁止する。catch block は explicit failure state の返却、記録、変換、または fail-open 意図の文書化を行う。
 - [x] Module boundary は `lint` / `runtime` / `schema` の逆依存を禁止する。shared logic は低位 module へ移し、governance check が runtime/CLI 実装へ依存しないようにする。
-- [x] Workflow placement: Forward L6 は `docs/governance/coding-rules.md` の unchanged/update を確認してから G6/G7 handoff する。Add-feature は `add-design` で coding-rule impact を記録し、`add-impl` は impact 解消後に開始する。
-- [x] 機械検出は `docs/governance/coding-rules.md` の rule ID と workflow anchor を `src/lint/coding-rules.ts` が読み、`doctor` `checkCodingRules` で hard failure とする。対応 oracle は L7 `U-CODE-001..009`。
+- [x] Workflow placement: Forward L6 は `dev/docs/governance/coding-rules.md` の unchanged/update を確認してから G6/G7 handoff する。Add-feature は `add-design` で coding-rule impact を記録し、`add-impl` は impact 解消後に開始する。
+- [x] 機械検出は `dev/docs/governance/coding-rules.md` の rule ID と workflow anchor を `src/lint/coding-rules.ts` が読み、`doctor` `checkCodingRules` で hard failure とする。対応 oracle は L7 `U-CODE-001..009`。
 
 ### 7.6.2 DDD/TDD Strictness SSoT
 
-DDD/TDD strictness は `docs/governance/ddd-tdd-rules.md` を SSoT とし、domain boundary / invariant trace / Red-first evidence / test oracle strength / integration GWT を doctor で機械検出する。
+DDD/TDD strictness は `dev/docs/governance/ddd-tdd-rules.md` を SSoT とし、domain boundary / invariant trace / Red-first evidence / test oracle strength / integration GWT を doctor で機械検出する。
 
 - [x] Domain boundary: governance/lint/schema/runtime の逆向き依存を `domain-boundary` として検出する。
 - [x] Invariant trace: DDD invariant は L7 U-* oracle を持たなければならない。
@@ -2031,7 +2033,7 @@ DDD/TDD strictness は `docs/governance/ddd-tdd-rules.md` を SSoT とし、doma
 
 # §7.7 source-derived skill pack の curate / 正本化要件
 
-source-derived skill は `vendor source snapshot` から直接実行しない。UT-TDD で使うものだけを `skills/*.md` に **skill pack** として curate / 正本化し、`artifact_type=skill_doc` の PLAN 成果物として管理する。skill 本文は TypeScript literal 化しないが、catalog / recommender / injector / lint は TypeScript/Node core で実装する。
+source-derived skill は `vendor source snapshot` から直接実行しない。UT-TDD で使うものだけを `product/parts/skills/*.md` に **skill pack** として curate / 正本化し、`artifact_type=skill_doc` の PLAN 成果物として管理する。skill 本文は TypeScript literal 化しないが、catalog / recommender / injector / lint は TypeScript/Node core で実装する。
 
 ## 7.7.1 curate 候補 skill pack
 
@@ -2065,7 +2067,7 @@ skill pack は単独の助言文書ではなく、以下の gate に接続する
 
 ## 7.7.4 受入条件
 
-- [ ] 正本化済み skill は `skills/*.md` に配置され、PLAN の `generates` に `artifact_type=skill_doc` として記録される
+- [ ] 正本化済み skill は `product/parts/skills/*.md` に配置され、PLAN の `generates` に `artifact_type=skill_doc` として記録される
 - [ ] skill doc は対応する workflow / harness / gate を明記する
 - [ ] legacy source 固有名、個人絶対パス、WSL2 固定表現が残らない
 - [ ] `skill_doc` 更新 PR は `docs/*` 例外ではなく、PLAN 付き branch (`design/*` または `add/*`) で扱う
@@ -2163,7 +2165,7 @@ route 結果は **人間向け表示 (`suggest_command`、文字列)** と **機
 |----------|------|
 | `owner_role` | §1.8 の 7 role から (drive 別: 例 L4-L6 は be→tl / fe→fe / db→dba 相当) |
 | `mandatory_agents` | 工程必須 subagent (`.claude/agents/` エントリ) |
-| `recommended_skills` | `skills/*.md` 候補 |
+| `recommended_skills` | `product/parts/skills/*.md` 候補 |
 | `recommended_commands` | `ut-tdd *` 候補 |
 | `orchestration_mode` | 下記 enum |
 
@@ -2195,17 +2197,13 @@ interrupt / debt / drift-check / readiness と doctor 検出器 (relation-graph 
 
 ## 7.8.7 execution mode × レビューゲート切り分け (gate 崩壊防止、構想書 v3.1 §2.1.2.1)
 
+> **退役境界 (Issue #2040 / PR #2703)**: 本節の PLAN frontmatter `review_evidence`、`checkReviewEvidence`、`tests_green_at` / `green_commands` による機械強制の記述は退役した PLAN 専用 lint の履歴であり、現行 gate の条件ではない。現行の review tier と checklist の根拠は `src/gate/review-tier.ts`、`evaluateGateReview`、`product/parts/skills/review-checklist.yaml` に置く。定量検証後にレビューする workflow 要件は維持し、その設計上の降下先は `dev/docs/design/harness/L4-basic-design/function.md` の実在する節見出し「§3.1 駆動入口の外部設計 — 12 行 (11 駆動モデル + Verify 右肺入口)」とする。
+
 cross-agent review は別 runtime / 別モデルが前提のため、単一エージェント環境では成立しない。`ut-tdd gate` が execution mode を見ずに判断ゲートを通すと self-review が cross-agent review に化けて崩れる。これを機械的に防ぐ。レビュー強度は 3 ティア (構想書 §2.1.2.1): ① cross-agent (hybrid) / ② 専門サブエージェント (単一エージェント、明文化 checklist 駆動) / ③ naive self-review (判断ゲート通過根拠として不可)。
 
 > **self-review 前置の原則 (MUST、PLAN-L1-01 で確立)**: 判断ゲートに限らず、**AI が人間 (PO 等) に成果物のレビュー・判断・確定を求める前に、single-agent mode では専門サブエージェント self-review (§7.8.7.1 checklist) を先に通すことを必須**とする。self-review を経ない human escalation は手戻り扱い (review を先に実施してから再提示)。これは「③ naive self-review を gate 根拠にしない」と表裏一体で、human の前段に必ず ② を挟むことで、人間が未検証の成果物をレビューさせられる無駄・silent pass・手戻りを防ぐ。PLAN / Sprint のレビュー step は human 提示の前に置く。
 
-> **機械強制 (IMP-071、2026-06-05)**: 本 MUST と下表「記録欠落 → exit 1」は long く **doc-only で機械強制が無く** (plan lint=stub / doctor 非検査)、freeze (status→confirmed) / commit が review 証跡ゼロで素通りした (本 harness 開発で実証 = review 前置スキップで設計を freeze)。機械着地として **PLAN frontmatter `review_evidence`** (reviewer / review_kind = cross_agent\|intra_runtime_subagent\|human / reviewed_at / verdict / scope) を新設し、**doctor `checkReviewEvidence`** (`src/lint/review-evidence.ts`) が「confirmed の design/impl/add-* PLAN なのに review_evidence なし」を hard violation として `runDoctor.ok` に連動させ、CI fail-close へ接続する。**freeze 後の増分設計変更も entry を append** する (review-skip の silent 化を機械で塞ぐ)。導入 = PLAN-L6-12 / L7-13 / REVERSE-12。
->
-> **cross-review semantic 強制 (IMP-076、2026-06-05)**: 上記は review 前置の **presence + review_kind** までを機械強制した。下表「`same_model_approval` を実行時強制」(worker と reviewer の (provider,model) 一致時に承認無効化) の機械着地として、review_evidence entry に **`worker_model` / `reviewer_model`** を追加し、`checkReviewEvidence` が `review_kind=cross_agent` の entry で両 model の同一/欠落を `crossReviewViolations` として fail-close 検出する。単体 runtime (claude-only/codex-only) は相異 model を供給できないため `cross_agent` を僭称できない (self-review が cross-agent に化けるのを静的に防ぐ)。サブエージェント配置 (orchestration_mode cell / worker roster) + checklist 逐条記録は別 scope (defer)。導入 = PLAN-L6-13 / L7-14 / REVERSE-13。
->
-> **定量テスト → 定性レビュー順序 (IMP-077、2026-06-05、全駆動モデル普遍)**: 品質保証二軸 (定量テスト × 定性レビュー、§6) の**順序**を機械強制。**定量検証 (vitest/doctor/lint) green 後に定性レビュー**を行う (未検証成果物をレビューしない)。review_evidence entry に **`tests_green_at`** を追加し、`checkReviewEvidence` が confirmed PLAN の review_evidence について `tests_green_at` 欠落 or `> reviewed_at` を `testBeforeReviewViolations` として fail-close 検出。**9 駆動モデルすべての workflow に適用** (各 mode の verify step が review step の前、concept §2.1.2.1 核心ルール 6)。導入 = PLAN-L6-14 / L7-15 / REVERSE-14。
-
-> **定量 green profile 証跡 (IMP-108、2026-06-23)**: `tests_green_at` は「いつ green だったか」だけを示し、どの command / runner / scope / exit code / evidence が green だったかを機械再現できない。2026-06-23 以降に更新された confirmed/completed の `review_evidence` は **`green_commands[]`** を必須とし、`kind` / `command` / `runner` / `scope` / `exit_code=0` / `evidence_path` / `output_digest=sha256:*` を `checkReviewEvidence` が hard violation (`greenCommandViolations`) として検査する。これにより「green はテスト済みで証跡 ID/パスが紐づいている」状態だけを green と扱い、DB projection の `GreenDefinition` / `test_runs` / `quality_signals` へ接続する。導入 = PLAN-L7-108 / REVERSE-108。
+> **退役履歴 (IMP-071 / IMP-076 / IMP-077 / IMP-108)**: これらの IMP が導入した PLAN frontmatter `review_evidence` schema / `checkReviewEvidence` による presence・model・順序・green profile 検査は、Issue #2040 / PR #2703 の既存退役判断に従い退役した。現行 review tier と checklist の gate 挙動は上記の退役境界と後続の mode 別契約に従い、旧 PLAN lint の検査結果や field を前提にしない。
 
 ### 判定対象ゲートと mode 別挙動
 
@@ -2335,7 +2333,7 @@ target_level は **冪等算出**。current_level に +1 漸進ではない。
 
 | ログ種別 | 位置 | git 管理 | 書き込み主体 |
 |---------|------|---------|--------------|
-| **個人作業ログ** | `.ut-tdd/audit/failure_log.jsonl` | **`.gitignore`** | ローカル pre-push hook / `scripts/log-failure.sh` |
+| **個人作業ログ** | `.ut-tdd/audit/failure_log.jsonl` | **`.gitignore`** | ローカル pre-push hook / `dev/scripts/log-failure.sh` |
 | **チーム共有 audit (PR/CI)** | GitHub Actions job summary + artifact / PR comment (audit 集計用、N/M 集計対象)。PR label は状態表示のみ | (Actions が管理) | CI job |
 | **状態表示** | PR label (`escalation-L2` / `escalation-L3`) | (Actions が管理) | Actions が level 昇格時に付与 |
 
@@ -2441,7 +2439,7 @@ CODEOWNERS は静的 path owner のため、level に応じた動的注入は実
 
 ## 9.1 ディレクトリ構造 + Phase 別必須種別 (R-C6 / R-C7 fix で 3 種別に分類)
 
-> **配置ルールの canonical 正本は `docs/governance/repository-structure.md`**（ツリー + 配置ルール + 命名 + 境界 + 禁止事項）。本 §9.1 は **Phase 0 の存在チェック（A/B/G 種別）** に特化する。両者が食い違う場合は repository-structure.md を構成の正、本 §9.1 を Phase 0 受入の正とする。
+> **配置ルールの canonical 正本は `dev/docs/governance/repository-structure.md`**（ツリー + 配置ルール + 命名 + 境界 + 禁止事項）。本 §9.1 は **Phase 0 の存在チェック（A/B/G 種別）** に特化する。両者が食い違う場合は repository-structure.md を構成の正、本 §9.1 を Phase 0 受入の正とする。
 
 凡例:
 - **A**: Phase 0-A 完了時に必須
@@ -2498,10 +2496,10 @@ CODEOWNERS は静的 path owner のため、level に応じた動的注入は実
 │   ├── runtime/                                 # A (mode 検出 / orchestration)
 │   ├── doctor/                                  # A
 │   └── web/                                     # [予定] 中央 Web UI service (ADR-005 D2、Phase 0-A 不要、後続 PLAN で A 化)
-├── tests/                                        # A (vitest、*.test.ts)
+├── dev/tests/                                        # A (vitest、*.test.ts)
 ├── package.json                                  # A (Node 依存 + scripts)
 ├── tsconfig.json                                 # A (strict)
-├── scripts/                                        # A (薄い OS entrypoint + installer のみ。core logic 不可 / ADR-001 / repository-structure.md §1)
+├── dev/scripts/                                        # A (薄い OS entrypoint + installer のみ。core logic 不可 / ADR-001 / repository-structure.md §1)
 │   ├── ut-tdd                                    # A (POSIX / Git Bash)
 │   ├── ut-tdd.ps1                                # A (Windows PowerShell entrypoint)
 │   ├── install-hooks.sh                          # A
@@ -2513,7 +2511,7 @@ CODEOWNERS は静的 path owner のため、level に応じた動的注入は実
     └── *.yaml                                    # G
 ```
 
-> **scripts/ 整流 (ADR-001)**: `plan lint` / `vmodel lint` / `doctor` / `gate` / escalation / failure log の各機能は個別 `.sh` ではなく compiled `ut-tdd` の**サブコマンド** (TS core、§7.1) として実装する。`scripts/` には OS entrypoint (`ut-tdd` / `ut-tdd.ps1`) と installer / 一回限り ops のみを置く。TS 依存・config は **root の `package.json` / `tsconfig.json` に集約**し、`scripts/` 配下に重複させない (repository-structure.md §8)。
+> **dev/scripts/ 整流 (ADR-001)**: `plan lint` / `vmodel lint` / `doctor` / `gate` / escalation / failure log の各機能は個別 `.sh` ではなく compiled `ut-tdd` の**サブコマンド** (TS core、§7.1) として実装する。`dev/scripts/` には OS entrypoint (`ut-tdd` / `ut-tdd.ps1`) と installer / 一回限り ops のみを置く。TS 依存・config は **root の `package.json` / `tsconfig.json` に集約**し、`dev/scripts/` 配下に重複させない (repository-structure.md §8)。
 
 ## 9.2 受入条件 (構造)
 
@@ -2542,11 +2540,11 @@ CODEOWNERS は静的 path owner のため、level に応じた動的注入は実
 | 3 | `.gitignore` に §8.4 エントリ | bash: `grep -q 'failure_log.jsonl' .gitignore && grep -q 'escalation_state.json' .gitignore && grep -q '.ut-tdd/cache/\\*' .gitignore && grep -q '!.ut-tdd/cache/.gitkeep' .gitignore` / PowerShell: `Select-String` で同等確認 |
 | 4 | `.pre-commit-config.yaml` 配備 + 動作 | **`pre-commit run --all-files`** exit 0 (gitleaks / commitlint format / 軽量 lint パス) — R-I9 |
 | 5 | `commitlint.config.js` 配備 | `npx --no-install commitlint --help` exit 0 |
-| 6 | `scripts/ut-tdd*` 配備 + 動作 | bash: `bash scripts/ut-tdd --help && bash scripts/ut-tdd setup --dry-run && bash scripts/ut-tdd status --json` / PowerShell: `powershell -NoProfile -ExecutionPolicy Bypass -Command "& { & ./scripts/ut-tdd.ps1 --help; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; & ./scripts/ut-tdd.ps1 setup --dry-run; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; & ./scripts/ut-tdd.ps1 status --json; exit $LASTEXITCODE }"` がどちらも exit 0 |
+| 6 | `dev/scripts/ut-tdd*` 配備 + 動作 | bash: `bash dev/scripts/ut-tdd --help && bash dev/scripts/ut-tdd setup --dry-run && bash dev/scripts/ut-tdd status --json` / PowerShell: `powershell -NoProfile -ExecutionPolicy Bypass -Command "& { & ./dev/scripts/ut-tdd.ps1 --help; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; & ./dev/scripts/ut-tdd.ps1 setup --dry-run; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; & ./dev/scripts/ut-tdd.ps1 status --json; exit $LASTEXITCODE }"` がどちらも exit 0 |
 | 7 | `package.json` 配備 | `test -f package.json && grep -q '"zod"' package.json` exit 0 |
 | 8 | Node 依存導入 | `npm ci` exit 0 |
-| 9 | 実行権限 / Windows shim 確認 | bash: `[ -x scripts/ut-tdd ] && [ -x scripts/install-hooks.sh ]` / PowerShell: `powershell -NoProfile -Command "& { if (!(Test-Path ./scripts/ut-tdd.ps1) -or !(Test-Path ./scripts/install-hooks.ps1)) { exit 1 } }"` がどちらも exit 0 |
-| 10 | hook install 実行 | bash: `bash scripts/install-hooks.sh` / PowerShell: `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/install-hooks.ps1` がどちらも exit 0 |
+| 9 | 実行権限 / Windows shim 確認 | bash: `[ -x dev/scripts/ut-tdd ] && [ -x dev/scripts/install-hooks.sh ]` / PowerShell: `powershell -NoProfile -Command "& { if (!(Test-Path ./dev/scripts/ut-tdd.ps1) -or !(Test-Path ./dev/scripts/install-hooks.ps1)) { exit 1 } }"` がどちらも exit 0 |
+| 10 | hook install 実行 | bash: `bash dev/scripts/install-hooks.sh` / PowerShell: `powershell -NoProfile -ExecutionPolicy Bypass -File dev/scripts/install-hooks.ps1` がどちらも exit 0 |
 | 11 | gitleaks binary が pre-commit 経由で動作 | **`pre-commit run gitleaks --all-files`** exit 0 — R-I9 |
 
 ### Phase 0-A 完了基準

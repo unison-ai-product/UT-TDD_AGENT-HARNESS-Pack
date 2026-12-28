@@ -18,7 +18,7 @@ import { removeTestTree } from "./support/temp-tree.ts";
 const snapshotRoot = process.cwd();
 const cliPath = join(snapshotRoot, "src", "cli.ts");
 const preloadUrl = pathToFileURL(
-  join(snapshotRoot, "tests", "support", "gate-evidence-diagnostics-preload.mjs"),
+  join(snapshotRoot, "dev/tests", "support", "gate-evidence-diagnostics-preload.mjs"),
 ).href;
 const evidenceRelative = ".ut-tdd/gate_runs";
 const malformedBytes = '{"fixture":"UT1490_MALFORMED_JSON_SENTINEL"\n';

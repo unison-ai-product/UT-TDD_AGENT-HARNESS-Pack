@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const injected = vi.hoisted(() => ({
   timeoutOn: "" as string,
   failOn: "" as string,
+  /** 指定すると path 単体の ls-tree は「無い」と答え、旧配置を探す一覧の ls-tree だけがこの失敗になる。 */
+  movedLookup: "" as "" | "timeout" | "fail",
   calls: [] as { sub: string; timeout: unknown }[],
 }));
 
@@ -19,6 +21,13 @@ vi.mock("node:child_process", async (importOriginal) => {
       if (sub === injected.failOn) throw Object.assign(new Error("git failed"), { status: 128 });
       if (sub === injected.timeoutOn) {
         throw Object.assign(new Error("spawnSync git ETIMEDOUT"), { code: "ETIMEDOUT" });
+      }
+      if (sub === "ls-tree" && injected.movedLookup !== "") {
+        const specs = commandArgs.slice(commandArgs.indexOf("--") + 1);
+        if (specs.length === 1) return "";
+        throw injected.movedLookup === "timeout"
+          ? Object.assign(new Error("spawnSync git ETIMEDOUT"), { code: "ETIMEDOUT" })
+          : Object.assign(new Error("git failed"), { status: 128 });
       }
       if (sub === "merge-base") return "abc123\n";
       if (sub === "ls-tree") return "some/path\n";
@@ -46,6 +55,7 @@ const ROOT = "C:/nonexistent-repo-root-2191";
 afterEach(() => {
   injected.timeoutOn = "";
   injected.failOn = "";
+  injected.movedLookup = "";
   injected.calls = [];
 });
 
@@ -105,5 +115,16 @@ describe("lint adapter git timeout (U-RVMG-2191)", () => {
     injected.failOn = "merge-base";
     expect(loadPreviousCodeSizeBaseline(ROOT)).toEqual({ kind: "unreadable" });
     expect(loadPreviousDocSplitBaseline(ROOT)).toEqual({ kind: "unreadable" });
+  });
+
+  it("旧配置を探す ls-tree の timeout と失敗を「基準なし」と扱わない (#2876)", () => {
+    const previous = [loadPreviousCodeSizeBaseline, loadPreviousDocSplitBaseline];
+    injected.movedLookup = "timeout";
+    for (const load of previous) expect(() => load(ROOT)).toThrow("git_timeout:ls_tree");
+    const lookups = injected.calls.filter((call) => call.sub === "ls-tree");
+    expect(lookups).toHaveLength(4);
+    for (const call of lookups) expect(call.timeout).toBe(60_000);
+    injected.movedLookup = "fail";
+    for (const load of previous) expect(load(ROOT)).toEqual({ kind: "unreadable" });
   });
 });

@@ -1,7 +1,5 @@
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
-import { parse as parseYaml } from "yaml";
-import { teamDefinitionSchema } from "../schema/team.ts";
 import { readRegularFileSync } from "../shared/fs.ts";
 import {
   AUTHORING_TEMPLATE_ARTIFACT_PATHS,
@@ -51,8 +49,6 @@ export function inspectPackAuthoringEntries(
       const text = decoder.decode(entry.content);
       if (text.includes("\r")) errors.push(`line-ending:${path}`);
       if (path === "docs/templates/state/vmodel.json") JSON.parse(text);
-      if (path === "docs/templates/team/example-review-team.yaml")
-        teamDefinitionSchema.parse(parseYaml(text));
     } catch {
       errors.push(`parse:${path}`);
     }

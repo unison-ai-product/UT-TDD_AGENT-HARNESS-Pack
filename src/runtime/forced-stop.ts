@@ -2,8 +2,8 @@
  * forced-stop — ユーザー強制停止 (ESC/Ctrl+C/Stop) の推定検出 + フィードバックログ +
  * 意味解析 seam (Haiku) + Recovery 起票提示。**fail-OPEN** (session-log と同方針)。
  *
- * 設計 (①): docs/design/harness/L6-function-design/forced-stop-feedback.md (PLAN-L6-04 add-design)。
- * テスト設計 (③): docs/test-design/harness/L7-unit-test-design.md §1.6 U-FSF-001〜005。
+ * 設計 (①): dev/docs/design/harness/L6-function-design/forced-stop-feedback.md (PLAN-L6-04 add-design)。
+ * テスト設計 (③): dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md §1.6 U-FSF-001〜005。
  * PLAN: PLAN-L7-02-forced-stop-feedback (add-impl)。土台: session-log.ts。
  *
  * 責務分離 (PO 確定): hook は dumb に検出+生記録のみ (本ファイルの detect/record)。

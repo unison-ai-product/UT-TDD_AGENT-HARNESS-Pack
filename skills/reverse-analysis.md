@@ -81,7 +81,7 @@ missing pair artifacts.
 
 ## Reverse Issue
 
-Record the Reverse type, scope, current phase, and evidence links in the Issue. Use the Reverse process and its phase conditions in `docs/process/modes/reverse.md`.
+Record the Reverse type, scope, current phase, and evidence links in the Issue. Use the Reverse process and its phase conditions in `dev/docs/process/modes/reverse.md`.
 
 ## Test-design symmetry rule (reverse.md §2.1)
 

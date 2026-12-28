@@ -1,4 +1,4 @@
-> **正本化中** (PLAN-RECOVERY-10、2026-07-08)。docs/process は forward/modes/gates の運用正本。規範変更は concept/requirements (上位正本) 先行または同一 recovery の fullback で反映する。
+> **正本化中** (PLAN-RECOVERY-10、2026-07-08)。dev/docs/process は forward/modes/gates の運用正本。規範変更は concept/requirements (上位正本) 先行または同一 recovery の fullback で反映する。
 
 # Verify Mode
 

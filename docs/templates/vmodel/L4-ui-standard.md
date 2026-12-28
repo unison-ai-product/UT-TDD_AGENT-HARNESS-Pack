@@ -8,8 +8,8 @@ source_entries:
     sha256: "sha256:f1930223aec6e52f065c442de60f59a2835fa89d29e17506303fa7b6fb422bdc"
   - zip_entry: "vmodel-docgen-clean/templates/41_表示名・翻訳カタログ.yaml"
     sha256: "sha256:3b2d23bf340818e040f942c4d4759d19b15c4db1919b55d37b97179a62ff96a8"
-disposition_target: "docs/design/harness/L4-basic-design/ui-standard.md"
-pair_artifact: docs/test-design/harness/L7-release-consumer-dev-start-test-design.md
+disposition_target: "dev/docs/design/harness/L4-basic-design/ui-standard.md"
+pair_artifact: dev/docs/test-design/harness/L7-unit/L7-release-consumer-dev-start-test-design.md
 issue: <Issue 番号>
 ---
 

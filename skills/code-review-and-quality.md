@@ -50,12 +50,12 @@ Combined review procedure that integrates W-gate test-perspective quality checks
 with standard code review, satisfying FR-L1-21 (cross-agent review evidence) and
 the quality requirements of FR-L1-03 (descent obligations) and FR-L1-18 (cross-
 detection aggregation). Use when a PLAN spans both an implementation layer (L7)
-and a test design layer (L6/L8), or when a Retrofit/Refactor PLAN must prove
+and a test design layer (L6/L9), or when a Retrofit/Refactor PLAN must prove
 quality is not regressed.
 
 ## When to load this skill
 
-- A PLAN covers implementation (L7) and test design (L6/L8) in a single scope.
+- A PLAN covers both L7 code and test design (L6/L9) in a single scope.
 - A Retrofit PLAN must pass a quality bar before accept.
 - A W-gate (W1-W10) pair is being closed and review evidence is required.
 - `ut-tdd review --uncommitted` reports a test-design obligation gap.
@@ -67,8 +67,8 @@ Each W-gate pair (design doc <-> test or verification artifact) must satisfy:
 | W-gate | Design side | Test side | Accept condition |
 |--------|-------------|-----------|-----------------|
 | W3 | L6 test-design doc | Vitest unit test file | All test IDs in L6 doc have matching test assertions; no `.skip` without rationale |
-| W5 | L5 basic design | L8 integration test design | L8 doc exists at `docs/test-design/`; test IDs cross-reference L5 sections |
-| W7 | L4 basic design | L9 system test design | L9 doc exists; acceptance criteria are testable |
+| W5 | L5 detailed design | L9 integration test design | L9 doc exists at `docs/test-design/`; test IDs cross-reference L5 sections |
+| W7 | L4 basic design | L10 system test design | L10 doc exists; acceptance criteria are testable |
 | W10 | L3 functional spec | Curated test suite entry | Curation record in `.ut-tdd/` or `docs/test-design/` |
 
 A W-gate is not closed by coverage count alone. Read the test-design doc body
@@ -106,7 +106,7 @@ Confirm the full V-model sibling set for every changed module:
 
 **Step 4 — Retrograde quality check (Refactor/Retrofit only):**
 
-Run `ut-tdd metrics skill` or review the git diff for:
+Review the git diff and run the targeted tests for:
 - No reduction in Vitest assertion count without PLAN rationale.
 - No removal of an existing test-design doc section.
 - Biome rule suppressions not increased beyond the pre-change count.

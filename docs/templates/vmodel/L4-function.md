@@ -6,8 +6,8 @@ source_id: [ZIP-DOC-004]
 source_entries:
   - zip_entry: "vmodel-docgen-clean/templates/04_基本設計書.yaml"
     sha256: "sha256:08e051b946f099feaf0aa2d83844a376478e7ba56f3362b00c2648f99da83873"
-disposition_target: "docs/design/harness/L4-basic-design/function.md"
-pair_artifact: docs/test-design/harness/L7-release-consumer-dev-start-test-design.md
+disposition_target: "dev/docs/design/harness/L4-basic-design/function.md"
+pair_artifact: dev/docs/test-design/harness/L7-unit/L7-release-consumer-dev-start-test-design.md
 issue: <Issue 番号>
 ---
 

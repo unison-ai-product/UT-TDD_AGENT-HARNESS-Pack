@@ -208,7 +208,7 @@ describe("HGIT-006 runtime Git environment regression", () => {
         "ls-files",
         "-s",
         "--",
-        "docs/governance/vmodel-source-manifest.md",
+        "dev/docs/governance/vmodel-source-manifest.md",
       ]),
     ).toBe("read");
     expect(classifyHookGitCommand(["-c", "core.pager=malicious", "status", "--porcelain"])).toBe(

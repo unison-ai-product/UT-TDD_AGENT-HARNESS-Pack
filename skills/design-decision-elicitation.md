@@ -18,7 +18,7 @@ decision_points:
   - when: "PO へ質問を出そうとしている"
     choose: "設計判断 (trade-off が実在する方式選択 / spec 未確定点) のみ、共通フォーマットで聞く"
     over: "進捗確認・実行許可・自力で確定できる事実を質問にする"
-    because: "可逆作業は進めるのが原則で、質問はブロッキングな設計判断に限る (docs/governance/design-decision-elicitation.md)"
+    because: "可逆作業は進めるのが原則で、質問はブロッキングな設計判断に限る (dev/docs/governance/design-decision-elicitation.md)"
   - when: "Claude の対話セッションで設計判断を聞く"
     choose: "AskUserQuestion を使い、推奨案を先頭 + (推奨)、各選択肢に trade-off の description を付ける"
     over: "ラベルだけの選択肢や推奨なしの列挙を出す"
@@ -40,7 +40,7 @@ decision_points:
 # design decision elicitation
 
 PO への設計判断の聞き方を固定する skill。正本フォーマットは
-`docs/governance/design-decision-elicitation.md`。
+`dev/docs/governance/design-decision-elicitation.md`。
 
 ## 使いどころ
 

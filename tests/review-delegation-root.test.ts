@@ -14,6 +14,7 @@ import {
   executeLiveReviewDelegation,
   resolveLiveReviewDelegationEntrypoint,
 } from "../src/cli/review-live.ts";
+import { withReviewHome } from "./support/review-home-fixture.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 const originalClaudeBin = process.env.UT_TDD_CLAUDE_BIN;
@@ -244,7 +245,7 @@ describe("review delegation repository-root custody", () => {
       process.env.UT_TDD_CLAUDE_BIN = claudeBin;
       const head = git(root, ["rev-parse", "HEAD"]);
       const result = executeLiveReviewDelegation({
-        repoRoot: join(root, "nested", "task"),
+        repoRoot: withReviewHome(join(root, "nested", "task")),
         provider: "claude",
         cliPath: resolve(process.cwd(), "src", "cli.ts"),
         args: [

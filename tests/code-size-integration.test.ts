@@ -21,11 +21,14 @@ import {
   parseCodeSizeBaseline,
 } from "../src/lint/code-size.ts";
 import { checkCodeSize } from "../src/lint/code-size-inputs.ts";
+import { logicalRootDirs, toLogicalPath } from "../src/shared/logical-roots.ts";
 import { heavyAfterAll, heavyBeforeAll } from "./support/hook-bounds.ts";
+import { c1GovJson, placed } from "./support/placed-repo-path.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
-const BASELINE_PATH = "docs/governance/code-size-baseline.json";
+// 印の無い fixture repo が読む移動前の名前。実 repo の baseline は placed() で実在する 1 か所を引く (#2868)。
+const BASELINE_PATH = c1GovJson("code-size-baseline");
 const SRC_LINES = 500;
 const TESTS_LINES = 500;
 const FUNCTION_LINES = 120;
@@ -78,15 +81,23 @@ function countTargetFiles(directory: string, inTests = false): number {
   return count;
 }
 
-/** Copies the live src/tests/baseline into a git repository whose origin/main is its HEAD. */
+/** baseline の行の区分 (src / tests)。key が旧・新どちらの配置でも論理名で決める (#2868)。 */
+const rowRoot = (path: string): string => toLogicalPath(path, true).split("/")[0] ?? "";
+
+/**
+ * Copies the live src/tests/baseline into a git repository whose origin/main is its HEAD.
+ * 本体の印 (package.json) も写し、旧・新どちらの配置でも本体と同じ読み方をさせる。
+ */
 function copyLiveCode(label: string): string {
   const root = join(scratchRoot, label);
   mkdirSync(root, { recursive: true });
   cpSync(join(authorRoot, "src"), join(root, "src"), { recursive: true });
-  cpSync(join(authorRoot, "tests"), join(root, "tests"), { recursive: true });
-  mkdirSync(dirname(join(root, BASELINE_PATH)), { recursive: true });
-  if (existsSync(join(authorRoot, BASELINE_PATH))) {
-    cpSync(join(authorRoot, BASELINE_PATH), join(root, BASELINE_PATH));
+  for (const file of ["package.json", placed(BASELINE_PATH)]) {
+    mkdirSync(dirname(join(root, file)), { recursive: true });
+    cpSync(join(authorRoot, file), join(root, file));
+  }
+  for (const testsRoot of logicalRootDirs(authorRoot, "tests")) {
+    cpSync(join(authorRoot, testsRoot), join(root, testsRoot), { recursive: true });
   }
   initializeGit(root);
   commitAll(root, "copy the live code and code-size baseline");
@@ -114,9 +125,9 @@ function appendLine(root: string, path: string): () => void {
   return () => writeFileSync(absolutePath, original);
 }
 
-function largestRow(prefix: string): string {
+function largestRow(kind: "src" | "tests"): string {
   const rows = Object.entries(liveBaseline ?? {}).filter(
-    ([path, value]) => path.startsWith(prefix) && value.lines !== null,
+    ([path, value]) => rowRoot(path) === kind && value.lines !== null,
   );
   rows.sort((left, right) => (right[1].lines ?? 0) - (left[1].lines ?? 0));
   return rows[0]?.[0] ?? "";
@@ -179,7 +190,7 @@ function stateMtimes(root: string): Map<string, number> {
 heavyBeforeAll(["git", 240000], () => {
   authorRoot = process.cwd();
   scratchRoot = mkdtempSync(join(tmpdir(), "code-size-integration-"));
-  const liveBaselinePath = join(authorRoot, BASELINE_PATH);
+  const liveBaselinePath = join(authorRoot, placed(BASELINE_PATH));
   if (existsSync(liveBaselinePath)) {
     liveBaseline = parseCodeSizeBaseline(readFileSync(liveBaselinePath, "utf8"));
   }
@@ -194,7 +205,7 @@ heavyAfterAll("teardown", () => {
 
 describe("code-size live repository and CLI integration candidates", () => {
   it("U-CODESIZE-016: has a parseable live code-size baseline", () => {
-    expect(existsSync(join(authorRoot, BASELINE_PATH))).toBe(true);
+    expect(existsSync(join(authorRoot, placed(BASELINE_PATH)))).toBe(true);
     expect(liveBaseline).not.toBeNull();
   });
 
@@ -202,10 +213,10 @@ describe("code-size live repository and CLI integration candidates", () => {
     expect(liveBaseline).not.toBeNull();
     for (const [path, expected] of Object.entries(liveBaseline ?? {})) {
       const measured = measureCodeFile({
-        path,
+        path: toLogicalPath(path, true),
         text: readFileSync(join(authorRoot, path), "utf8"),
       });
-      const limit = path.startsWith("tests/") ? TESTS_LINES : SRC_LINES;
+      const limit = rowRoot(path) === "tests" ? TESTS_LINES : SRC_LINES;
       expect.soft(expected, path).toEqual({
         lines: measured.lines > limit ? measured.lines : null,
         functionExcess: measured.functionExcess ? measured.functionExcess : null,
@@ -216,7 +227,11 @@ describe("code-size live repository and CLI integration candidates", () => {
   it("U-CODESIZE-016: accepts the live repository and reports the live summary", () => {
     const result = checkCodeSize(authorRoot);
     const checked =
-      countTargetFiles(join(authorRoot, "src")) + countTargetFiles(join(authorRoot, "tests"), true);
+      countTargetFiles(join(authorRoot, "src")) +
+      logicalRootDirs(authorRoot, "tests").reduce(
+        (sum, testsRoot) => sum + countTargetFiles(join(authorRoot, testsRoot), true),
+        0,
+      );
     expect(result.ok).toBe(true);
     expect
       .soft(result.messages)
@@ -226,7 +241,7 @@ describe("code-size live repository and CLI integration candidates", () => {
   });
 
   it("U-CODESIZE-016: rejects one appended line in the largest baseline src file", () => {
-    const largestSrc = largestRow("src/");
+    const largestSrc = largestRow("src");
     expect(largestSrc).not.toBe("");
     const result = withMutation(
       (root) => appendLine(root, largestSrc),
@@ -238,7 +253,7 @@ describe("code-size live repository and CLI integration candidates", () => {
   });
 
   it("U-CODESIZE-016: rejects one appended line in the largest baseline tests file", () => {
-    const largestTests = largestRow("tests/");
+    const largestTests = largestRow("tests");
     expect(largestTests).not.toBe("");
     const result = withMutation(
       (root) => appendLine(root, largestTests),
@@ -312,7 +327,7 @@ describe("code-size live repository and CLI integration candidates", () => {
         .filter(Boolean)
         .map((line) => line.slice(3))
         .sort(),
-    ).toEqual(["docs/governance/code-size-baseline.json", "src/a.ts"]);
+    ).toEqual([BASELINE_PATH, "src/a.ts"]);
 
     const dry = createSyncFixture(
       "sync-dry",

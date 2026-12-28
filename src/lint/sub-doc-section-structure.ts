@@ -9,10 +9,10 @@
  *
  * 純関数 (analyzeSubDocSectionStructure) + I/O loader (loadSubDocSectionStructureInput) を分離。
  */
-import { type Dirent, readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
-import { resolveVModelRoots } from "../shared/design-root.ts";
+import { listVModelDocPaths, resolveVModelRoots } from "../shared/design-root.ts";
 
 /**
  * 要件 §G.6.1 の L4 標準成果物 必須 § (h2 の §名称)。document-system-map §1b の IPA grounding と対。
@@ -106,40 +106,19 @@ export function extractPlanSections(content: string): {
 
 export function loadSubDocSectionStructureInput(repoRoot: string): SubDocSectionStructureInput {
   const plans: SubDocSectionPlan[] = [];
-  const designRoot = join(repoRoot, resolveVModelRoots(repoRoot).designRoot);
-  const files = markdownFiles(designRoot);
-  for (const path of files) {
-    const content = readFileSync(path, "utf8");
+  for (const path of listVModelDocPaths(repoRoot, resolveVModelRoots(repoRoot).designRoot)) {
+    const content = readFileSync(join(repoRoot, path), "utf8");
     const { fm, h2 } = extractPlanSections(content);
     const subDoc = typeof fm.sub_doc === "string" ? fm.sub_doc : "";
     if (!Object.hasOwn(STANDARD_DELIVERABLE_SECTIONS, subDoc)) continue;
     plans.push({
-      planId: relative(repoRoot, path).replaceAll("\\", "/"),
+      planId: path,
       subDoc,
       status: typeof fm.status === "string" ? fm.status : "draft",
       h2,
     });
   }
   return { plans, requiredSections: STANDARD_DELIVERABLE_SECTIONS };
-}
-
-function markdownFiles(root: string): string[] {
-  let entries: Dirent[];
-  try {
-    entries = readdirSync(root, { withFileTypes: true });
-  } catch (error) {
-    if (error !== null && typeof error === "object" && "code" in error && error.code === "ENOENT") {
-      return [];
-    }
-    throw error;
-  }
-  return entries
-    .flatMap((entry) => {
-      const path = join(root, entry.name);
-      if (entry.isDirectory()) return markdownFiles(path);
-      return entry.isFile() && entry.name.endsWith(".md") ? [path] : [];
-    })
-    .sort();
 }
 
 export function subDocSectionStructureMessages(r: SubDocSectionStructureResult): string[] {

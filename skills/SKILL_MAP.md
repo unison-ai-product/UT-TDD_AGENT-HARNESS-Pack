@@ -11,11 +11,11 @@ applies_to:
 
 # SKILL_MAP
 
-Catalog index for `skills/`. This is an index, not a skill body — read an
+Catalog index for `product/parts/skills/`. This is an index, not a skill body — read an
 individual pack only when its trigger is active. Do not load every pack at once;
 each costs context.
 
-Deliberately outside this index: `skills/review-checklist.yaml` is a gate
+Deliberately outside this index: `product/parts/skills/review-checklist.yaml` is a gate
 checklist **data asset** (single-runtime judgment-gate review evidence SSoT),
 not a workflow skill body. It is excluded from skill scoring/injection by
 `shouldScoreSkillAsset` (src/skill-scoring/scoring.ts, PLAN-L7-277 N-1) and is
@@ -60,7 +60,7 @@ packs for the current task.
 | Estimation / effort | estimation |
 | Discovery / PoC | poc |
 | Tech-debt ledger | debt-register |
-| Subagent / team design | agent-design, agent-teams |
+| Subagent / team design | agent-design |
 | Cost-aware delegation | agent-cost-design |
 | LLM call / RAG / agent routing in a feature | llm-agent-routing |
 | Context injection / budget | context-engineering |
@@ -69,7 +69,7 @@ packs for the current task.
 | Telemetry / harness.db observability | harness-observability |
 | Incident / runbook | incident-runbook |
 | Deprecation / cutover | deprecation-cutover |
-| Browser / screen (L10) verification | browser-testing-and-screen-verification |
+| Browser / screen (L11) verification | browser-testing-and-screen-verification |
 | Git / Conventional Commits / CI | git |
 | PR を出す直前の自己検査 (merge 条件 / blocker / 偽の Red / 旧記述の残り。#1037 までの一時規律) | pr-preflight |
 | Doc maintenance (README / runbook prose) | documentation |
@@ -123,7 +123,7 @@ worked example of an `agentdocs`-generated, role-scoped implementation digest
 for the zip's sample "TeamFlow" product. Read one when you need to see what a
 complete role-scoped context digest looks like, not for TeamFlow-specific
 facts. The 5 review-record examples (`RV-001`..`RV-005`) live under
-`docs/templates/vmodel/review-examples/` (not `skills/`, not scored) as worked
+`product/parts/templates/review-examples/` (not `product/parts/skills/`, not scored) as worked
 examples of the [[adversarial-review]] attacker/defender packet format.
 
 ## Domain / project skills (indexed by category + metadata)

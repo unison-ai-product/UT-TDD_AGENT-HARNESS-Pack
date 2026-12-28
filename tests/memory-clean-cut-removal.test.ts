@@ -4,17 +4,20 @@ import ts from "typescript";
 import { describe, expect, it } from "vitest";
 import { analyzeTestRepositoryIsolation } from "../src/doctor/analyze-test-repository-isolation.ts";
 import { REPOSITORY_READ_CONTRACTS } from "../src/doctor/test-repository-isolation.ts";
-import { analyzeOracleTestTrace, loadOracleTestTraceInput } from "../src/lint/oracle-test-trace.ts";
+import {
+  analyzeOracleTestTrace,
+  loadOracleTestTraceInput,
+} from "../src/lint/oracle-test-trace.ts";
 
 // PLAN-L6-104 §5 PR-1 / L7-memory-clean-cut-replacement-test-design §4.2。
 // 削除対象の名前は実行時に組み立てる (本 file 自身が U-MEMCUT-016 の「出現 0」に数えられないため)。
 const MODULE_STEM = ["project-memory", "migration"].join("-");
 const MODULE_PATH = `src/runtime/${MODULE_STEM}.ts`;
-const TEST_PATH = `tests/${MODULE_STEM}.test.ts`;
+const TEST_PATH = `dev/tests/${MODULE_STEM}.test.ts`;
 const SYMBOL = ["ProjectMemory", "Migration"].join("");
 const WITHDRAWN_PREFIXES = ["U-PMEM" + "INV-", "U-PMEM" + "QUAR-"];
-const PRODUCTION_ROOTS = ["src", "scripts", ".claude/hooks"];
-const OCCURRENCE_ROOTS = ["src", "tests", "scripts"];
+const PRODUCTION_ROOTS = ["src", "dev/scripts", ".claude/hooks"];
+const OCCURRENCE_ROOTS = ["src", "dev/tests", "dev/scripts"];
 const INHERITED_TEST_LABELS = [
   "U-MEMWAKE-001",
   "U-MEMWAKE-002",
@@ -39,9 +42,9 @@ const INHERITED_TEST_LABELS = [
 const INHERITED = [
   "src/runtime/project-memory-root.ts",
   "src/runtime/claude-provider-envelope.ts",
-  "tests/project-memory-root.test.ts",
-  "tests/project-memory-pack-parity.test.ts",
-  "tests/claude-memory-wake.test.ts",
+  "dev/tests/project-memory-root.test.ts",
+  "dev/tests/project-memory-pack-parity.test.ts",
+  "dev/tests/claude-memory-wake.test.ts",
 ];
 
 const root = process.cwd();
@@ -93,7 +96,7 @@ describe("memory clean-cut PR-1: migration removal (U-MEMCUT-012..016)", () => {
   });
 
   it("U-MEMCUT-013: CONTRACT_ROWS no longer carries the deleted test, and a kept row would be stale", () => {
-    const files = walkTs(join(root, "tests")).map((p) => ({
+    const files = walkTs(join(root, "dev/tests")).map((p) => ({
       path: relative(root, p).replaceAll("\\", "/"),
       source: readFileSync(p, "utf8"),
     }));
@@ -146,7 +149,7 @@ describe("memory clean-cut PR-1: migration removal (U-MEMCUT-012..016)", () => {
     const inheritedLabels = [
       ...new Set(
         inherited
-          .filter((f) => f.path.startsWith("tests/"))
+          .filter((f) => f.path.startsWith("dev/tests/"))
           .flatMap((f) => [...f.source.matchAll(/\b(U-[A-Z]+-\d{3})\b/g)].map((m) => m[1])),
       ),
     ].sort();

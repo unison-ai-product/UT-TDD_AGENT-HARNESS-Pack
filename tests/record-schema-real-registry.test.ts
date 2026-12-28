@@ -8,7 +8,7 @@ import {
 } from "./support/record-schema-compat-fixture.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
-const registryPath = "docs/governance/record-schema-registry.json";
+const registryPath = "dev/docs/governance/record-schema-registry.json";
 const root = headSnapshotRoot();
 
 function readRealRegistry(): SchemaRegistry {

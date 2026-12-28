@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { logicalDocFile } from "../shared/logical-scan.ts";
 import {
   analyzeForwardFreezeContracts,
   analyzePairFreeze,
@@ -24,14 +25,16 @@ export function checkRoadmap(repoRoot: string): { messages: string[]; ok: boolea
     return { messages: ["roadmap - violation: repo root could not be read"], ok: false };
   }
   try {
-    const upgradeSchedulePath = join(repoRoot, "docs", "governance", "vmodel-upgrade-schedule.md");
-    if (!existsSync(upgradeSchedulePath)) {
+    const schedule = logicalDocFile(repoRoot, "dev/docs/governance/vmodel-upgrade-schedule.md");
+    if (schedule === null) {
       return {
         messages: ["roadmap - violation: active upgrade schedule authoring source is missing"],
         ok: false,
       };
     }
-    const activeUpgradeFrontier = parseUpgradeFrontier(readFileSync(upgradeSchedulePath, "utf8"));
+    const activeUpgradeFrontier = parseUpgradeFrontier(
+      readFileSync(join(repoRoot, schedule), "utf8"),
+    );
     const upgradeViolations = upgradeFrontierViolations(activeUpgradeFrontier);
     return {
       messages: [upgradeFrontierMessage(activeUpgradeFrontier), ...upgradeViolations],

@@ -1604,7 +1604,7 @@ describe("github-ci-policy lint", () => {
 });
 
 // Issue #472 S1-c (PLAN-L7-522 §5.3 slice S1-c): source CI から setup-bun を撤去する。
-// CANDIDATE-U-PACKBUN-005 (docs/test-design/harness/L7-pack-consumer-bun-path-removal-test-design.md):
+// CANDIDATE-U-PACKBUN-005 (dev/docs/test-design/harness/L7-unit/L7-pack-consumer-bun-path-removal-test-design.md):
 // 実 source workflow (`.github/workflows/harness-check.yml`) の各 job step から
 // `oven-sh/setup-bun` 到達と bun/bunx 実行子への trace が 0 件であることを構造的に検査する。
 describe("Issue #472 S1-c: source CI Bun removal", () => {
@@ -1640,7 +1640,7 @@ describe("U-OIDBASE-013: Issue #1099 必須PR baseline ratchet", () => {
     };
     const job = workflow.jobs["harness-check-pr-discipline"];
     const ratchetSteps = (job.steps ?? []).filter((step) =>
-      step.run?.includes("scripts/oracle-baseline-ratchet.mjs"),
+      step.run?.includes("dev/scripts/oracle-baseline-ratchet.mjs"),
     );
     // 足場ではこのassertionがRed。存在しないscriptの実行失敗をRedと数えない。
     expect(ratchetSteps).toHaveLength(1);
@@ -1662,7 +1662,7 @@ describe("U-OIDBASE-013: Issue #1099 必須PR baseline ratchet", () => {
       .split(/\r?\n/)
       .filter((line) => !/^\s*(?:#|\/\/)/.test(line))
       .join("\n");
-    expect(executableRun.trim()).toBe("node scripts/oracle-baseline-ratchet.mjs");
+    expect(executableRun.trim()).toBe("node dev/scripts/oracle-baseline-ratchet.mjs");
     const binding = JSON.stringify(step);
     expect(binding).toContain("$" + "{{ github.event_name }}");
     expect(binding).toContain("$" + "{{ github.sha }}");

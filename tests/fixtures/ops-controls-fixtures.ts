@@ -1,5 +1,5 @@
 // consumer 向け本番運用の統制 (#1725) の Red テストが共有する fixture。
-// テスト設計 §2 (docs/test-design/harness/L7-consumer-operations-controls-test-design.md)。
+// テスト設計 §2 (dev/docs/test-design/harness/L7-unit/L7-consumer-operations-controls-test-design.md)。
 import type {
   ControlRecord,
   LogProfile,

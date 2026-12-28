@@ -28,9 +28,9 @@ import {
   writeRecord,
 } from "./support/record-schema-update-gate-setup-harness.ts";
 
-// L7: docs/test-design/harness/L7-record-schema-update-gate-test-design.md (#481)。
+// L7: dev/docs/test-design/harness/L7-unit/L7-record-schema-update-gate-test-design.md (#481)。
 // setup 経路の oracle (006〜010、014〜016)。Green candidate。
-// 配線 (install / runner) は tests/support/record-schema-update-gate-setup-harness.ts。
+// 配線 (install / runner) は dev/tests/support/record-schema-update-gate-setup-harness.ts。
 // Red が前提にする seam (Green が用意する): `recordSchema: { registry, roots }` の注入 (L7 §2)、
 // barrier `checkRecordSchema` / `publishRecordSchemaSnapshot`、`platform: "linux" | "win32"` (L6 §12、r4)。
 

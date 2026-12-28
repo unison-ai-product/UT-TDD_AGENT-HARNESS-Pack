@@ -1,4 +1,5 @@
-import { satisfies, valid, validRange } from "semver";
+import { withoutHookCompat } from "../git/logical-root-placement.ts";
+import { PRODUCTION_ROW_IDS, TARGET_PLACEMENT_ROWS } from "../schema/file-placement.ts";
 import {
   AUTHORING_TEMPLATE_ARTIFACT_PATHS,
   AUTHORING_TEMPLATE_INVENTORY,
@@ -8,12 +9,12 @@ import {
   validateAuthoringTemplateInventory,
 } from "./authoring-template-inventory.ts";
 import { CLEAN_ALLOW_FILES } from "./clean-allow-files.ts";
-import {
-  type ConsumerNodeRuntimeReadinessInput,
-  type ConsumerRuntimeDenyReason,
-  validateConsumerReadiness,
-} from "./consumer-node-runtime.ts";
+import { DEFAULT_PACK_REPO } from "./distribution-constants.ts";
+import { createPackSourceMappingResolver } from "./pack-build-inputs.ts";
 import { COMMON_FILES } from "./templates.ts";
+
+export type { ConsumerReadinessPlan } from "./build-consumer-readiness-plan.ts";
+export { buildConsumerReadinessPlan } from "./build-consumer-readiness-plan.ts";
 
 export interface CleanDistributionPlan {
   ok: boolean;
@@ -38,35 +39,6 @@ export interface CleanDistributionPlan {
   };
 }
 
-export interface ConsumerReadinessPlan {
-  ok: boolean;
-  checks: { name: string; ok: boolean; message: string }[];
-  mode: "standalone" | "claude-only" | "codex-only" | "hybrid";
-  workspace: {
-    repoRoot: string;
-    packageRoot: string;
-    monorepo: boolean;
-  };
-  ci: {
-    workflow: string;
-    requires: string[];
-    forkPullRequestSecrets: "not-required";
-  };
-  rollback: {
-    managedPaths: string[];
-    backupRequired: boolean;
-    commands: string[];
-  };
-  contracts: {
-    semver: string;
-    tagPin: string;
-    stable: string[];
-  };
-  smokeScenarios: string[];
-  /** Consumer-local sealed runtime is the authority when supplied by setup. */
-  consumerRuntime?: { ok: boolean; reason?: ConsumerRuntimeDenyReason };
-}
-
 export interface PackSyncPlan {
   ok: boolean;
   mode: "non-destructive-sync-plan";
@@ -85,7 +57,9 @@ export interface PackSyncPlan {
   destructiveRemoteMutation: false;
 }
 
-export const DEFAULT_PACK_REPO = "unison-ai-product/UT-TDD_AGENT-HARNESS-Pack";
+export { DEFAULT_PACK_REPO } from "./distribution-constants.ts";
+
+const PRODUCTION_ROWS = new Set(PRODUCTION_ROW_IDS);
 
 export { releaseArtifactFileNames, releaseArtifactStem } from "../github/release-artifact-names.ts";
 
@@ -169,11 +143,45 @@ export function cleanDistributionArtifactPath(
   path: string,
   inventory: readonly AuthoringTemplateInventoryEntry[] = AUTHORING_TEMPLATE_INVENTORY,
 ): string {
-  const p = normalizeDistributionPath(path);
+  const p = canonicalPackPathForSource(normalizeDistributionPath(path), inventory);
   const authoring = authoringArtifactPath(p, inventory);
   if (authoring !== null) return authoring;
   if (p.startsWith("docs/skills/")) return `skills/${p.slice("docs/skills/".length)}`;
   return p;
+}
+
+function canonicalPackPathForSource(
+  sourcePath: string,
+  inventory: readonly AuthoringTemplateInventoryEntry[],
+): string {
+  const source = normalizeDistributionPath(sourcePath);
+  const candidates = new Set([source]);
+  for (const row of TARGET_PLACEMENT_ROWS) {
+    if (!PRODUCTION_ROWS.has(row.id)) continue;
+    if (row.form === "layer-files") {
+      if (!source.startsWith(row.target)) continue;
+      const name = source.slice(row.target.length);
+      const to = `L${row.toLayer}-`;
+      if (name.includes("/") || !name.startsWith(to)) continue;
+      candidates.add(`${row.sourceDir}L${row.fromLayer}-${name.slice(to.length)}`);
+      continue;
+    }
+    if (row.source === null || row.source === row.target) continue;
+    if (row.target.endsWith("/")) {
+      if (source.startsWith(row.target))
+        candidates.add(`${row.source}${source.slice(row.target.length)}`);
+    } else if (source === row.target) {
+      candidates.add(row.source);
+    }
+  }
+  // Reverse only into names that could actually be Pack outputs. Several moved dev/test-design
+  // source paths can share a target layer name, but those paths are all excluded from the Pack;
+  // they must not make an otherwise valid clean projection ambiguous.
+  const packCandidates = [...candidates].filter((candidate) =>
+    isAllowedCleanPath(candidate, inventory),
+  );
+  if (packCandidates.length > 1) throw new Error(`ambiguous Pack path projection: ${source}`);
+  return packCandidates[0] ?? source;
 }
 
 export const cleanDistributionSourcePath = (
@@ -187,18 +195,38 @@ export function cleanDistributionSourceResolver(
   sourcePaths: Iterable<string>,
   inventory: readonly AuthoringTemplateInventoryEntry[] = AUTHORING_TEMPLATE_INVENTORY,
 ): (artifactPath: string) => string {
-  const sources = new Set([...sourcePaths].map(normalizeDistributionPath));
+  const normalizedSources = withoutHookCompat([
+    ...new Set([...sourcePaths].map(normalizeDistributionPath)),
+  ]);
+  const sources = new Set(normalizedSources);
+  const sourceMapping = createPackSourceMappingResolver({ treePaths: normalizedSources });
+  const resolveSource = (c1Name: string): string | null => {
+    const selection = sourceMapping.resolve([normalizeDistributionPath(c1Name)]);
+    if (selection.ok) return selection.mappings[0]?.sourcePath ?? null;
+    if (selection.reasons.some((reason) => reason.code === "pack_build_input_mapping_duplicate"))
+      throw new Error(`ambiguous Pack source mapping: ${c1Name}`);
+    return null;
+  };
   return (artifactPath) => {
     const artifact = normalizeDistributionPath(artifactPath);
-    if (artifact === ".github/workflows/harness-check.yml")
-      return "docs/templates/github/common/pack-harness-check.yml";
     const authoring = authoringSourcePath(artifact, inventory);
-    // The destination itself is the only valid source once the artifact is already in a
-    // clean Pack checkout. In a source checkout, the explicit source path is required.
-    if (authoring !== null) return sources.has(artifact) ? artifact : authoring;
-    if (sources.has(artifact)) return artifact;
-    const legacy = `docs/skills/${artifact.slice("skills/".length)}`;
-    return artifact.startsWith("skills/") && sources.has(legacy) ? legacy : artifact;
+    const candidates = [
+      ...(artifact === ".github/workflows/harness-check.yml"
+        ? ["docs/templates/github/common/pack-harness-check.yml"]
+        : []),
+      // In an existing Pack checkout an artifact may also be the source. Preserve that priority.
+      ...(sources.has(artifact) ? [artifact] : []),
+      ...(authoring !== null ? [authoring] : []),
+      ...(!artifact.startsWith("skills/")
+        ? []
+        : [`docs/skills/${artifact.slice("skills/".length)}`]),
+      artifact,
+    ];
+    for (const candidate of [...new Set(candidates)]) {
+      const sourcePath = resolveSource(candidate);
+      if (sourcePath !== null) return sourcePath;
+    }
+    return candidates[0] ?? artifact;
   };
 }
 
@@ -259,19 +287,6 @@ export function gitAddPathspecCommands(
   return commands;
 }
 
-/**
- * PLAN-L7-522 §2.2 (S1-a): readiness の runtime 検査は Node authority を見る。
- * 判定基準は consumer package root の `engines.node` であり、ここで別の pin を持たない
- * (第二の正本を作らない)。`required` が空なら fail-close する。
- */
-function satisfiesRequiredNode(version: string | null, required: string | null): boolean {
-  const observed = version?.trim();
-  const range = required?.trim();
-  return Boolean(
-    observed && range && valid(observed) && validRange(range) && satisfies(observed, range),
-  );
-}
-
 export function buildCleanDistributionPlan(input: {
   paths: readonly string[];
   sourceTag?: string;
@@ -282,7 +297,12 @@ export function buildCleanDistributionPlan(input: {
   const cleanRepo = input.cleanRepo ?? DEFAULT_PACK_REPO;
   const inventory = input.authoringInventory ?? AUTHORING_TEMPLATE_INVENTORY;
   const inventoryResult = validateAuthoringTemplateInventory(inventory);
-  const normalized = [...new Set(input.paths.map(normalizeDistributionPath))].sort();
+  const sourcePaths = [
+    ...withoutHookCompat([...new Set(input.paths.map(normalizeDistributionPath))]),
+  ].sort();
+  const normalized = [
+    ...new Set(sourcePaths.map((path) => canonicalPackPathForSource(path, inventory))),
+  ].sort();
   const includedSourcePaths = normalized.filter((path) => isAllowedCleanPath(path, inventory));
   // Projection must be resolved before the output deny fence: the team source is intentionally
   // under .ut-tdd, but its destination is a normal docs/templates artifact.
@@ -299,7 +319,7 @@ export function buildCleanDistributionPlan(input: {
   // (excludedPaths) — 全 denied 入力を fail にすると full repo walk (.ut-tdd/ 等常在) と
   // 意図的 carve-out (src/web/ は tracked .gitkeep を持つ) で plan が恒常 blocked になる
   // (PR #42 の過剰 fail-close、cli-surface 実 repo 回帰で検出)。「denied 入力が出荷されない」
-  // 側の fence は tests/distribution-acceptance.test.ts の D-2 テストが固定する。
+  // 側の fence は dev/tests/distribution-acceptance.test.ts の D-2 テストが固定する。
   const denylistViolations = artifactPaths.filter(isDeniedCleanPath);
   const artifactSet = new Set(artifactPaths);
   const missingRequired = [...CLEAN_REQUIRED_PATHS, ...AUTHORING_TEMPLATE_ARTIFACT_PATHS].filter(
@@ -309,11 +329,13 @@ export function buildCleanDistributionPlan(input: {
   // A path can pass the source allowlist and still be removed by the output deny fence
   // (for example the tracked `src/web/` carve-out). Report that source as excluded too;
   // otherwise callers see neither an artifact nor an exclusion for a denied input.
-  const excludedPaths = normalized.filter(
-    (path) =>
+  const excludedPaths = sourcePaths.filter((sourcePath) => {
+    const path = canonicalPackPathForSource(sourcePath, inventory);
+    return (
       !includedSourceSet.has(path) ||
-      isDeniedCleanPath(cleanDistributionArtifactPath(path, inventory)),
-  );
+      isDeniedCleanPath(cleanDistributionArtifactPath(path, inventory))
+    );
+  });
   const authoringInventory = {
     ok: inventoryResult.ok,
     missingFamilies: [...inventoryResult.missingFamilies],
@@ -336,142 +358,6 @@ export function buildCleanDistributionPlan(input: {
       required: true,
       artifacts: [`${sourceTag}.tar.gz`, `${sourceTag}.tar.gz.sha256`],
     },
-  };
-}
-
-export function buildConsumerReadinessPlan(input: {
-  nodeVersion: string | null;
-  requiredNodeVersion: string | null;
-  hasGit: boolean;
-  hasGh: boolean;
-  hasUtTddCli?: boolean;
-  utTddCliMessage?: string;
-  hasClaude: boolean;
-  hasCodex: boolean;
-  repoRoot: string;
-  packageRoot?: string;
-  tag?: string;
-  cleanRepo?: string;
-  consumerRuntime?: ConsumerNodeRuntimeReadinessInput;
-}): ConsumerReadinessPlan {
-  const nodeOk = satisfiesRequiredNode(input.nodeVersion, input.requiredNodeVersion);
-  const mode =
-    input.hasClaude && input.hasCodex
-      ? "hybrid"
-      : input.hasClaude
-        ? "claude-only"
-        : input.hasCodex
-          ? "codex-only"
-          : "standalone";
-  // check 名は評価の意味論と一致させる。bare version の `engines.node` は npm 意味論で
-  // 厳密一致なので `node>=x` と表示してはならない。
-  const nodeCheckName = input.requiredNodeVersion
-    ? `node@${input.requiredNodeVersion}`
-    : "node engines.node (missing)";
-  // `hasUtTddCli` is an observation only.  Readiness is granted exclusively
-  // by the consumer-local sealed runtime and its receipt chain.
-  const sealedRuntime = validateConsumerReadiness(input.consumerRuntime);
-  const checks = [
-    {
-      name: nodeCheckName,
-      ok: nodeOk,
-      message: nodeOk
-        ? `Node ${input.nodeVersion}`
-        : input.requiredNodeVersion
-          ? `Install a Node version satisfying ${input.requiredNodeVersion} before setup (observed ${input.nodeVersion ?? "none"})`
-          : "package.json engines.node is missing; cannot verify the Node runtime",
-    },
-    {
-      name: "git",
-      ok: input.hasGit,
-      message: input.hasGit ? "git available" : "Install git before tag-pin updates",
-    },
-    {
-      name: "gh",
-      ok: input.hasGh,
-      message: input.hasGh
-        ? "gh available"
-        : "Install gh for GitHub setup; local setup can continue",
-    },
-    {
-      name: "ut-tdd-cli",
-      ok: sealedRuntime.ok,
-      message: sealedRuntime.ok
-        ? "consumer-local sealed Node runtime is available for projected hooks"
-        : (input.utTddCliMessage ??
-          [
-            "Generated Claude/Codex hooks resolve only the consumer-local sealed Node runtime.",
-            `Runtime admission: ${sealedRuntime.reason ?? "consumer_runtime_absent"}.`,
-            "Source checkouts and TypeScript package paths are not fallback candidates.",
-          ].join(" ")),
-    },
-    {
-      name: "runtime-cli",
-      ok: true,
-      message:
-        input.hasClaude || input.hasCodex
-          ? `mode=${mode}`
-          : "mode=standalone; setup can continue, but judgment gates require human review or a later Claude/Codex login",
-    },
-  ];
-  const packageRoot = input.packageRoot ?? input.repoRoot;
-  const tag = input.tag ?? "v0.1.0";
-  const cleanRepo = input.cleanRepo ?? DEFAULT_PACK_REPO;
-  return {
-    ok: nodeOk && input.hasGit && sealedRuntime.ok,
-    checks,
-    mode,
-    workspace: {
-      repoRoot: input.repoRoot,
-      packageRoot,
-      monorepo:
-        normalizeDistributionPath(packageRoot) !== normalizeDistributionPath(input.repoRoot),
-    },
-    ci: {
-      workflow: ".github/workflows/harness-check.yml",
-      requires: [
-        "actions/checkout@v4",
-        "actions/setup-node@v4",
-        "npm ci --no-audit --no-fund",
-        "npm run typecheck",
-        "npm test",
-      ],
-      forkPullRequestSecrets: "not-required",
-    },
-    rollback: {
-      managedPaths: [
-        ...COMMON_FILES.map((entry) => normalizeDistributionPath(entry.file.path)),
-        ".ut-tdd/state/setup.json",
-      ],
-      backupRequired: true,
-      commands: [
-        `git switch ${tag}`,
-        "node .ut-tdd/bin/ut-tdd.mjs setup --dry-run",
-        "node .ut-tdd/bin/ut-tdd.mjs setup --solo",
-      ],
-    },
-    contracts: {
-      semver: "0.x may add capabilities; breaking public contract changes require migration notes",
-      tagPin: `github:${cleanRepo}#${tag}`,
-      stable: [
-        "CLI surface",
-        "adapter managed markers",
-        ".ut-tdd state schema",
-        "project-local .ut-tdd/bin/ut-tdd.mjs wrapper",
-        "Claude/Codex adapter hook templates",
-        "Claude subagent and slash-command templates",
-        "hook event schema",
-        "team yaml schema",
-      ],
-    },
-    smokeScenarios: [
-      "clean repo -> setup --dry-run -> doctor",
-      "brownfield repo -> setup twice -> consumer lines preserved",
-      "tag bump -> setup --dry-run -> rollback command available",
-      "consumer CI -> harness-check green without repository secrets",
-      "monorepo package root -> adapter paths remain repo-root scoped",
-    ],
-    ...(sealedRuntime ? { consumerRuntime: sealedRuntime } : {}),
   };
 }
 

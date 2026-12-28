@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { dualRootDirs, unionDualRootDocs } from "../shared/dual-root-docs.ts";
 
 const FORWARD_GATE_ID_PATTERN = /^G(?:0\.5|[1-9]|1[0-4])$/;
 const GATE_TOKEN_PATTERN = /\bG\d+(?:\.\d+)?\b/g;
@@ -91,22 +92,38 @@ function walkJsonFiles(dir: string): string[] {
 
 export function loadGateIdFormatInput(repoRoot = process.cwd()): GateIdFormatInput {
   const markdownDocs = [
-    {
-      file: "docs/governance/gate-design.md",
-      content: readFileSync(join(repoRoot, "docs", "governance", "gate-design.md"), "utf8"),
-    },
-    {
-      file: "docs/process/gates.md",
-      content: readFileSync(join(repoRoot, "docs", "process", "gates.md"), "utf8"),
-    },
+    ...dualRootDirs("docs/governance")
+      .map((root) => {
+        const file = `${root}/gate-design.md`;
+        const fullPath = join(repoRoot, file);
+        return existsSync(fullPath) ? { file, content: readFileSync(fullPath, "utf8") } : null;
+      })
+      .filter((doc): doc is GateIdFormatMarkdownDoc => doc !== null),
+    ...dualRootDirs("docs/process")
+      .map((root) => {
+        const file = `${root}/gates.md`;
+        const fullPath = join(repoRoot, file);
+        return existsSync(fullPath) ? { file, content: readFileSync(fullPath, "utf8") } : null;
+      })
+      .filter((doc): doc is GateIdFormatMarkdownDoc => doc !== null),
   ];
+  if (!markdownDocs.some((doc) => doc.file.endsWith("/gates.md"))) {
+    throw new Error("gate-id-format: process gates document is missing from both roots");
+  }
+  if (!markdownDocs.some((doc) => doc.file.endsWith("/gate-design.md"))) {
+    throw new Error("gate-id-format: gate-design document is missing from both roots");
+  }
+  const unique = unionDualRootDocs(
+    repoRoot,
+    markdownDocs.map((doc) => ({ ...doc, path: doc.file })),
+  ).map(({ path: _path, ...doc }) => doc);
 
   const evidenceRoot = join(repoRoot, ".ut-tdd", "evidence");
   const evidenceManifests = walkJsonFiles(evidenceRoot)
     .map((path) => readEvidenceManifestGate(path.replaceAll("\\", "/"), readFileSync(path, "utf8")))
     .filter((entry): entry is GateIdFormatEvidenceManifest => Boolean(entry));
 
-  return { markdownDocs, evidenceManifests };
+  return { markdownDocs: unique, evidenceManifests };
 }
 
 export function analyzeGateIdFormat(input: GateIdFormatInput): GateIdFormatResult {

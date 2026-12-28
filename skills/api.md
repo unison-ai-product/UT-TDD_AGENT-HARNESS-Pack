@@ -9,7 +9,7 @@ applies_to:
     - L5
     - L6
     - L7
-    - L8
+    - L9
   drive_models:
     - Forward
     - Add-feature
@@ -24,7 +24,7 @@ decision_points:
     choose: "treat it as non-breaking and keep the existing version"
     over: "bumping the version out of caution"
     because: "additive changes (optional field, new endpoint) are explicitly classified as non-breaking"
-  - when: "the L7 implementation needs to diverge from what the L4 doc specifies"
+  - when: "the code written at L7 needs to diverge from what the L4 doc specifies"
     choose: "update the L4 doc and go through a new pair-freeze before merging"
     over: "implementing the deviation and updating the L4 doc afterward"
     because: "code must match the L4 contract exactly — any deviation requires the doc update and pair-freeze first, not as cleanup"
@@ -54,7 +54,7 @@ modifies, or removes an API endpoint.
 - An Add-feature design or implementation touches `src/` routes or CLI
   command dispatch.
 - A Reverse R1 pass must extract the existing HTTP surface into a contract doc.
-- An L8 integration-test design must specify the API contract under test.
+- An L9 integration-test design must specify the API contract under test.
 
 ## V-model obligations for an API surface
 
@@ -63,14 +63,14 @@ observable outcome. No implementation detail — only "what the caller sees."
 
 **L4 (basic design):** specify method, path, request shape, response shape,
 error codes, and versioning strategy. Write the L4 doc under
-`docs/design/<product>/L4-basic/`. Pair this with an L8 integration-test design
+`docs/design/<product>/L4-basic/`. Pair this with an L10 system-test design
 doc under `docs/test-design/` before pair-freeze.
 
 **L5 (detailed design):** serialisation format, auth scheme, rate-limit policy,
-pagination model. Pair with L6 unit-test design (error-path coverage,
-boundary values).
+pagination model. Pair with an L9 integration-test design that exercises the API
+contract; error-path coverage and boundary values go to the L6 unit-test design.
 
-**L7 (implementation):** code must match the L4 contract exactly. Any deviation
+**L7 (code and unit tests):** code must match the L4 contract exactly. Any deviation
 requires an L4 doc update and a new pair-freeze before merging.
 
 ## Versioning rules
@@ -87,9 +87,10 @@ requires an L4 doc update and a new pair-freeze before merging.
 
 - [ ] L4 doc exists at `docs/design/.../L4-basic/` with method, path, shapes,
       errors, and versioning section.
-- [ ] L8 integration-test design doc exists at `docs/test-design/` and references
+- [ ] L10 system-test design doc exists at `docs/test-design/` and references
       the L4 doc by path.
-- [ ] The Issue links the L4 design and its L8 test design.
+- [ ] L9 integration-test design doc exists and references the L5 doc by path.
+- [ ] The Issue links the L4 and L5 designs and their paired test designs.
 - [ ] `ut-tdd doctor` exits 0.
 - [ ] No endpoint name conflicts with existing routes (`ut-tdd graph export
       --format mermaid` for a dependency view if wiring crosses modules).

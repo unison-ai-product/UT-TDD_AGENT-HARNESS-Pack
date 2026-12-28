@@ -2,7 +2,10 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import type { Command } from "commander";
-import type { LiveReviewWakeRoutingFailure } from "../feedback/live-review-projection.ts";
+import type {
+  LiveReviewDispatchResult,
+  LiveReviewWakeRoutingFailure,
+} from "../feedback/live-review-projection.ts";
 import {
   type CanonicalReviewWake,
   consumeLiveReview,
@@ -23,15 +26,18 @@ import {
   buildClaudeProviderReviewInboxEntry,
   decodeClaudeInboxEntry,
   publishClaudeInboxEntry,
-  resolveLiveClaudeTarget,
 } from "../runtime/claude-memory-wake.ts";
 import { detectMode } from "../runtime/detect.ts";
+import { detectAntigravity } from "../runtime/optional-adapters.ts";
 import { requireProjectMemoryRoot } from "../runtime/project-memory-root.ts";
+import { parseReviewAuthorship, type ReviewFamily } from "../shared/review-family.ts";
 import { resolveRuntimeSessionId } from "../skill-engine/recommend.ts";
+import { dispatchAuthorModel } from "../team/delegation-reap.ts";
+import { registerReviewSubmit, reviewSubmitCommand } from "./review-submit.ts";
 
 export interface LiveReviewCommandDeps {
   readonly repoRoot: () => string;
-  readonly providerAvailable: (provider: "codex" | "claude") => boolean;
+  readonly providerAvailable: (provider: ReviewFamily) => boolean;
   readonly validateReviewSubject: (
     repoRoot: string,
     pr: number,
@@ -50,7 +56,7 @@ export interface LiveReviewCommandDeps {
     repoRoot: string,
     provider: "codex" | "claude",
   ) =>
-    | { readonly ok: true; readonly workspaceId: string; readonly sessionId: string }
+    | { readonly ok: true; readonly workspaceId: string; readonly sessionId?: string }
     | { readonly ok: false; readonly reason: LiveReviewWakeRoutingFailure };
   /** Optional provider-native wake surface. Absent Codex surfaces fail closed. */
   readonly publishCodexReviewWake?: (repoRoot: string, wake: CanonicalReviewWake) => void;
@@ -80,6 +86,8 @@ const REVIEW_VERDICT_REJECTION_REASONS = new Set([
   "reviewer_exit_nonzero",
   "verdict_identity_mismatch",
   "same_family_reviewer_denied",
+  "review_memory_namespace_shared",
+  "review_memory_namespace_unresolvable",
   "verdict_path_identity_mismatch",
   "verdict_file_unreadable",
   "verdict_absent",
@@ -291,7 +299,7 @@ function publishClaudeReviewWake(input: {
     operationId: input.operationId,
     workspaceId: target.workspaceId,
     producer: { provider: "codex", sessionId: resolveRuntimeSessionId() },
-    target: { scope: "session", provider: "claude", sessionId: target.sessionId },
+    target: { scope: "lane", provider: "claude" },
     requestDigest: input.wake.requestDigest,
     requestPath: input.wake.requestPath,
     pr: input.wake.request.pr,
@@ -302,19 +310,55 @@ function publishClaudeReviewWake(input: {
   publishClaudeInboxEntry(input.repoRoot, notification);
 }
 
+/** wake の配線が無い lane。 */
+const SUBMIT_LANE_BY_WAKE_FAILURE: ReadonlyMap<string, string> = new Map([
+  ["codex_review_wake_unavailable", "Codex"],
+  ["gemini_review_wake_unavailable", "Antigravity"],
+]);
+
+/** request は保存済みなので、その lane のセッションが打つ command を示す (#907、#2274)。 */
+function reportLiveDispatch(input: {
+  readonly result: LiveReviewDispatchResult;
+  readonly requestedAt: string;
+  readonly pr: string;
+  readonly head: string;
+  readonly json: boolean | undefined;
+}): void {
+  const { result, requestedAt } = input;
+  const lane = result.ok ? undefined : SUBMIT_LANE_BY_WAKE_FAILURE.get(result.reason);
+  const next =
+    !result.ok && result.backlog && lane
+      ? reviewSubmitCommand(Number(input.pr), input.head, result.backlog.requestDigest)
+      : undefined;
+  const summary = next
+    ? `request stored, no ${lane} wake; run in the ${lane} session: ${next}`
+    : result.ok
+      ? "published"
+      : result.reason;
+  const output = { ...result, requestedAt, ...(next ? { next } : {}) };
+  process.stdout.write(
+    input.json ? `${JSON.stringify(output, null, 2)}\n` : `review live-dispatch: ${summary}\n`,
+  );
+  process.exitCode = result.ok || next ? 0 : 1;
+}
+
 export function registerLiveReviewCommands(
   review: Command,
   overrides: Partial<LiveReviewCommandDeps> = {},
 ): void {
   const deps: LiveReviewCommandDeps = {
     repoRoot: () => resolveRepositoryRoot(process.cwd()),
-    providerAvailable: (provider) => detectMode()[provider],
+    providerAvailable: (provider) =>
+      provider === "gemini" ? detectAntigravity().configured : detectMode()[provider],
     validateReviewSubject: (repoRoot, pr, exactHead) =>
       validateLiveReviewSubject({ repoRoot, pr, head: exactHead }),
     runReview: ({ repoRoot, provider, args }) =>
       executeLiveReviewDelegation({ repoRoot, provider, args }),
     publishReceipt: publishLiveReviewReceipt,
-    resolveWakeTarget: (repoRoot) => resolveLiveClaudeTarget(repoRoot),
+    resolveWakeTarget: (repoRoot) => {
+      const project = requireProjectMemoryRoot(repoRoot);
+      return { ok: true, workspaceId: project.projectNamespace };
+    },
     ...overrides,
   };
   review
@@ -325,8 +369,14 @@ export function registerLiveReviewCommands(
     .requiredOption("--pr <number>", "pull request number")
     .requiredOption("--head <sha>", "exact pull request HEAD")
     .requiredOption("--revision <id>", "review revision identity")
-    .requiredOption("--author-family <family>", "author family (codex|claude)")
-    .option("--author-model <model>", "author model, self-declared (required; no default)")
+    .requiredOption(
+      "--author-family <family>",
+      "author families (codex|claude|gemini, comma-separated)",
+    )
+    .option(
+      "--author-model <model>",
+      "optional cross-check; the author model is derived from the delegation record",
+    )
     .option("--operation-id <id>", "stable wake operation identity")
     .option("--json", "JSON output")
     .action(
@@ -358,6 +408,15 @@ export function registerLiveReviewCommands(
             memoryId: opts.memoryId,
           });
           if (!memory) throw new Error("review_memory_identity_mismatch");
+          const authorship = parseReviewAuthorship(opts.authorFamily);
+          if (!authorship) throw new Error("unknown_author_family");
+          const author = dispatchAuthorModel({
+            repoRoot,
+            authorFamily: authorship.authorFamily,
+            exactHead: opts.head,
+            declared: opts.authorModel,
+          });
+          if (!author.ok) throw new Error(author.reason);
           const requestedAt = new Date().toISOString();
           const result = dispatchLiveReview({
             repoRoot,
@@ -367,8 +426,8 @@ export function registerLiveReviewCommands(
               pr: Number(opts.pr),
               exactHead: opts.head,
               reviewRevision: opts.revision,
-              authorFamily: opts.authorFamily as "codex" | "claude",
-              authorModel: opts.authorModel,
+              ...authorship,
+              authorModel: author.model,
               requestedAt,
             },
             ports: {
@@ -376,6 +435,8 @@ export function registerLiveReviewCommands(
               issueRequest: issueReviewRequest,
               providerAvailable: deps.providerAvailable,
               publishReviewWake: (wake) => {
+                if (wake.reviewer === "gemini")
+                  throw new LiveReviewWakeError("gemini_review_wake_unavailable");
                 if (wake.reviewer === "codex") {
                   if (!deps.publishCodexReviewWake) {
                     throw new LiveReviewWakeError("codex_review_wake_unavailable");
@@ -393,13 +454,7 @@ export function registerLiveReviewCommands(
               },
             },
           });
-          const output = { ...result, requestedAt };
-          if (json) process.stdout.write(`${JSON.stringify(output, null, 2)}\n`);
-          else
-            process.stdout.write(
-              `review live-dispatch: ${result.ok ? "published" : result.reason}\n`,
-            );
-          process.exitCode = result.ok ? 0 : 1;
+          reportLiveDispatch({ result, requestedAt, pr: opts.pr, head: opts.head, json });
         } catch (error) {
           process.stderr.write(
             `review live-dispatch: ${error instanceof Error ? error.message : String(error)}\n`,
@@ -409,6 +464,11 @@ export function registerLiveReviewCommands(
       },
     );
 
+  registerLiveConsume(review, deps);
+  registerReviewSubmit(review, deps);
+}
+
+function registerLiveConsume(review: Command, deps: LiveReviewCommandDeps): void {
   review
     .command("live-consume")
     .description("consume one strict v3 review envelope through the canonical delegation CLI")

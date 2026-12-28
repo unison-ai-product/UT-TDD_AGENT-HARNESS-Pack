@@ -7,8 +7,8 @@ applies_to:
     - L5
     - L6
     - L7
-    - L8
-    - L10
+    - L9
+    - L11
     - L12
   drive_models:
     - Forward
@@ -97,8 +97,8 @@ obligation, not completed work.
 ### Axis 4 — V-model layer obligations
 
 Confirm the expected sibling artifacts are present:
-- L7 implementation -> L6 test-design doc must exist at `docs/test-design/`.
-- L8 integration test design -> matching L5 basic design doc must exist.
+- Code written at L7 -> L6 test-design doc must exist at `docs/test-design/`.
+- L9 integration test design -> matching L5 detailed design doc must exist.
 - New term used in code -> L0 glossary entry must exist.
 
 ### Axis 5 — Operational hygiene

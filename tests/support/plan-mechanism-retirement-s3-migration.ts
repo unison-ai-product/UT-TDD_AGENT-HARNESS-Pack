@@ -3,21 +3,25 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { GitAuthoringProvenance } from "../../src/disposition/adapters/git-authoring-provenance.ts";
+import { dualRootDirs } from "../../src/shared/dual-root-docs.ts";
 import { type HarnessDb, openHarnessDb } from "../../src/state-db/index.ts";
-import { removeTestTree } from "../support/temp-tree.ts";
+import { removeTestTree } from "./temp-tree.ts";
 
 export const BASE_COMMIT = "a63b226437297ee0b62ab8bdc0e2c778bbd6c341";
 export const ISSUE_URL = "https://github.com/example/repo/issues/12";
 export const EDGE_TABLE = "vmodel_item_target_edges";
-export const ISSUE_LEDGER_PATH = "docs/governance/vmodel-item-target-ledger.md";
+export const SOURCE_EDGE_TABLE = "vmodel_source_target_edges";
+/** fixture は導入先の配置なので、再編の変換が path を書き換えても論理名で置く。 */
+const logicalDoc = (path: string): string => dualRootDirs(path)[0];
+export const ISSUE_LEDGER_PATH = logicalDoc("dev/docs/governance/vmodel-item-target-ledger.md");
 export const CATALOG_PATHS = [
-  "docs/governance/vmodel-source-manifest.md",
-  "docs/governance/vmodel-document-disposition-catalog.md",
-  "docs/governance/vmodel-semantic-item-catalog.md",
-  "docs/governance/vmodel-source-target-edges.md",
+  logicalDoc("dev/docs/governance/vmodel-source-manifest.md"),
+  logicalDoc("dev/docs/governance/vmodel-document-disposition-catalog.md"),
+  logicalDoc("dev/docs/governance/vmodel-semantic-item-catalog.md"),
+  logicalDoc("dev/docs/governance/vmodel-source-target-edges.md"),
   ISSUE_LEDGER_PATH,
-  "docs/governance/vmodel-document-scale-profiles.md",
-  "docs/governance/vmodel-document-catalog.md",
+  logicalDoc("dev/docs/governance/vmodel-document-scale-profiles.md"),
+  logicalDoc("dev/docs/governance/vmodel-document-catalog.md"),
 ] as const;
 export const DROP_SENTINEL = "planret-019-injected-after-drop";
 
@@ -30,7 +34,7 @@ interface FrozenSchemaFixture {
 const roots: string[] = [];
 
 export function frozenSchema(): FrozenSchemaFixture {
-  const path = join(process.cwd(), "tests/fixtures/planret-s3-base-schema-v29.json");
+  const path = join(process.cwd(), "dev/tests/fixtures/planret-s3-base-schema-v29.json");
   return JSON.parse(readFileSync(path, "utf8")) as FrozenSchemaFixture;
 }
 
@@ -360,9 +364,17 @@ export function tableRows(db: HarnessDb, table: string): string[] {
     .sort();
 }
 
+/**
+ * Compare everything except the two v32 rebuild targets. `vmodel_source_target_edges` and
+ * `vmodel_item_target_edges` are rebuilt on purpose (DDL changes, rows are checked separately),
+ * so they are excluded wholesale from the non-target preservation check.
+ */
 export function nonTargetState(state: ReturnType<typeof databaseState>) {
+  const migrationTargets = new Set([EDGE_TABLE, SOURCE_EDGE_TABLE]);
   return {
-    objects: state.objects.filter((object) => object.tbl_name !== EDGE_TABLE),
-    rows: Object.fromEntries(Object.entries(state.rows).filter(([table]) => table !== EDGE_TABLE)),
+    objects: state.objects.filter((object) => !migrationTargets.has(String(object.tbl_name))),
+    rows: Object.fromEntries(
+      Object.entries(state.rows).filter(([table]) => !migrationTargets.has(table)),
+    ),
   };
 }

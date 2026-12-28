@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { dualRootDirs } from "../../src/shared/dual-root-docs.ts";
 import {
   type AdmitResult,
   ALL_ATS,
@@ -32,9 +33,9 @@ const FORCE_ALL = [
   /^package-lock\.json$/,
   /^tsconfig[^/]*\.json$/,
   /^biome\.jsonc?$/,
-  /^vitest[^/]*\.(ts|mts|js)$/,
-  /^scripts\//,
-  /^tests\/fixtures\/ci\//,
+  /^(?:dev\/)?vitest[^/]*\.(ts|mts|js)$/,
+  /^dev\/scripts\//,
+  /^dev\/tests\/fixtures\/ci\//,
 ];
 
 export function evidenceValid(evidence: Evidence | null): boolean {
@@ -65,7 +66,7 @@ export function makeDerive(flaws: DeriveFlaws = {}): Impl["deriveUnitSelection"]
     const graph = input.graph;
     const mismatch = !flaws.staleGraph && graph.built_from !== input.head_tree;
     const prefixes = flaws.docDesignUnread
-      ? [...graph.unread_doc_prefixes, "docs/design/"]
+      ? [...graph.unread_doc_prefixes, ...dualRootDirs("docs/design").map((dir) => `${dir}/`)]
       : graph.unread_doc_prefixes;
     const files = sorted(input.changedFiles);
     const declared = (f: string) =>
@@ -201,18 +202,18 @@ export const reference: Impl = {
 
 // ---- 実行の fixture ----
 export const FULL_FILES = [
-  "tests/a.test.ts",
-  "tests/b.test.ts",
-  "tests/db-projection-ingestion.test.ts",
-  "tests/doctor.test.ts",
-  "tests/projection-writer.test.ts",
+  "dev/tests/a.test.ts",
+  "dev/tests/b.test.ts",
+  "dev/tests/db-projection-ingestion.test.ts",
+  "dev/tests/doctor.test.ts",
+  "dev/tests/projection-writer.test.ts",
 ];
 export const WINDOWS_EXCLUDED = [
-  "tests/db-projection-ingestion.test.ts",
-  "tests/doctor.test.ts",
-  "tests/projection-writer.test.ts",
+  "dev/tests/db-projection-ingestion.test.ts",
+  "dev/tests/doctor.test.ts",
+  "dev/tests/projection-writer.test.ts",
 ];
-export const DOC_FILES = ["tests/readability.test.ts", "tests/rule-drift.test.ts"];
+export const DOC_FILES = ["dev/tests/readability.test.ts", "dev/tests/rule-drift.test.ts"];
 const entry = (
   unit: Unit,
   env: string,

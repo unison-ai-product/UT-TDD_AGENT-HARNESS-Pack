@@ -74,12 +74,15 @@ function jsonValueEnd(text: string, start: number): number {
   throw new Error("canary7-settings-json-value-incomplete");
 }
 
-function preToolUseRanges(raw: string): Array<{
+function preToolUseRanges(
+  raw: string,
+  event = "PreToolUse",
+): Array<{
   start: number;
   end: number;
   value: ClaudeSettings["hooks"]["PreToolUse"][number];
 }> {
-  const key = '"PreToolUse"';
+  const key = `"${event}"`;
   const keyIndex = raw.indexOf(key);
   const arrayStart = raw.indexOf("[", keyIndex + key.length);
   if (keyIndex < 0 || arrayStart < 0) throw new Error("canary7-pretooluse-array-missing");
@@ -159,10 +162,29 @@ function maskStockGuardBytes(raw: string, timeoutFor: (id: string) => number): s
   return masked;
 }
 
+// The canary.7 recording hooks move in the same upgrade (CANDIDATE-U-RECHOOKMIG-011 fixes their
+// result), so U-RTUPD-012/013 leave their two matcher objects out of the byte comparison.
+function maskRecordingHookBytes(raw: string): string {
+  let masked = raw;
+  for (const [event, statusMessage] of [
+    ["PostToolUse", "session-log: post tool use (fail-open)"],
+    ["Stop", "session-log: PLAN digest summary (fail-open)"],
+  ] as const) {
+    const range = preToolUseRanges(masked, event).find(
+      ({ value }) => value.hooks[0]?.statusMessage === statusMessage,
+    );
+    if (!range) throw new Error(`recording-hook-${event}-missing`);
+    masked = `${masked.slice(0, range.start)}"<recording-hook>"${masked.slice(range.end)}`;
+  }
+  return masked;
+}
+
 function assertMigratedSettings(beforeRaw: string, afterRaw: string): void {
   expect(
-    maskStockGuardBytes(afterRaw, (id) => hookTimeoutSeconds(id as "agent-guard" | "work-guard")),
-  ).toBe(maskStockGuardBytes(beforeRaw, () => 5));
+    maskStockGuardBytes(maskRecordingHookBytes(afterRaw), (id) =>
+      hookTimeoutSeconds(id as "agent-guard" | "work-guard"),
+    ),
+  ).toBe(maskStockGuardBytes(maskRecordingHookBytes(beforeRaw), () => 5));
   const before = parseSettings(beforeRaw);
   const after = parseSettings(afterRaw);
   for (const { matcher, id } of STOCK_GUARDS) {
@@ -319,9 +341,26 @@ export async function runClaudeGuardSameVersionRecoveryOracle(
 
       await assertNoOpSettingsReplay(migratedRaw);
 
-      const noTargetRaw = '{\n  "hooks": {\n    "SessionStart": []\n  }\n}\n';
+      // harness の hook はあるが移行の対象が無い設定は、利用者が調整したものとして書き換えない。
+      const noTargetRaw =
+        '{\n  "hooks": {\n    "Stop": [{ "hooks": [{ "type": "command", "command": "node .ut-tdd/bin/ut-tdd.mjs session summary" }] }]\n  }\n}\n';
       writeFileSync(path, noTargetRaw);
       await assertNoOpSettingsReplay(noTargetRaw);
+
+      // harness の hook が 1 つも無い設定には 1 度だけ追記し、その後は書かない (consumer-runtime-update.md §3.3)。
+      const ownHook = { hooks: [{ type: "command", command: "npm run lint" }] };
+      writeFileSync(path, JSON.stringify({ hooks: { SessionStart: [ownHook] } }));
+      expect(
+        await setupApi.installConsumerRuntimeRelease(
+          installOptions(consumerRoot, nextFixture, true),
+        ),
+      ).toMatchObject({ status: "already-installed" });
+      const appendedRaw = readFileSync(path, "utf8");
+      const appended = parseSettings(appendedRaw);
+      expect(JSON.parse(appendedRaw).hooks.SessionStart[0]).toEqual(ownHook);
+      for (const { matcher } of STOCK_GUARDS)
+        expect(appended.hooks.PreToolUse.some((entry) => entry.matcher === matcher)).toBe(true);
+      await assertNoOpSettingsReplay(appendedRaw);
     },
   });
   return noOpStatuses;
@@ -341,7 +380,7 @@ export function registerClaudeGuardMigrationOracles(input: {
   });
   it("U-RTUPD-013: a same-version rerun migrates stock settings without changing runtime", async () => {
     const statuses = await runClaudeGuardSameVersionRecoveryOracle(input.runOracle);
-    expect(statuses).toEqual(["already-installed", "already-installed"]);
+    expect(statuses).toEqual(["already-installed", "already-installed", "already-installed"]);
   });
   registerConsumerRuntimeClaudeSettingsFailureOracle(input);
 }

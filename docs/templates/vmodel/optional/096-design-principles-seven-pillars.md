@@ -5,8 +5,8 @@ source_id: [ZIP-DOC-096]
 source_entries:
   - zip_entry: "vmodel-docgen-clean/templates/96_設計原則(7つの柱)設計書.yaml"
     sha256: "sha256:c507f01430124cf3f260001ae81203178678df34695b3e52a44006f2860bb1f1"
-disposition: "merge → docs/governance/ut-tdd-agent-harness-concept_v3.1.md"
-port_index: docs/templates/vmodel/README.md
+disposition: "merge → dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md"
+port_index: product/parts/templates/README.md
 issue: <Issue 番号>
 ---
 

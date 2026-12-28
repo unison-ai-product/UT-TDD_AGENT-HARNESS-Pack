@@ -1,9 +1,9 @@
 /**
  * snapshot runner の同時実行の排他 (issue #1665) の Red。
- * 契約: docs/design/harness/L6-function-design/snapshot-runner-lock.md と
+ * 契約: dev/docs/design/harness/L6-function-design/snapshot-runner-lock.md と
  * snapshot-runner-lock-protocol.md、対の oracle は
- * docs/test-design/harness/L7-snapshot-runner-lock-test-design.md (§3)。
- * 実装 PR (Green) で `it.fails` を `it` に戻す。block A は snapshot-runner-lock.test.ts、029 は tests/snapshot-root-hygiene.test.ts。
+ * dev/docs/test-design/harness/L7-unit/L7-snapshot-runner-lock-test-design.md (§3)。
+ * 実装 PR (Green) で `it.fails` を `it` に戻す。block A は snapshot-runner-lock.test.ts、029 は dev/tests/snapshot-root-hygiene.test.ts。
  */
 import {
   linkSync,
@@ -324,6 +324,77 @@ describe("snapshot runner lock: block B acquisition and release", () => {
         .filter((l) => lineKind(l) === "still-waiting")
         .map((l) => lineValue(l, "waited_ms"));
       t.expect(still).toEqual(["60000", "120000"]);
+    },
+  );
+
+  greenOracle(
+    "U-SNAPLOCK-024(c): waiting and still-waiting show holder_repo and held_ms so a blocked worker sees who holds the lock (#1084)",
+    (t) => {
+      const h = makeLockHarness({
+        maxWaitMs: 600000,
+        classify: () => "live",
+        onSleep: (elapsed) => {
+          if (elapsed >= 130000) h.fs.seed(lockPath("released-1"));
+        },
+      });
+      h.fs.seedGen(1, rec("G1", { gen: 1 }));
+      acquireSnapshotLock(h.options, h.deps);
+      const waiting = h.lines.filter((l) => lineKind(l) === "waiting");
+      t.expect(waiting.map((l) => lineValue(l, "holder_repo"))).toEqual(["/other/repo"]);
+      t.expect(waiting.map((l) => lineValue(l, "held_ms"))).toEqual(["0"]);
+      const still = h.lines.filter((l) => lineKind(l) === "still-waiting");
+      t.expect(still.map((l) => lineValue(l, "holder_pid"))).toEqual(["4242", "4242"]);
+      t.expect(still.map((l) => lineValue(l, "holder_repo"))).toEqual([
+        "/other/repo",
+        "/other/repo",
+      ]);
+      t.expect(still.map((l) => lineValue(l, "held_ms"))).toEqual(["60000", "120000"]);
+    },
+  );
+
+  greenOracle(
+    "U-SNAPLOCK-024(c2): held_ms counts from the holder acquiredAt, not from the start of the wait (M83)",
+    (t) => {
+      const h = makeLockHarness({
+        maxWaitMs: 600000,
+        classify: () => "live",
+        onSleep: (elapsed) => {
+          if (elapsed >= 70000) h.fs.seed(lockPath("released-1"));
+        },
+      });
+      h.fs.seedGen(1, makeRecord({ lockId: "G1", generation: 1, queuedAtMs: T0 - 500000 }));
+      acquireSnapshotLock(h.options, h.deps);
+      const waiting = h.lines.filter((l) => lineKind(l) === "waiting");
+      t.expect(waiting.map((l) => lineValue(l, "held_ms"))).toEqual(["500000"]);
+      const still = h.lines.filter((l) => lineKind(l) === "still-waiting");
+      t.expect(still.map((l) => lineValue(l, "held_ms"))).toEqual(["560000"]);
+      t.expect(still.map((l) => lineValue(l, "waited_ms"))).toEqual(["60000"]);
+    },
+  );
+
+  greenOracle(
+    "U-SNAPLOCK-024(d): an unreadable holder acquiredAt leaves held_ms empty and keeps waiting (M85)",
+    (t) => {
+      for (const acquiredAt of [null, "not-a-time"]) {
+        const h = makeLockHarness({
+          maxWaitMs: 600000,
+          classify: () => "live",
+          onSleep: (elapsed) => {
+            if (elapsed >= 70000) h.fs.seed(lockPath("released-1"));
+          },
+        });
+        h.fs.seedGen(1, { ...makeRecord({ lockId: "G1", generation: 1 }), acquiredAt });
+        const result = acquireSnapshotLock(h.options, h.deps);
+        t.expect(result.kind).toBe("acquired");
+        const lines = h.lines.filter((l) => ["waiting", "still-waiting"].includes(lineKind(l)));
+        t.expect(lines.every((l) => /(?:^|\s)held_ms=(?:\s|$)/.test(l))).toBe(true);
+        t.expect(lines).toHaveLength(2);
+        t.expect(lines.map((l) => lineValue(l, "holder_pid"))).toEqual(["4242", "4242"]);
+        t.expect(lines.map((l) => lineValue(l, "holder_repo"))).toEqual([
+          "/other/repo",
+          "/other/repo",
+        ]);
+      }
     },
   );
 

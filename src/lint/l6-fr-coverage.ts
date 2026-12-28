@@ -1,5 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
+import { dualRootDirs, resolveDualRootFile } from "../shared/dual-root-docs.ts";
+import { logicalDocFile, logicalName } from "../shared/logical-scan.ts";
 import { loadFrDocs, parseFrRows } from "./fr-registry-audit.ts";
 import { hasDbcTable } from "./shared.ts";
 
@@ -55,8 +57,12 @@ function markdownCells(row: string): string[] {
     .map((cell) => cell.trim());
 }
 
+/** L6 spec を読んでよい root。旧配置 (docs/) と、再編後の新配置 (dev/docs/) (#2868)。 */
+const SPEC_ROOTS = dualRootDirs("docs/");
+const isSpecPath = (path: string): boolean => SPEC_ROOTS.some((root) => path.startsWith(root));
+
 function readSpecText(repoRoot: string | undefined, specPath: string): string | null {
-  if (!repoRoot || !specPath.startsWith("docs/")) return null;
+  if (!repoRoot || !isSpecPath(specPath)) return null;
   const path = join(repoRoot, specPath);
   if (!existsSync(path)) return null;
   return readFileSync(path, "utf8");
@@ -97,8 +103,8 @@ function hasSubstanceMarker(specText: string, ref: string): boolean {
     });
 }
 
-const REGISTRY_REL = "docs/design/harness/L1-requirements/functional-requirements.md";
-const L7_UNIT_REL = "docs/test-design/harness/L7-unit-test-design.md";
+const REGISTRY_REL = "dev/docs/design/harness/L1-requirements/functional-requirements.md";
+const L7_UNIT_REL = "dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md";
 const CANDIDATE_ORACLE_RE = /^CANDIDATE-U-[A-Z0-9-]+$/;
 const FORMAL_ORACLE_RE = /^U-[A-Z0-9-]+$/;
 
@@ -114,8 +120,9 @@ function stripMark(cell: string): string {
 /** FR registry 行の末尾任意列 (fr_state / retirement_ref)。列なし = 空 = active。 */
 function loadRegistryStates(repoRoot: string | undefined): Map<string, RegistryState> {
   const states = new Map<string, RegistryState>();
-  const path = repoRoot ? join(repoRoot, REGISTRY_REL) : "";
-  if (!path || !existsSync(path)) return states;
+  const registry = repoRoot ? logicalDocFile(repoRoot, REGISTRY_REL) : null;
+  if (!repoRoot || !registry) return states;
+  const path = join(repoRoot, registry);
   for (const line of readFileSync(path, "utf8").split(/\r?\n/)) {
     const id = line.match(/^\|\s*\*\*(FR-L1-\d{2})\*\*\s*\|/)?.[1];
     if (!id || states.has(id)) continue;
@@ -126,7 +133,9 @@ function loadRegistryStates(repoRoot: string | undefined): Map<string, RegistryS
 }
 
 const ISSUE_REF_RE = /^#[1-9][0-9]*$/;
-const REF_DOC_RE = /^(docs\/design\/|docs\/adr\/)[^#]*\.md$/;
+const REF_DOC_ROOTS = [...dualRootDirs("docs/design/"), "docs/adr/"];
+const isRefDocPath = (rel: string): boolean =>
+  REF_DOC_ROOTS.some((root) => rel.startsWith(root)) && /^[^#]*\.md$/.test(rel);
 
 /**
  * CommonMark の fenced code block を行ごとに追跡する。開きの文字と長さを保持し、同じ文字で
@@ -173,7 +182,7 @@ function resolveRetirementRef(repoRoot: string, rawRef: string): boolean {
   if (hash < 0) return false;
   const rel = ref.slice(0, hash + 3);
   const heading = ref.slice(hash + 4);
-  if (!REF_DOC_RE.test(rel) || rel.includes("..") || rel.includes("\\") || heading === "") {
+  if (!isRefDocPath(rel) || rel.includes("..") || rel.includes("\\") || heading === "") {
     return false;
   }
   const abs = join(repoRoot, rel);
@@ -202,8 +211,9 @@ function unwrapCode(cell: string): string {
  * fenced code block 内は表として数えない。見出し・ヘッダ名には依存しない。
  */
 function declarationRows(repoRoot: string, oracle: string): string[][] {
-  const path = join(repoRoot, L7_UNIT_REL);
-  if (!existsSync(path)) return [];
+  const declarations = logicalDocFile(repoRoot, L7_UNIT_REL);
+  if (!declarations) return [];
+  const path = join(repoRoot, declarations);
   const lines = readFileSync(path, "utf8").split(/\r?\n/);
   const rows: string[][] = [];
   const inFence = fenceTracker();
@@ -235,13 +245,13 @@ function declarationRows(repoRoot: string, oracle: string): string[][] {
   return rows;
 }
 
-/** 第 2 列以降の cell から `tests/` 始まり `.ts` 終わりの path token を取り出す (`:行番号` は除く)。 */
+/** 第 2 列以降の cell から `dev/tests/` 始まり `.ts` 終わりの path token を取り出す (`:行番号` は除く)。 */
 function testPathTokens(cells: string[]): string[] {
   return cells
     .slice(1)
     .flatMap((c) => c.split(/[\s,;、`()（）]+/))
     .map((t) => t.replace(/:\d+$/, ""))
-    .filter((t) => t.startsWith("tests/") && t.endsWith(".ts"));
+    .filter((t) => logicalName(t).startsWith(logicalName("dev/tests/")) && t.endsWith(".ts"));
 }
 
 /** 退役行の oracle 証拠 (宣言行 + 対象 FR 集合 + 実 test 引用) を検証し、欠落キーを返す。 */
@@ -335,7 +345,7 @@ export function analyzeL6FrCoverage(docs: L6FrCoverageDocs): L6FrCoverageResult 
     }
 
     const specText = readSpecText(docs.repoRoot, row.l6_spec);
-    if (docs.repoRoot && row.l6_spec.startsWith("docs/") && specText === null) {
+    if (docs.repoRoot && isSpecPath(row.l6_spec) && specText === null) {
       missingSpecFiles.push({ fr_id: row.fr_id, l6_spec: row.l6_spec });
     }
     if (specText !== null) {
@@ -391,7 +401,11 @@ export function loadL6FrCoverageDocs(repoRoot: string = process.cwd()): L6FrCove
   return {
     frIds: parseFrRows(loadFrDocs().l1Functional).map((r) => r.id),
     coverageText: readFileSync(
-      join(repoRoot, "docs", "design", "harness", "L6-function-design", "fr-unit-coverage.md"),
+      resolveDualRootFile(
+        repoRoot,
+        "docs/design/harness/L6-function-design",
+        "fr-unit-coverage.md",
+      ),
       "utf8",
     ),
     repoRoot,

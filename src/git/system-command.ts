@@ -1,5 +1,9 @@
 import { execFileSync } from "node:child_process";
 
+export interface GitCommandPort {
+  run(args: readonly string[]): Uint8Array;
+}
+
 export interface SystemCommandOptions {
   env?: NodeJS.ProcessEnv;
   input?: Uint8Array;

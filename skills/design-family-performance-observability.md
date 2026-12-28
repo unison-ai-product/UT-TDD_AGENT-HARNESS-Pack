@@ -218,23 +218,23 @@ accountable service under a real SLA. Scale it deliberately:
   blank.
 - **Enterprise**: performance-test environment parity, KPI ownership/leading-
   lagging labeling, and cost/FinOps budget alerts are gate-blocking at
-  L10/L11 with real numeric values. A placeholder bullet in any of these
+  L10/L12 with real numeric values. A placeholder bullet in any of these
   chapters at GA is a release blocker.
 
 ## Boundary
 
-- **[[harness-observability]]** (`skills/harness-observability.md`) owns
+- **[[harness-observability]]** (`product/parts/skills/harness-observability.md`) owns
   `harness.db` projections, `model_runs` cost/token telemetry, and the
   UT-TDD session log/handover pipeline — the harness's *own* internal
   observability. This skill owns the *product's* performance, KPI, log/trace,
   rate-limit, and cost design content; the two are namespace-disjoint (product
   service vs. harness tooling) even though both use the word "telemetry."
-- **[[incident-runbook]]** (`skills/incident-runbook.md`) owns the L11 gate
+- **[[incident-runbook]]** (`product/parts/skills/incident-runbook.md`) owns the L12 gate
   process and live-incident procedure. Alert thresholds referenced by a
   runbook must trace back to *this* skill's log/trace and performance design
   content as their single source of truth — the runbook skill explicitly
   forbids duplicating threshold values inline for that reason.
-- **[[ci-deploy-and-rollback]]** (`skills/ci-deploy-and-rollback.md`) owns
+- **[[ci-deploy-and-rollback]]** (`product/parts/skills/ci-deploy-and-rollback.md`) owns
   deploy-time rollback triggers (error rate, p95 latency degradation vs.
   baseline). Those trigger *values* should be sourced from this skill's
   performance design and log/trace design content, not redefined ad hoc at

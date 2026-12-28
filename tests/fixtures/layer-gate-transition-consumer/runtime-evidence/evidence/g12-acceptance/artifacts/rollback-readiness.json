@@ -1,0 +1,4 @@
+{
+  "rollback_command": "git revert --no-edit 0123456789abcdef0123456789abcdef01234567",
+  "verified_at": "2026-09-29T00:00:00Z"
+}

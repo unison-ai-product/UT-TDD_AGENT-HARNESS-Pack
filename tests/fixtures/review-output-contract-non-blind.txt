@@ -1,0 +1,15 @@
+レビュー完了時は、行頭の verdict 行を必ず 1 件出力してください。再掲する場合も値を一致させてください。
+使用できる verdict は `VERDICT: PASS`、`VERDICT: PASS-WEAK`、`VERDICT: FLAG` の 3 種だけです。
+finding は行頭に型付きで 1 行ずつ出力してください。型は `FINDING[correctness]:` (正しさ・契約・安全性の欠陥。blocking) と `FINDING[preference]:` (好み・命名・書き方の提案。blocking に数えない) の 2 種だけです。型の無い finding は拒否されます。
+FLAG の場合は、`FINDING[correctness]:` を 1 件以上出力してください。
+PASS または PASS-WEAK の場合は `FINDING[correctness]:` を出力しないでください (`FINDING[preference]:` は出力してよい)。
+最終の行頭 `VERDICT:` を出力した後に、行頭で `REFACTOR:` を 1 件出力してください。値は `commit-ok`、`none-ok`、`not-applicable`、`commit-tests-changed`、`none-rejected` のいずれかです。
+`src/` または `dev/scripts/` を変更する PR では Refactor の有無、「Refactor なし」の理由、および Refactor commit の `dev/tests/` と `docs/test-design/` の内容差分を確認して値を選んでください。それ以外の PR は `not-applicable` としてください。
+「Refactor なし」を認める条件は `dev/docs/governance/coding-rules.md` の「量・分割・Refactor の目安」に従ってください。
+同じ verdict ブロックを次の path にも書いてください: /tmp/verdict.txt (環境変数 UT_TDD_REVIEW_VERDICT_FILE と同値です。環境変数を読めない場合はこの path をそのまま使ってください)。
+下記は書式の例です。**実際の出力は行頭に置くこと** (下の例は説明用に字下げしてあります)。
+<!-- review-output-example:start -->
+    VERDICT: FLAG
+    FINDING[correctness]: blocking finding summary
+    FINDING[preference]: non-blocking suggestion
+<!-- review-output-example:end -->

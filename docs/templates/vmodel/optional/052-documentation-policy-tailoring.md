@@ -5,8 +5,8 @@ source_id: [ZIP-DOC-052]
 source_entries:
   - zip_entry: "vmodel-docgen-clean/templates/52_文書化方針・テーラリング設計.yaml"
     sha256: "sha256:293d16ebfca2edc86e29c5fd3821f6b89d95e6fdfd97ac20f70bc9ecb8c7f021"
-disposition: "merge → docs/governance/vmodel-document-scale-profiles.md"
-port_index: docs/templates/vmodel/README.md
+disposition: "merge → dev/docs/governance/vmodel-document-scale-profiles.md"
+port_index: product/parts/templates/README.md
 issue: <Issue 番号>
 ---
 

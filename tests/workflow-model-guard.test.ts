@@ -1,7 +1,7 @@
 /**
  * issue #1604 Red tests。Workflow の agent のモデルを Haiku と Sonnet に限る guard の候補 oracle。
- * 契約: docs/design/harness/L6-function-design/workflow-model-guard.md
- * test-design: docs/test-design/harness/L7-workflow-model-guard-test-design.md
+ * 契約: dev/docs/design/harness/L6-function-design/workflow-model-guard.md
+ * test-design: dev/docs/test-design/harness/L7-unit/L7-workflow-model-guard-test-design.md
  *
  * 実装が無いので全件 `it.fails`。判定本体と hook は動的に読み、各テストが個別に失敗する。
  * 実装 PR で正式 ID へ昇格したうえで `it.fails` を `it` に戻して Green にする。

@@ -18,6 +18,13 @@ are marked `signatureCreated=false` in each manifest.
   (previously MIT). A `NOTICE` file ships with the clean Pack. Releases up to
   `v0.2.0-canary.1` remain available under their original MIT terms.
 
+### Removed
+
+- `ut-tdd team run` and team definitions (`.ut-tdd/teams/*.yaml`) are retired (#762, #1119).
+  The Pack no longer ships `docs/templates/team/example-review-team.yaml`, and `skills/agent-teams.md`
+  is removed. Use `ut-tdd codex|claude --role <role>` for delegation; `ut-tdd team suggest`
+  (deterministic launch advice) is unchanged.
+
 ### Added
 
 - Update-check advisory: `ut-tdd status` compares the harness checkout version

@@ -14,14 +14,15 @@ import {
   readabilityMessages,
   runtimeReadabilityMessages,
 } from "../src/lint/readability.ts";
+import { c1Gov, placed } from "./support/placed-repo-path.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 describe("readability lint (freeze doc mojibake guard)", () => {
   it("detects replacement characters and em-space/ascii mojibake", () => {
     const result = analyzeReadability([
-      { path: "a.md", text: "# title\n§3.1 実�画\n" },
+      { path: "a.md", text: "# title\n§3.1 実\uFFFD画\n" },
       { path: "b.md", text: "# gate-confirm lint \u2001Efunction design\n" },
-      { path: "c.md", text: "逕ｨ隱樊峩譁ｰ\n" },
+      { path: "c.md", text: "\u9015\uFF68\u96B1樊峩\u8B41\uFF70\n" },
     ]);
     expect(result.ok).toBe(false);
     expect(result.violations).toEqual([
@@ -32,8 +33,10 @@ describe("readability lint (freeze doc mojibake guard)", () => {
     ]);
   });
 
-  it("flags halfwidth katakana — the 工程表→蟾･遞玖｡ｨ class the curated kanji list missed", () => {
-    const result = analyzeReadability([{ path: "d.md", text: "## 3. 蟾･遞玖｡ｨ\n" }]);
+  it("flags halfwidth katakana — the 工程表→\u87FE\uFF65遞玖\uFF61\uFF68 class the curated kanji list missed", () => {
+    const result = analyzeReadability([
+      { path: "d.md", text: "## 3. \u87FE\uFF65遞玖\uFF61\uFF68\n" },
+    ]);
     expect(result.ok).toBe(false);
     expect(result.violations.map((v) => v.marker)).toContain("halfwidth-katakana");
   });
@@ -45,7 +48,7 @@ describe("readability lint (freeze doc mojibake guard)", () => {
     if (existsSync(join(process.cwd(), "docs", "plans"))) {
       expect(paths).toContain("docs/plans/PLAN-M-00-verify-cutover.md");
     }
-    expect(paths).toContain("docs/governance/README.md");
+    expect(paths).toContain(placed(c1Gov("README")));
     if (existsSync(join(process.cwd(), "CLAUDE.md"))) {
       expect(paths).toContain("CLAUDE.md");
     }
@@ -54,7 +57,7 @@ describe("readability lint (freeze doc mojibake guard)", () => {
 
   it("formats a clear doctor message", () => {
     const messages = readabilityMessages(
-      analyzeReadability([{ path: "a.md", text: "l6-fr-coverage 窶・weak" }]),
+      analyzeReadability([{ path: "a.md", text: "l6-fr-coverage \u7AB6・weak" }]),
     );
     expect(messages[0]).toContain("readability — ⚠ mojibake markers 1件");
     expect(messages[0]).toContain("a.md:1:cp932-mojibake");
@@ -106,7 +109,10 @@ describe("runtime-artifact readability guard (PLAN-L7-69: .ut-tdd audit/handover
 
   it("fails on unreadable handover/audit markdown (negative fixture)", () => {
     const result = analyzeReadability([
-      { path: ".ut-tdd/audit/A-999-corrupt.md", text: "# audit\n逕ｨ隱樊峩譁ｰ corrupt line\n" },
+      {
+        path: ".ut-tdd/audit/A-999-corrupt.md",
+        text: "# audit\n\u9015\uFF68\u96B1樊峩\u8B41\uFF70 corrupt line\n",
+      },
     ]);
     expect(result.ok).toBe(false);
     expect(result.violations.map((v) => v.marker)).toContain("cp932-mojibake");
@@ -116,7 +122,7 @@ describe("runtime-artifact readability guard (PLAN-L7-69: .ut-tdd audit/handover
     const corruptProviderJson = JSON.stringify({
       from: "codex",
       to: "claude",
-      summary: "蟾･遞玖｡ｨ was corrupted by CP932 round-trip",
+      summary: "\u87FE\uFF65遞玖\uFF61\uFF68 was corrupted by CP932 round-trip",
     });
     const result = analyzeReadability([
       { path: ".ut-tdd/handover/provider/corrupt.json", text: corruptProviderJson },
@@ -127,7 +133,7 @@ describe("runtime-artifact readability guard (PLAN-L7-69: .ut-tdd audit/handover
 
   it("fails on a U+FFFD replacement character in provider JSON (negative fixture)", () => {
     const result = analyzeReadability([
-      { path: ".ut-tdd/handover/provider/repl.json", text: '{"summary":"plan �"}' },
+      { path: ".ut-tdd/handover/provider/repl.json", text: '{"summary":"plan \uFFFD"}' },
     ]);
     expect(result.ok).toBe(false);
     expect(result.violations.map((v) => v.marker)).toContain("replacement-character");
@@ -146,7 +152,7 @@ describe("runtime-artifact readability guard (PLAN-L7-69: .ut-tdd audit/handover
     const ok = runtimeReadabilityMessages(analyzeReadability([]));
     expect(ok[0]).toContain("runtime-readability — OK");
     const bad = runtimeReadabilityMessages(
-      analyzeReadability([{ path: ".ut-tdd/handover/provider/x.json", text: '{"s":"窶"}' }]),
+      analyzeReadability([{ path: ".ut-tdd/handover/provider/x.json", text: '{"s":"\u7AB6"}' }]),
     );
     expect(bad[0]).toContain("runtime-readability — ⚠ mojibake markers 1件");
     expect(bad[0]).toContain(".ut-tdd/handover/provider/x.json:1:cp932-mojibake");
@@ -198,7 +204,7 @@ describe("byte-level integrity guard (PLAN-L7-395: BOM / strict-UTF8 / control /
   });
 
   it("U-READ-008: flags JSON-escaped U+FFFD that raw-text regex misses but JSON.parse reveals", () => {
-    // Raw bytes contain the escape sequence �, not a literal U+FFFD char.
+    // Raw bytes contain the escape sequence \uFFFD, not a literal U+FFFD char.
     const bytes = Buffer.from('{"summary":"plan \\uFFFD here"}', "utf8");
     expect(analyzeReadability([{ path: "p.json", text: bytes.toString("utf8") }]).ok).toBe(true);
     const result = analyzeByteIntegrity([artifact("p.json", bytes)]);
@@ -218,7 +224,7 @@ describe("byte-level integrity guard (PLAN-L7-395: BOM / strict-UTF8 / control /
   });
 
   it("U-READ-009: double-encode mojibake passes the byte layer but the marker denylist still catches it", () => {
-    const token = "蟾･遞玖｡ｨ"; // valid UTF-8, so byte integrity is clean
+    const token = "\u87FE\uFF65遞玖\uFF61\uFF68"; // valid UTF-8, so byte integrity is clean
     const art = artifact("d.md", Buffer.from(token, "utf8"));
     expect(analyzeByteIntegrity([art]).ok).toBe(true);
     // analyzeArtifacts merges both layers: the denylist remains the sole net for this class.
@@ -271,5 +277,36 @@ describe("byte-level integrity guard (PLAN-L7-395: BOM / strict-UTF8 / control /
     } finally {
       removeTestTree(root);
     }
+  });
+});
+
+describe("#2876 system readability の dual-root 走査", () => {
+  const FILES = [
+    ["governance", "a.md"],
+    ["design", "b.md"],
+  ];
+  const countFor = (docsSegs: string[]): string[] => {
+    const root = mkdtempSync(join(tmpdir(), "ut-tdd-readability-dualroot-"));
+    try {
+      mkdirSync(join(root, "docs"), { recursive: true });
+      for (const [sub, name] of FILES) {
+        mkdirSync(join(root, ...docsSegs, sub), { recursive: true });
+        writeFileSync(join(root, ...docsSegs, sub, name), "# ok\n", "utf8");
+      }
+      return loadSystemReadabilityDocs(root).map((doc) => doc.path.replaceAll("\\", "/"));
+    } finally {
+      removeTestTree(root);
+    }
+  };
+
+  it("CANDIDATE-U-READ-DUALROOT-001: 移動後の配置 (dev/docs, product/parts) も旧配置と同じ件数を読む", () => {
+    const before = countFor(["docs"]);
+    const after = countFor(["dev", "docs"]);
+    const parts = countFor(["product", "parts"]);
+    expect(before).toHaveLength(FILES.length);
+    expect(after).toHaveLength(before.length);
+    expect(parts).toHaveLength(before.length);
+    expect(after.every((path) => path.startsWith("dev/docs/"))).toBe(true);
+    expect(parts.every((path) => path.startsWith("product/parts/"))).toBe(true);
   });
 });

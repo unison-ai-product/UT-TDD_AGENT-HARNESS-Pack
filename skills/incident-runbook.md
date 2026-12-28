@@ -5,7 +5,6 @@ skill_type: process
 applies_to:
   layers:
     - L6
-    - L11
     - L12
     - L13
     - L14
@@ -14,10 +13,10 @@ applies_to:
     - Incident
     - Recovery
 decision_points:
-  - when: "L11 gate approaches and the runbook has fewer than 3 alert procedures, or lacks rollback/escalation sections"
-    choose: "block the L11 gate and require the missing runbook sections before proceeding"
+  - when: "L12 gate approaches and the runbook has fewer than 3 alert procedures, or lacks rollback/escalation sections"
+    choose: "block the L12 gate and require the missing runbook sections before proceeding"
     over: "let the gate pass with a partial runbook and add sections later"
-    because: "the L11 gate fails without all three required sections, and a responder without a complete runbook has no authoritative reference during a live incident"
+    because: "the L12 gate fails without all three required sections, and a responder without a complete runbook has no authoritative reference during a live incident"
   - when: "an incident symptom has no matching procedure in the existing runbook"
     choose: "escalate to the TL and add the new procedure as a required post-incident action"
     over: "improvise a mitigation directly in production"
@@ -40,12 +39,12 @@ decision_points:
 
 A runbook is written before an incident, not during one, so the responder has a
 single authoritative reference. This skill covers (A) pre-release runbook
-authoring as an L11 ops-readiness obligation and (B) the UT-TDD Incident drive
+authoring as an L12 ops-readiness obligation and (B) the UT-TDD Incident drive
 procedure for live production incidents (FR-L1-16).
 
 ## When to load this skill
 
-- A change approaches the L11 gate (system test / ops readiness) and no runbook
+- A change approaches the L12 gate (acceptance / ops readiness) and no runbook
   exists for the service.
 - An Incident Issue is opened from a production signal.
 - `ut-tdd doctor` surfaces a production-incident / regression / hotfix signal.
@@ -53,7 +52,7 @@ procedure for live production incidents (FR-L1-16).
 ## Part A: pre-release runbook (Forward / Add-feature)
 
 Save runbooks to `docs/ops/<service-slug>-runbook.md`. Three required sections
-(the L11 gate fails without all three):
+(the L12 gate fails without all three):
 
 1. **Alert response** — ≥3 named alerts, each with trigger threshold, scope,
    immediate mitigation, recovery-confirmation check, and follow-up.

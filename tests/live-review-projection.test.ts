@@ -9,7 +9,6 @@ import {
   type LiveReviewProjectionPorts,
   type LiveReviewRequestInput,
   type LiveReviewVerdictPorts,
-  oppositeReviewProvider,
   publishLiveReviewVerdict,
 } from "../src/feedback/live-review-projection.ts";
 import { scanPostMergeBackstop } from "../src/feedback/post-merge-backstop.ts";
@@ -22,7 +21,9 @@ import type {
 import { issueReviewRequest, projectReviewVerdict } from "../src/feedback/review-attestation.ts";
 import { type GhPrMergePorts, runPrMerge } from "../src/feedback/review-merge-gate.ts";
 import type { ClaudeReviewInboxEntry } from "../src/runtime/claude-memory-wake.ts";
+import { reviewerCandidates } from "../src/shared/review-family.ts";
 import { ensureTrackedProjectIdentity } from "./support/project-identity-fixture.ts";
+import { okAttestation } from "./support/review-attestation-namespaces.ts";
 import { facts, ports } from "./support/review-merge-gate-fixture.ts";
 
 const head = "a".repeat(40);
@@ -35,7 +36,7 @@ const canonicalRequest: ReviewAttestationRequest & { authorModel?: string } = {
   authorModel: "gpt-6-luna",
   requestedAt: "2026-08-14T00:00:00.000Z",
 };
-// baseline 競合と無関係なテストなので、競合なしを返す stub を注入する (実 origin を使う判定は tests/review-merge-gate-baseline-conflict.test.ts)。
+// baseline 競合と無関係なテストなので、競合なしを返す stub を注入する (実 origin を使う判定は dev/tests/review-merge-gate-baseline-conflict.test.ts)。
 const mergePorts = (headSha: string, mergePullRequest: () => void): GhPrMergePorts =>
   ports({
     getFacts: () => facts({ pr: canonicalRequest.pr, headSha, evaluatedHeadSha: headSha }),
@@ -53,14 +54,13 @@ const issued: Extract<ReviewRequestResult, { ok: true }> = {
 };
 const attestation: ReviewAttestation = {
   provider: "claude",
-  role: "blind-reviewer",
   model: "claude-opus-5",
   pr: 218,
   head,
   reviewRevision: "review-d3a-1",
   startedAt: "2026-08-14T00:01:00.000Z",
   completedAt: "2026-08-14T00:02:00.000Z",
-  exitCode: 0,
+  ...okAttestation(),
 };
 const projection: Extract<ReviewVerdictProjectionResult, { ok: true }> = {
   ok: true,
@@ -207,7 +207,7 @@ describe("live review projection (U-RVATT-023..026)", () => {
     ["claude", "codex"],
     ["other", null],
   ] as const)("U-RVATT-024 routes author %s to reviewer %s", (author, reviewer) => {
-    expect(oppositeReviewProvider(author)).toBe(reviewer);
+    expect(reviewerCandidates({ authorFamily: author })[0] ?? null).toBe(reviewer);
   });
 
   it("U-RVATT-024 denies unknown and unavailable opposite providers without writing", () => {
@@ -301,7 +301,7 @@ describe("live review projection (U-RVATT-023..026)", () => {
           "--review-author-family",
           "codex",
           "--review-author-model=gpt-6-luna",
-          "--model=claude-opus-5-5",
+          "--model=opus",
           "--review-memory-id",
           "memory:d3a",
           "--execute",

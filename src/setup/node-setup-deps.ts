@@ -1,8 +1,9 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, readSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
-import { ensureTrackedHooksPath } from "../git/hooks-path.ts";
+import { ensureTrackedHooksPath, isHarnessSourceCheckout } from "../git/hooks-path.ts";
 import { GH_COMMAND_TIMEOUT_MS, ghCommandEnv } from "../github/gh-command.ts";
+import { placedRootDir } from "../shared/design-root.ts";
 import { ensureDir } from "../shared/fs.ts";
 import { rebuildHarnessDb } from "../state-db/projection-writer.ts";
 import type { SetupDeps } from "./index.ts";
@@ -38,21 +39,40 @@ function nodeConfirm(message: string): boolean {
   }
 }
 
-/** docs/templates/github/{common,team}/ 配下を TemplateSet (相対名→内容) に読み込む。 */
+/** product/parts/templates/github/{common,team}/ 配下を TemplateSet (相対名→内容) に読み込む。 */
 export function loadTemplates(repoRoot: string): TemplateSet {
   const set: TemplateSet = { ...BUILTIN_GITHUB_TEMPLATES };
-  const walk = (root: string, dir: string, prefix = ""): void => {
-    if (!existsSync(dir)) return;
-    for (const entry of readdirSync(dir, { withFileTypes: true })) {
-      const abs = join(dir, entry.name);
-      if (entry.isDirectory()) walk(root, abs, prefix);
-      else set[`${prefix}${relative(root, abs).split(sep).join("/")}`] = readFileSync(abs, "utf8");
-    }
+  const makeWalker = (root: string) => {
+    const walk = (dir: string, target: TemplateSet, prefix = ""): void => {
+      if (!existsSync(dir)) return;
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const abs = join(dir, entry.name);
+        if (entry.isDirectory()) walk(abs, target, prefix);
+        else
+          target[`${prefix}${relative(root, abs).split(sep).join("/")}`] = readFileSync(
+            abs,
+            "utf8",
+          );
+      }
+    };
+    return walk;
   };
-  const githubRoot = join(repoRoot, "docs", "templates", "github");
-  walk(githubRoot, githubRoot);
+  const oldGithubRoot = join(repoRoot, "docs", "templates", "github");
+  if (isHarnessSourceCheckout(repoRoot)) {
+    const movedRoot = placedRootDir("docs/templates/github");
+    const newGithubRoot = movedRoot ? join(repoRoot, movedRoot) : oldGithubRoot;
+    const newEntries: TemplateSet = {};
+    const oldEntries: TemplateSet = {};
+    makeWalker(newGithubRoot)(newGithubRoot, newEntries);
+    if (newGithubRoot !== oldGithubRoot) {
+      makeWalker(oldGithubRoot)(oldGithubRoot, oldEntries);
+      Object.assign(set, oldEntries, newEntries);
+    } else Object.assign(set, newEntries);
+  } else {
+    makeWalker(oldGithubRoot)(oldGithubRoot, set);
+  }
   const adapterRoot = join(repoRoot, "docs", "templates", "adapter");
-  walk(adapterRoot, adapterRoot, "adapter/");
+  makeWalker(adapterRoot)(adapterRoot, set, "adapter/");
   return set;
 }
 

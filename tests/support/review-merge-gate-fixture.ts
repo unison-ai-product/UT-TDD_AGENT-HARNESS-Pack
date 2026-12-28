@@ -1,11 +1,20 @@
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { GhPrMergePorts, MergeGateFacts } from "../../src/feedback/review-merge-gate.ts";
-import { noHoldFacts } from "../fixtures/merge-ports.ts";
+import type { GitChange } from "../../src/github/git-diff.ts";
+import { noHoldFacts, noPocFacts, noPolicyFacts } from "../fixtures/merge-ports.ts";
 
 export const head = "a".repeat(40);
 export const otherHead = "b".repeat(40);
 export const now = "2026-08-07T01:00:00.000Z";
+
+/** draft でも競合でもない open な PR の `gh pr view` 応答の共通部分。 */
+export const openGhView = {
+  headRefOid: head,
+  state: "OPEN",
+  isDraft: false,
+  mergeable: "MERGEABLE",
+};
 
 export function facts(overrides: Partial<MergeGateFacts> = {}): MergeGateFacts {
   return {
@@ -14,6 +23,8 @@ export function facts(overrides: Partial<MergeGateFacts> = {}): MergeGateFacts {
     evaluatedHeadSha: head,
     state: "OPEN",
     checksGreen: true,
+    isDraft: false,
+    mergeable: "MERGEABLE",
     ...overrides,
   };
 }
@@ -144,7 +155,10 @@ export function ports(
   return {
     readAdmission: () => ({ author: "alice", admitter: "bob" }),
     readHoldFacts: noHoldFacts,
+    readPolicyFacts: noPolicyFacts,
+    readPocAdmissionFacts: noPocFacts,
     getPullRequest: input.getFacts ?? (() => facts()),
+    getPullRequestChanges: () => [],
     mergePullRequest: input.merge ?? (() => undefined),
     checkBaselineConflict: () => null,
   };
@@ -153,6 +167,7 @@ export function ports(
 export function seedRefactorReview(
   root: string,
   input: {
+    sourceCheckout?: boolean;
     headSha?: string;
     memoryId?: string;
     reviewRevision?: string;
@@ -160,6 +175,13 @@ export function seedRefactorReview(
     refactorJudgement?: string;
   } = {},
 ): void {
+  if (input.sourceCheckout !== false) {
+    writeFileSync(
+      join(root, "package.json"),
+      JSON.stringify({ utTdd: { artifactProfile: "source" } }),
+      "utf8",
+    );
+  }
   const reviewHead = input.headSha ?? head;
   const memoryId = input.memoryId ?? "review:465:refactor";
   const reviewRevision = input.reviewRevision ?? "review-refactor";
@@ -191,12 +213,12 @@ export function seedRefactorReview(
 }
 
 export function refactorPorts(
-  input: { changes?: () => unknown; getFacts?: () => MergeGateFacts; merge?: () => void } = {},
+  input: { changes?: () => GitChange[]; getFacts?: () => MergeGateFacts; merge?: () => void } = {},
 ): GhPrMergePorts {
   return {
     ...ports(input),
     getPullRequestChanges: input.changes ?? (() => [{ kind: "modified", path: "src/a.ts" }]),
-  } as never;
+  };
 }
 
 export function receipt(root: string): Record<string, unknown> {

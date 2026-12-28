@@ -1,8 +1,9 @@
 /**
  * 落とす前の自動修正の I/O adapter (UTV4-FR-084 / AC-100)。
- * 契約: docs/design/harness/L6-function-design/autofix-before-fail.md (§4 処理の流れ)。
+ * 契約: dev/docs/design/harness/L6-function-design/autofix-before-fail.md (§4 処理の流れ)。
  * git は読み取りだけ (stage、commit、stash、checkout、reset をしない)。書くのは対象 file とその退避だけ。
  */
+
 import { spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import {
@@ -17,6 +18,7 @@ import {
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { logicalRootDirs } from "../shared/logical-roots.ts";
 import {
   type AutofixResult,
   type AutofixTools,
@@ -48,7 +50,6 @@ interface Range {
 
 const ZERO_SHA = /^0+$/;
 const BACKUP_NAME = /^(.+)\.autofix-orig\.([0-9a-f]{12})\.[A-Za-z0-9]+$/;
-const DEFAULT_INCLUDES = ["src/**/*.ts", "tests/**/*.ts"];
 const sha256 = (bytes: Buffer): string => createHash("sha256").update(bytes).digest("hex");
 const _rand = (): string => randomBytes(4).toString("hex");
 
@@ -138,6 +139,11 @@ function stripJsonc(src: string): string {
   return out.replace(/,(\s*[}\]])/g, "$1");
 }
 
+/** biome の設定が無いときの対象。本体の tests は実在する root から作る (logical-path-roots.md §4)。 */
+export function defaultIncludes(root: string): string[] {
+  return ["src/**/*.ts", ...logicalRootDirs(root, "tests").map((dir) => `${dir}/**/*.ts`)];
+}
+
 /** 設定を読めないときは null (対象なしとして成功させない)。 */
 function biomeIncludes(root: string): string[] | null {
   for (const name of ["biome.json", "biome.jsonc"]) {
@@ -151,7 +157,12 @@ function biomeIncludes(root: string): string[] | null {
       return null;
     }
   }
-  return DEFAULT_INCLUDES;
+  try {
+    return defaultIncludes(root);
+  } catch {
+    // 本体で tests の root が無いときは、対象を狭めたまま成功させない。
+    return null;
+  }
 }
 
 function biomeBinary(): string | null {

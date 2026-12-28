@@ -2,7 +2,7 @@ import type { TraceImpactNode, TraceImpactResult } from "../trace/impact.ts";
 
 /**
  * 要件変更の単位 (Issue) の影響一覧。L6: change-unit-impact.md (Issue #2483)。
- * oracle: CANDIDATE-U-CHGUNIT-001..006。判定は本文の文字列だけを入力にする純関数。
+ * oracle: U-CHGUNIT-001..006。判定は本文の文字列だけを入力にする純関数。
  */
 export type ImpactState = "pending" | "done" | "waived";
 export type ImpactDirection = "root" | "upstream" | "downstream" | "test";

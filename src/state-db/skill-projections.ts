@@ -1,6 +1,6 @@
 import type { HarnessDb } from "./index.ts";
 
-// Only direct runtime invocations contribute to skill metrics and evaluations.
+// Only direct runtime invocations contribute to skill evaluations.
 export const RUNTIME_SKILL_SOURCE_PREFIX = "runtime-hook:";
 
 export interface SkillProjectionEvent {
@@ -13,57 +13,6 @@ export interface SkillProjectionDeps {
   nowIso: () => string;
   stableId: (prefix: string, value: string) => string;
   recordProjectionEvent: (db: HarnessDb, event: SkillProjectionEvent) => void;
-}
-
-export function projectSkillMetrics(input: {
-  db: HarnessDb;
-  deps: Pick<SkillProjectionDeps, "nowIso" | "stableId" | "recordProjectionEvent">;
-}): void {
-  const { db, deps } = input;
-  const computedAt = deps.nowIso();
-  const rows = db
-    .prepare(
-      `SELECT r.plan_id, r.skill_id,
-              COUNT(DISTINCT r.skill_recommendation_id) AS rec,
-              COUNT(DISTINCT i.skill_invocation_id) AS inv,
-              SUM(CASE WHEN i.accepted = 1 THEN 1 ELSE 0 END) AS acc
-       FROM skill_recommendations r
-       LEFT JOIN skill_invocations i
-         ON i.plan_id = r.plan_id AND i.skill_id = r.skill_id
-        AND i.source LIKE ?
-       WHERE r.skill_id <> ''
-       GROUP BY r.plan_id, r.skill_id`,
-    )
-    .all(`${RUNTIME_SKILL_SOURCE_PREFIX}%`);
-  for (const row of rows) {
-    const rec = Number(row.rec ?? 0);
-    const inv = Number(row.inv ?? 0);
-    const acc = Number(row.acc ?? 0);
-    const planId = String(row.plan_id ?? "");
-    const skillId = String(row.skill_id ?? "");
-    const firing = rec === 0 ? 0 : inv / rec;
-    const acceptance = inv === 0 ? 0 : acc / inv;
-    for (const metric of [
-      { name: "skill_firing_rate", value: firing },
-      { name: "skill_acceptance_rate", value: acceptance },
-    ]) {
-      const signalId = deps.stableId("skill-signal", `${planId}:${skillId}:${metric.name}`);
-      deps.recordProjectionEvent(db, {
-        table: "quality_signals",
-        id: signalId,
-        row: {
-          signal_id: signalId,
-          source: "skill-metrics:runtime",
-          subject_id: `${planId}:${skillId}`,
-          metric: metric.name,
-          value: Number(metric.value.toFixed(4)),
-          threshold: 1,
-          status: metric.value < 1 ? "warn" : "pass",
-          computed_at: computedAt,
-        },
-      });
-    }
-  }
 }
 
 export function projectSkillEvaluations(input: {

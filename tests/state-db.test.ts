@@ -45,7 +45,7 @@ const retiredIndexes = [
 /**
  * IT-DB-01: harness.db state-db foundation。
  * table 作成 (registry-driven migration) + idempotent upsert 基盤 + DB path guard。
- * 設計 pair: docs/test-design/harness/L8-integration-test-design.md IT-DB-01。
+ * 設計 pair: dev/docs/test-design/harness/L9-integration/L9-integration-test-design.md IT-DB-01。
  */
 describe("IT-DB-01: harness.db state-db foundation", () => {
   it("uses the sealed node:sqlite driver", () => {
@@ -494,6 +494,41 @@ describe("IT-DB-01: db status / rebuild maintenance", () => {
 
       const again = ensureHarnessSchema(repo);
       expect(again.migration.applied).toBe(false);
+    } finally {
+      cleanupRepo(repo);
+    }
+  });
+
+  it("tableCounts は実在する全ユーザー表だけを数え、欠落表と0件表を区別する", () => {
+    const repo = mkdtempSync(join(tmpdir(), "utdb-"));
+    try {
+      ensureHarnessSchema(repo);
+      const db = openHarnessDb(join(repo, ".ut-tdd", "harness.db"), { repoRoot: repo });
+      try {
+        db.exec("CREATE TABLE plan_registry (id TEXT PRIMARY KEY)");
+        db.exec("INSERT INTO plan_registry (id) VALUES ('kept')");
+        db.exec('CREATE TABLE "select" ("id-value" TEXT)');
+        db.exec("INSERT INTO \"select\" VALUES ('quoted-name')");
+        db.exec('CREATE TABLE "__proto__" (id TEXT)');
+        db.exec("INSERT INTO \"__proto__\" VALUES ('safe-key')");
+        db.exec('CREATE TABLE "sqliteXdemo" (id TEXT)');
+        db.exec("INSERT INTO \"sqliteXdemo\" VALUES ('literal-prefix')");
+      } finally {
+        db.close();
+      }
+
+      const defaultStatus = harnessDbStatus(repo);
+      expect(defaultStatus).not.toHaveProperty("tableCounts");
+
+      const detailedStatus = harnessDbStatus(repo, { tableCounts: true });
+      expect(detailedStatus.tableCounts?.plan_registry).toBe(1);
+      expect(detailedStatus.tableCounts?.diagram_artifacts).toBe(0);
+      expect(detailedStatus.tableCounts).not.toHaveProperty("roadmap_rollups");
+      expect(detailedStatus.tableCounts?.select).toBe(1);
+      expect(Object.hasOwn(detailedStatus.tableCounts ?? {}, "__proto__")).toBe(true);
+      expect(detailedStatus.tableCounts?.__proto__).toBe(1);
+      expect(detailedStatus.tableCounts?.sqliteXdemo).toBe(1);
+      expect(detailedStatus.totalRows).toBe(0);
     } finally {
       cleanupRepo(repo);
     }

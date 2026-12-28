@@ -56,7 +56,7 @@ export function scanIImportsSource(path: string, text: string): number[] {
 
 /** (i): src / scripts / tests の JS・TS の tracked file の import と、`.github` の tracked file の `src/plan-asset` 参照。 */
 export function scanIPlanAssetImports(root: string): string[] {
-  const paths = execFileSync("git", ["ls-files", "src", "scripts", "tests", ".github"], {
+  const paths = execFileSync("git", ["ls-files", "src", "dev/scripts", "dev/tests", ".github"], {
     cwd: root,
     encoding: "utf8",
   })

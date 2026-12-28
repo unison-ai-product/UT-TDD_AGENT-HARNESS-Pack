@@ -42,7 +42,7 @@ describe("move-aware hit rewrite planning", () => {
         resolvedPath: "docs/templates/prompts/readme.md",
       },
     ];
-    const result = planReferenceRewrites(hits, moves, []);
+    const result = planReferenceRewrites({ hits, moves, resolutions: [] });
     expect(result).toEqual({
       ok: true,
       edits: [
@@ -115,7 +115,7 @@ describe("move-aware hit rewrite planning", () => {
         action: "keep" as const,
       },
     ];
-    expect(planReferenceRewrites(hits, moves, baseResolutions)).toEqual({
+    expect(planReferenceRewrites({ hits, moves, resolutions: baseResolutions })).toEqual({
       ok: true,
       edits: [
         {
@@ -127,7 +127,7 @@ describe("move-aware hit rewrite planning", () => {
         },
       ],
     });
-    expect(planReferenceRewrites([hits[0]], moves, [])).toEqual({
+    expect(planReferenceRewrites({ hits: [hits[0]], moves, resolutions: [] })).toEqual({
       ok: false,
       reason: "rewrite_unresolved",
       unresolved: [hits[0]],

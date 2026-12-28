@@ -5,7 +5,7 @@
  *   - drive_runs.mode の導出は route_mode (frontmatter 正本) を最優先し、
  *     legacy PLAN は plan_id prefix → kind の順でフォールバックする。
  *   - kind=refactor / troubleshoot が Forward へ誤投影されない (旧 4 分岐の損失解消)。
- *   - docs/process/modes/ の mode doc は全件 MODE_CATALOG_DOC_FILES 写像を持ち、
+ *   - dev/docs/process/modes/ の mode doc は全件 MODE_CATALOG_DOC_FILES 写像を持ち、
  *     新 mode doc 追加時の取りこぼしを mode catalog の検査が検出する。
  */
 import { execFileSync } from "node:child_process";
@@ -37,7 +37,7 @@ function orphanInspectionTokens(path: string, source: string): string[] {
   }
 
   const sourceFile = ts.createSourceFile(path, source, ts.ScriptTarget.Latest, true);
-  const inTestFile = path.startsWith("tests/");
+  const inTestFile = path.startsWith("dev/tests/");
   const visit = (node: ts.Node): void => {
     const token = ts.isIdentifier(node) || ts.isStringLiteralLike(node) ? node.text : null;
     if (token && ORPHAN_INSPECTION_TOKEN.test(token)) {
@@ -61,7 +61,7 @@ function orphanInspectionTokens(path: string, source: string): string[] {
 }
 
 function trackedOrphanInspectionTokens(repoRoot: string): string[] {
-  const trackedPaths = execFileSync("git", ["ls-files", "--", "src", "tests", ".github"], {
+  const trackedPaths = execFileSync("git", ["ls-files", "--", "src", "dev/tests", ".github"], {
     cwd: repoRoot,
     encoding: "utf8",
   })
@@ -120,8 +120,8 @@ describe("PLAN-L7-243: mode catalog derivation", () => {
     ]);
   });
 
-  it("every mode doc in docs/process/modes is mapped (real-repo catalog sync)", () => {
-    const files = readdirSync(join(process.cwd(), "docs", "process", "modes"));
+  it("every mode doc in dev/docs/process/modes is mapped (real-repo catalog sync)", () => {
+    const files = readdirSync(join(process.cwd(), "dev", "docs", "process", "modes"));
     expect(unmappedModeCatalogDocs(files)).toEqual([]);
     for (const file of Object.keys(MODE_CATALOG_DOC_FILES)) {
       expect(files, `catalog doc ${file}`).toContain(file);
@@ -146,7 +146,7 @@ describe("PLAN-L7-243: mode catalog derivation", () => {
     const root = process.cwd();
     expect(existsSync(join(root, "src", "lint", "drive-db-registration.ts"))).toBe(false);
     expect(existsSync(join(root, "src", "state-db", "drive-registration.ts"))).toBe(false);
-    expect(existsSync(join(root, "tests", "drive-db-registration.test.ts"))).toBe(false);
+    expect(existsSync(join(root, "dev/tests", "drive-db-registration.test.ts"))).toBe(false);
 
     const checkGroups = readFileSync(
       join(root, "src", "doctor", "check-definition-groups.ts"),
@@ -161,8 +161,8 @@ describe("PLAN-L7-243: mode catalog derivation", () => {
       join(root, "src", "lint", "runtime-portability.ts"),
       "utf8",
     );
-    expect(packageJson).not.toContain("tests/drive-db-registration.test.ts");
-    expect(runtimePortability).not.toContain("tests/drive-db-registration.test.ts");
+    expect(packageJson).not.toContain("dev/tests/drive-db-registration.test.ts");
+    expect(runtimePortability).not.toContain("dev/tests/drive-db-registration.test.ts");
     const dbCurrency = readFileSync(join(root, "src", "lint", "db-currency.ts"), "utf8");
     expect(dbCurrency).not.toContain("collectCurrentPlanRegistryFingerprint");
     expect(trackedOrphanInspectionTokens(root)).toEqual([]);

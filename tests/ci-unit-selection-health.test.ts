@@ -34,7 +34,7 @@ import { workspaceRead } from "./support/workspace-roots.ts";
 /** Green の機構を除いた基準の workflow (実 workflow の判定は oracle 013・022・023)。 */
 const workflow = baselineWorkflow();
 const NODE_STEP =
-  "node src/cli.ts github ci-unit-selection --admit --expected tests/fixtures/ci/expected.json";
+  "node src/cli.ts github ci-unit-selection --admit --expected dev/tests/fixtures/ci/expected.json";
 const allSuccess = () =>
   Object.fromEntries(["classify", ...UNITS].map((jobId) => [jobId, "success"])) as Record<
     string,

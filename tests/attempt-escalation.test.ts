@@ -24,13 +24,13 @@ function toolEvent(target: string, outcome: "ok" | "error", ts = "1"): SessionEv
 describe("attempt escalation (PLAN-RECOVERY-05) — Iron Law 3-attempt stop", () => {
   it("escalates after 3 consecutive failures on the same subject", () => {
     const attempts: AttemptRecord[] = [
-      { subject: "tests/x.test.ts", outcome: "error" },
-      { subject: "tests/x.test.ts", outcome: "error" },
-      { subject: "tests/x.test.ts", outcome: "error" },
+      { subject: "dev/tests/x.test.ts", outcome: "error" },
+      { subject: "dev/tests/x.test.ts", outcome: "error" },
+      { subject: "dev/tests/x.test.ts", outcome: "error" },
     ];
     const signals = evaluateAttemptEscalation(attempts);
     expect(signals).toHaveLength(1);
-    expect(signals[0]?.subject).toBe("tests/x.test.ts");
+    expect(signals[0]?.subject).toBe("dev/tests/x.test.ts");
     expect(signals[0]?.failureCount).toBe(3);
     expect(signals[0]?.message).toContain("STOP");
     expect(signals[0]?.message).toContain("root cause");
@@ -99,7 +99,7 @@ describe("attempt escalation (PLAN-RECOVERY-05) — Iron Law 3-attempt stop", ()
         plan_id: null,
         event_type: "tool_use",
         tool: "Bash",
-        target: "tests/x.test.ts",
+        target: "dev/tests/x.test.ts",
         outcome: "error",
       },
       {
@@ -108,7 +108,7 @@ describe("attempt escalation (PLAN-RECOVERY-05) — Iron Law 3-attempt stop", ()
         plan_id: null,
         event_type: "tool_use",
         tool: "Bash",
-        target: "tests/x.test.ts",
+        target: "dev/tests/x.test.ts",
         // no outcome → ignored
       },
       {
@@ -122,7 +122,7 @@ describe("attempt escalation (PLAN-RECOVERY-05) — Iron Law 3-attempt stop", ()
       },
     ];
     const attempts = attemptsFromSessionEvents(events);
-    expect(attempts).toEqual([{ subject: "tests/x.test.ts", outcome: "error" }]);
+    expect(attempts).toEqual([{ subject: "dev/tests/x.test.ts", outcome: "error" }]);
   });
 
   it("excludes unclassified Bash (target ending in '(bash)') from attempts", () => {

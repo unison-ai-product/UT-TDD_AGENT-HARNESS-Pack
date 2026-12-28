@@ -69,7 +69,7 @@ closed.
   complete and will be handed to the routing-destination pair freeze gate.
 - [ ] If `has_existing_tests=false`: `missing_pair_artifacts` in the gap
   register names every layer with a design artifact but no test-design. These
-  layers cannot reach L7 implementation until a test-design Issue is created and
+  layers cannot start coding at L7 until a test-design Issue is created and
   the corresponding pair-freeze gate (G3/G4/G5) is passed.
 
 ### Forward merge readiness

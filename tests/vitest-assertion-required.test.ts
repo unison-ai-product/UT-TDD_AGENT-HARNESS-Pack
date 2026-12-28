@@ -25,7 +25,7 @@ function runFixture(files: Record<string, string>): RunOutcome {
   const dir = mkdtempSync(join(tmpdir(), "ut-vitassert-"));
   created.push(dir);
   symlinkSync(join(repoRoot, "node_modules"), join(dir, "node_modules"), "junction");
-  const base = join(repoRoot, "vitest.config.ts").replace(/\\/g, "/");
+  const base = join(repoRoot, "dev/vitest.config.ts").replace(/\\/g, "/");
   writeFileSync(
     join(dir, "vitest.config.mts"),
     `import base from ${JSON.stringify(base)};

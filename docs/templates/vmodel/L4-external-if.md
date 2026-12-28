@@ -8,8 +8,8 @@ source_entries:
     sha256: "sha256:752a5dd570c6d865c4f60cf93726011c81d114f379c7bcdedb3f9d2e74ddfea1"
   - zip_entry: "vmodel-docgen-clean/templates/42_外部連携設計書.yaml"
     sha256: "sha256:7ea1c2d189fab2498b15af90443295e7a0529ce1ff30c16fc705023b167c68cb"
-disposition_target: "docs/design/harness/L4-basic-design/external-if.md"
-pair_artifact: docs/test-design/harness/L7-release-consumer-dev-start-test-design.md
+disposition_target: "dev/docs/design/harness/L4-basic-design/external-if.md"
+pair_artifact: dev/docs/test-design/harness/L7-unit/L7-release-consumer-dev-start-test-design.md
 issue: <Issue 番号>
 ---
 

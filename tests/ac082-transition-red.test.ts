@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { importRepoModule } from "./support/repo-layout.ts";
 
 type TrackedFile = { path: string; content: string };
 type Ac082Scan = {
@@ -8,8 +9,7 @@ type Ac082Scan = {
 };
 
 async function analyze(files: TrackedFile[]): Promise<Ac082Scan> {
-  const specifier = "../src/lint/ac082-transition.ts";
-  const module = (await import(/* @vite-ignore */ specifier)) as {
+  const module = (await importRepoModule("src/lint/ac082-transition.ts")) as {
     analyzeAc082: (input: { trackedFiles: readonly TrackedFile[] }) => Ac082Scan;
   };
   expect(typeof module.analyzeAc082).toBe("function");
@@ -49,12 +49,12 @@ describe("AC-082 committed-tree template inventory", () => {
   it("U-A082-003: counts both known L6 source candidates before preprocessing", async () => {
     const result = await analyze([
       { path: "docs/templates/design/L6-function-spec-template.md", content: "design" },
-      { path: "docs/templates/vmodel/L6-function-spec.md", content: "vmodel" },
+      { path: "product/parts/templates/design/L6-function-spec.md", content: "vmodel" },
     ]);
 
     expect(result.l6TemplatePaths).toEqual([
       "docs/templates/design/L6-function-spec-template.md",
-      "docs/templates/vmodel/L6-function-spec.md",
+      "product/parts/templates/design/L6-function-spec.md",
     ]);
     expect(result.l6TemplatePaths).toHaveLength(2);
     expect(result.findings).toContainEqual({ code: "ac082.l6_template_count", actual: 2 });

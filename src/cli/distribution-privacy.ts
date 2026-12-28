@@ -1,11 +1,10 @@
 /**
  * Pre-distribution scans for `distribution sync-pack` / `package`: the existing secret scan and the
- * Pack privacy scan (issue #1391, docs/design/harness/L6-function-design/privacy-scan.md §5 / §11).
+ * Pack privacy scan (issue #1391, dev/docs/design/harness/L6-function-design/privacy-scan.md §5 / §11).
  * The denylist is mandatory here; its contents never reach the output, which carries only the §8
  * finding values. `distribution.ts` only calls into this module; the wiring and the masking live
- * here (the secret scan and the team blob reader were moved here unchanged, PO exception on #1454).
+ * here (the secret scan was moved here unchanged, PO exception on #1454).
  */
-import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -22,43 +21,10 @@ import {
   buildPackSyncPlan,
   type CleanDistributionPlan,
   type PackSyncPlan,
-  projectTrackedTeamBlob,
-  type TrackedGitBlob,
 } from "../setup/index.ts";
 
-const TEAM_SOURCE = ".ut-tdd/teams/example-review-team.yaml";
 const DENYLIST_HINT = `~/${PRIVACY_DENYLIST_RELATIVE_PATH.join("/")}`;
 const decoder = new TextDecoder("utf-8");
-
-export function readTrackedTeamBlob(repoRoot: string) {
-  const tree = spawnSync(
-    "git",
-    ["ls-tree", "-r", "-z", "--full-tree", "HEAD", "--", ".ut-tdd/teams/example-review-team.yaml"],
-    { cwd: repoRoot, encoding: "buffer", stdio: ["ignore", "pipe", "ignore"] },
-  );
-  const records = Buffer.from(tree.stdout ?? new Uint8Array())
-    .toString("utf8")
-    .split("\0")
-    .filter(Boolean);
-  const blobs: TrackedGitBlob[] = [];
-  for (const record of records) {
-    const match = /^(\d{6}) blob ([a-f0-9]{40})\t(.+)$/.exec(record);
-    if (!match) continue;
-    const blob = spawnSync("git", ["cat-file", "blob", match[2]], {
-      cwd: repoRoot,
-      encoding: "buffer",
-      stdio: ["ignore", "pipe", "ignore"],
-    });
-    if (blob.status !== 0) continue;
-    blobs.push({
-      path: match[3],
-      mode: match[1] === "100644" ? "100644" : match[1],
-      objectId: match[2],
-      bytes: new Uint8Array(blob.stdout ?? new Uint8Array()),
-    });
-  }
-  return projectTrackedTeamBlob({ blobs });
-}
 
 export function runDistributionSecretScan(input: {
   repoRoot: string;
@@ -68,42 +34,7 @@ export function runDistributionSecretScan(input: {
   const sourceArtifactPaths = input.artifactPaths.map(
     cleanDistributionSourceResolver(input.sourcePaths),
   );
-  const artifacts = loadSecretScanArtifactsForPaths(input.repoRoot, sourceArtifactPaths).filter(
-    (artifact) => artifact.path !== ".ut-tdd/teams/example-review-team.yaml",
-  );
-  if (sourceArtifactPaths.includes(".ut-tdd/teams/example-review-team.yaml")) {
-    const projection = readTrackedTeamBlob(input.repoRoot);
-    if (!projection.ok)
-      return {
-        checked: artifacts.length,
-        violations: [
-          {
-            path: ".ut-tdd/teams/example-review-team.yaml",
-            line: 1,
-            marker: `authoring-projection-${projection.error}`,
-          },
-        ],
-        ok: false,
-      };
-    try {
-      artifacts.push({
-        path: ".ut-tdd/teams/example-review-team.yaml",
-        text: new TextDecoder("utf-8", { fatal: true }).decode(projection.bytes),
-      });
-    } catch {
-      return {
-        checked: artifacts.length,
-        violations: [
-          {
-            path: ".ut-tdd/teams/example-review-team.yaml",
-            line: 1,
-            marker: "authoring-projection-invalid-utf8",
-          },
-        ],
-        ok: false,
-      };
-    }
-  }
+  const artifacts = loadSecretScanArtifactsForPaths(input.repoRoot, sourceArtifactPaths);
   return analyzeSecretScan(artifacts);
 }
 
@@ -119,7 +50,7 @@ export class DistributionPrivacyScanError extends Error {
   }
 }
 
-/** The Pack artifacts of `exportPlan`, read like the secret scan (the team yaml from its blob). */
+/** The Pack artifacts of `exportPlan`, read like the secret scan. */
 export interface PackPrivacySource {
   repoRoot: string;
   sourceRoot: string;
@@ -134,12 +65,7 @@ export function scanPack(source: PackPrivacySource): PrivacyScanResult {
     const sourcePathOf = cleanDistributionSourceResolver(source.sourcePaths);
     for (const path of source.exportPlan.artifactPaths) {
       const sourcePath = sourcePathOf(path);
-      const team = sourcePath === TEAM_SOURCE ? readTrackedTeamBlob(source.sourceRoot) : null;
-      if (team !== null && !team.ok) throw new Error("team projection unavailable");
-      const bytes =
-        team?.ok === true
-          ? team.bytes
-          : readFileSync(join(source.sourceRoot, ...sourcePath.split("/")));
+      const bytes = readFileSync(join(source.sourceRoot, ...sourcePath.split("/")));
       artifacts.push({ path, text: decoder.decode(bytes) });
     }
   } catch {

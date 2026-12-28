@@ -36,7 +36,7 @@ const SOURCE_WORKFLOW_PATH = join(HEAD_SNAPSHOT_ROOT, WORKFLOW_PATH);
 const SOURCE_POLICY_PATH = join(HEAD_SNAPSHOT_ROOT, "src", "lint", "github-ci-linux-split.ts");
 const SOURCE_WORKFLOW = readFileSync(SOURCE_WORKFLOW_PATH, "utf8");
 const SOURCE_TEMPLATE = readFileSync(
-  join(HEAD_SNAPSHOT_ROOT, "docs", "templates", "github", "common", "harness-check.yml"),
+  join(HEAD_SNAPSHOT_ROOT, "product/parts/templates/github/common/harness-check.yml"),
   "utf8",
 );
 const SOURCE_POLICY = readFileSync(SOURCE_POLICY_PATH, "utf8");
@@ -156,7 +156,7 @@ function runBashIn(cwd: string, command: string) {
 
 it("Pack workflow agrees with the inactive consumer launcher contract", () => {
   const template = readFileSync(
-    join(HEAD_SNAPSHOT_ROOT, "docs", "templates", "github", "common", "pack-harness-check.yml"),
+    join(HEAD_SNAPSHOT_ROOT, "product/parts/templates/github/common/pack-harness-check.yml"),
     "utf8",
   );
   const smoke = allSteps(parseWorkflow(template)).find((step) =>

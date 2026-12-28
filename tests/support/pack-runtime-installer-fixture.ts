@@ -94,7 +94,11 @@ export const receiptUnsigned = {
   toolchain_provenance_sha256: "e".repeat(64),
   package_lock_sha256: "f".repeat(64),
   tsconfig_node: { path: "tsconfig.node.json", sha256: "0".repeat(64) },
-  builder: { path: "scripts/build-node.mjs", policy: "compiled-esm-only", sha256: "1".repeat(64) },
+  builder: {
+    path: "dev/scripts/build-node.mjs",
+    policy: "compiled-esm-only",
+    sha256: "1".repeat(64),
+  },
   compiled_cli: { path: "ut-tdd.mjs", sha256: "b".repeat(64), local_version: "0.0.0" },
   source_graph_sha256: "3".repeat(64),
   source_files: [],
@@ -226,7 +230,7 @@ export async function createRuntimeInstallerFixture(
   const metafilePath = `${compiledPath}.metafile.json`;
   execFileSync(
     process.execPath,
-    [join(installerExecutionRoot, "scripts", "build-node.mjs"), compiledPath, metafilePath],
+    [join(installerExecutionRoot, "dev/scripts", "build-node.mjs"), compiledPath, metafilePath],
     { cwd: installerExecutionRoot, encoding: "utf8", windowsHide: true },
   );
   const compiledBytes = readFileSync(compiledPath);

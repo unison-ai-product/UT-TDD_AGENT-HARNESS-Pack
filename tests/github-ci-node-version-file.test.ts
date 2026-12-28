@@ -24,9 +24,9 @@ const REAL_DOCS = loadGithubCiPolicyDocs({
   setupBuiltinWorkflow: CONSUMER_CI_WORKFLOW,
   runtimeProfile: "source",
 });
-// Pack policy fixture (tests/github-ci-policy.test.ts の PACK_WORKFLOW。非 export のため原文から切り出す)。
+// Pack policy fixture (dev/tests/github-ci-policy.test.ts の PACK_WORKFLOW。非 export のため原文から切り出す)。
 const PACK_FIXTURE = (/const PACK_WORKFLOW = `([\s\S]*?)\n`;/.exec(
-  readFileSync(join(REPO_ROOT, "tests", "github-ci-policy.test.ts"), "utf8"),
+  readFileSync(join(REPO_ROOT, "dev/tests", "github-ci-policy.test.ts"), "utf8"),
 ) ?? [])[1] as string;
 const SOURCE_ROLES: Role[] = ["runtime", "attestation_runtime", "pack_template"];
 const CONSUMER_ROLES: Role[] = ["source_template", "setup_builtin"];

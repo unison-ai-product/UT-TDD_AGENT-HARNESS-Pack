@@ -1,6 +1,6 @@
 // PLAN-L7-451 W6: repository policy 監査 (read-only)。
 //
-// authoring source = docs/governance/github-repository-policy.yaml。
+// authoring source = dev/docs/governance/github-repository-policy.yaml。
 // GitHub 現物 (Rulesets / branch protection) との乖離を finding として列挙する。
 // 適用操作は含めない (段階適用の実施は PO の gh 認証で行う別手順)。
 // gh 不通は判定を偽装せず外部障害として呼び出し側で exit 3 に写像する。

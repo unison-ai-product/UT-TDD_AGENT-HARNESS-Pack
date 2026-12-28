@@ -1,7 +1,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { runPlacementGuard } from "../src/placement/placement-hook.ts";
 import {
@@ -9,12 +9,14 @@ import {
   resolvePlacementRegistry,
 } from "../src/placement/placement-registry.ts";
 import type { PlacementRegistryPort } from "../src/placement/placement-registry-port.ts";
+import { repoRootFrom } from "./support/repo-layout.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 /* CANDIDATE-U-PLACEGUARD-006 / 007 の hook 統合 (L7 §2)。判定 I/O は runPlacementGuard を registry 注入つきで呼ぶ。 */
 // 実行 fixture の hook を使う (test file の位置から辿る。live root は読まない)。
+const TEST_PATH = "dev/tests/placement-hook-integration.test.ts";
 const workGuardHook = () =>
-  join(dirname(expect.getState().testPath ?? ""), "..", ".claude", "hooks", "work-guard.ts");
+  join(repoRootFrom(expect.getState().testPath, TEST_PATH), ".claude", "hooks", "work-guard.ts");
 
 const registry: PlacementRegistryPort = {
   classify(path) {
@@ -96,9 +98,14 @@ describe("placement guard hook integration (a)", () => {
           input: JSON.stringify({ session_id: "s", tool_input: { file_path: file } }),
           windowsHide: true,
         });
-      const denied = run("docs/scratch-notes/x.md");
+      // 動かした移動元 (旧 path の参照を残さないよう分割して組み立てる)。
+      const denied = run(["docs", "governance", "x.md"].join("/"));
       expect({ status: denied.status, stderr: denied.stderr }).toMatchObject({ status: 2 });
-      expect(denied.stderr).toContain("docs/reference/x.md");
+      expect(denied.stderr).toContain("dev/docs/governance/x.md");
+      // 未知の directory は候補なしで止まる。
+      expect(run("docs/scratch-notes/x.md").status).toBe(2);
+      expect(run("dev/scratch-notes/x.md").status).toBe(2);
+      expect(run("dev/docs/governance/x.md").status).toBe(0);
       expect(run("misc/loose.txt").status).toBe(0);
       expect(run("src/cli.ts").status).toBe(0);
     } finally {

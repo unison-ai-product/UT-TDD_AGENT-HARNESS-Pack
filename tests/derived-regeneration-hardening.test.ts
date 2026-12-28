@@ -63,7 +63,7 @@ describe("issue #2159 hardening (r1 findings)", () => {
 
   it("boolean or expression forms of if / continue-on-error are not accepted", () => {
     expect(ciRules({ jobExtra: "if: false" })).toContain("derived-ci-skippable");
-    expect(ciRules({ stepExtra: "continue-on-error: ${{ true }}" })).toContain(
+    expect(ciRules({ stepExtra: `continue-on-error: \${{ true }}` })).toContain(
       "derived-ci-continue-on-error",
     );
   });

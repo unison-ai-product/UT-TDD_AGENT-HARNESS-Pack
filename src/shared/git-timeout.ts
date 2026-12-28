@@ -7,9 +7,11 @@
 export const GIT_TIMEOUT_MS = {
   fetch: 120_000,
   worktreeAdd: 300_000,
+  /** Windows では数千 file の worktree remove が 60 秒を超える (#2892 / #2889 実測 85 秒)。 */
+  worktreeRemove: 240_000,
   mergeTree: 60_000,
   commitTree: 60_000,
-  /** rev-parse / merge-base / diff / worktree remove / prune など、手元だけで終わる呼び出し。 */
+  /** rev-parse / merge-base / diff / prune など、手元だけで終わる呼び出し。 */
   local: 60_000,
 } as const;
 

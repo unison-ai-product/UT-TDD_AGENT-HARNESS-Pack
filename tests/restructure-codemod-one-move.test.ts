@@ -36,6 +36,12 @@ function runNodeCli(packageEntry: string, args: readonly string[], cwd: string):
   });
 }
 
+function runVitestCli(args: readonly string[], cwd: string): void {
+  const packageJson = fileURLToPath(import.meta.resolve("vitest/package.json"));
+  const cli = join(dirname(packageJson), "vitest.mjs");
+  execFileSync(process.execPath, [cli, ...args], { cwd, stdio: "pipe", windowsHide: true });
+}
+
 describe("one-move codemod toolchain fixture", () => {
   it("rewrites one import and passes real typecheck, Vitest assertions, and Biome", async () => {
     const repo = mkdtempSync(join(tmpdir(), "ut-tdd-restructure-one-move-"));
@@ -50,6 +56,11 @@ describe("one-move codemod toolchain fixture", () => {
       writeFileSync(
         consumerPath,
         'import { answer } from "../src/old/answer.js";\n\n/** @returns {number} */\nexport function readAnswer() {\n  return answer;\n}\n',
+        "utf8",
+      );
+      writeFileSync(
+        join(project, "tests", "smoke.test.js"),
+        'import assert from "node:assert/strict";\nimport { readAnswer } from "./smoke.js";\n\nglobalThis.test("the moved consumer returns 42", () => {\n  assert.equal(readAnswer(), 42);\n});\n',
         "utf8",
       );
       const fixtureBiomeConfig = {
@@ -68,11 +79,11 @@ describe("one-move codemod toolchain fixture", () => {
       const baseCommit = git(repo, ["rev-parse", "HEAD"]).toString("ascii").trim();
       const moves = [{ from: "fixture/src/old", to: "fixture/src/new", kind: "dir" as const }];
       const scan = scanReferences({ repo, baseCommit, moves });
-      const planned = planReferenceRewrites(
-        scan.hits.map((hit) => ({ ...hit, replacement: "" })),
+      const planned = planReferenceRewrites({
+        hits: scan.hits.map((hit) => ({ ...hit, replacement: "" })),
         moves,
-        [],
-      );
+        resolutions: [],
+      });
       expect(planned.ok).toBe(true);
       if (!planned.ok) throw new Error(JSON.stringify(planned));
 
@@ -131,9 +142,36 @@ describe("one-move codemod toolchain fixture", () => {
       const biomeRoot = join(output, "fixture");
       runNodeCli(
         "@biomejs/biome/bin/biome",
-        ["check", "src/new/answer.js", "tests/smoke.js"],
+        ["check", "src/new/answer.js", "tests/smoke.js", "tests/smoke.test.js"],
         biomeRoot,
       );
+
+      const vitestReportPath = join(output, "vitest-results.json");
+      runVitestCli(
+        [
+          "run",
+          "--globals",
+          "--root",
+          biomeRoot,
+          "--reporter=json",
+          `--outputFile=${vitestReportPath}`,
+        ],
+        biomeRoot,
+      );
+      const vitestReport = JSON.parse(readFileSync(vitestReportPath, "utf8")) as {
+        numTotalTestSuites: number;
+        numPassedTestSuites: number;
+        numTotalTests: number;
+        numPassedTests: number;
+        testResults: { name: string }[];
+      };
+      expect(vitestReport).toMatchObject({
+        numTotalTestSuites: 1,
+        numPassedTestSuites: 1,
+        numTotalTests: 1,
+        numPassedTests: 1,
+      });
+      expect(vitestReport.testResults[0]?.name).toContain("smoke.test.js");
 
       const smokeModule = await import(pathToFileURL(join(biomeRoot, "tests", "smoke.js")).href);
       expect(smokeModule.readAnswer()).toBe(42);

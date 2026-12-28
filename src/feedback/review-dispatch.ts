@@ -4,8 +4,17 @@
  * この検査は、同様の手順違反と待ち時間の見落としを dispatch 状態として機械的に検出する。
  * 関連する実測 incident は #189 (verdict 前 merge) である。
  */
-
-import { parseZonedTimestamp, receiptMatchesRequestIdentity } from "./review-receipt-match.ts";
+import type { ReviewAuthorship, ReviewFamily } from "../shared/review-family.ts";
+import { authorFamiliesOf, isReviewAuthorship, isReviewFamily } from "../shared/review-family.ts";
+import {
+  dispatchVerdictFields,
+  parseZonedTimestamp,
+  pickReviewAuthorship,
+  receiptContentKey,
+  receiptMatchesRequestIdentity,
+  requestContentKey,
+} from "./review-receipt-match.ts";
+import { isRefactorJudgement, type RefactorJudgement } from "./review-verdict-contract.ts";
 
 export type ReviewDispatchState =
   | "requested"
@@ -15,17 +24,16 @@ export type ReviewDispatchState =
   | "stale_head"
   | "merge_ready";
 
-export type ReviewerFamily = "claude" | "codex";
+export type ReviewerFamily = ReviewFamily;
 export type ReviewVerdict = "PASS" | "PASS-WEAK" | "FLAG";
 export type SlaBreach = "verdict";
 export type ReviewReceiptKind = "acknowledged" | "in_review" | "verdict";
 
-export interface ReviewRequest {
+export interface ReviewRequest extends ReviewAuthorship {
   memoryId: string;
   pr: number;
   exactHead: string;
   reviewRevision: string;
-  authorFamily: ReviewerFamily;
   requestedAt: string;
 }
 
@@ -38,6 +46,7 @@ export interface ReviewReceipt {
   kind: ReviewReceiptKind;
   verdict?: ReviewVerdict;
   blockingFindings?: string[];
+  refactorJudgement?: RefactorJudgement;
   at: string;
 }
 
@@ -56,14 +65,14 @@ export const DEFAULT_REVIEW_DISPATCH_SLA: ReviewDispatchSla = {
   verdictMinutes: 60,
 };
 
-export interface ReviewDispatchEntry {
+export interface ReviewDispatchEntry extends ReviewAuthorship {
   memoryId: string;
   pr: number;
   exactHead: string;
   reviewRevision: string;
-  authorFamily: ReviewerFamily;
   reviewerFamily?: ReviewerFamily;
   verdict?: ReviewVerdict;
+  refactorJudgement?: RefactorJudgement;
   state: ReviewDispatchState;
   breaches: SlaBreach[];
   ageMinutes: number | null;
@@ -82,7 +91,6 @@ interface DispatchAnalysis {
   entry: ReviewDispatchEntry;
 }
 
-const REVIEWER_FAMILIES: ReviewerFamily[] = ["claude", "codex"];
 const RECEIPT_KINDS: ReviewReceiptKind[] = ["acknowledged", "in_review", "verdict"];
 const VERDICTS: ReviewVerdict[] = ["PASS", "PASS-WEAK", "FLAG"];
 const PR_STATES: PrObservation["state"][] = ["OPEN", "MERGED", "CLOSED"];
@@ -124,6 +132,7 @@ function compareReceipts(left: ReviewReceipt, right: ReviewReceipt): number {
     compareText(left.memoryId, right.memoryId) ||
     compareText(left.reviewRevision, right.reviewRevision) ||
     compareText(left.verdict ?? "", right.verdict ?? "") ||
+    compareText(left.refactorJudgement ?? "", right.refactorJudgement ?? "") ||
     compareText(
       (left.blockingFindings ?? []).join("\u0000"),
       (right.blockingFindings ?? []).join("\u0000"),
@@ -138,35 +147,6 @@ function identityKey(value: {
   reviewRevision: string;
 }): string {
   return JSON.stringify([value.memoryId, value.pr, value.exactHead, value.reviewRevision]);
-}
-
-function timestampContentKey(value: string): string {
-  const instant = parseZonedTimestamp(value);
-  return instant == null ? `invalid:${value}` : `instant:${instant}`;
-}
-
-function requestContentKey(request: ReviewRequest): string {
-  return JSON.stringify([
-    request.memoryId,
-    request.pr,
-    request.exactHead,
-    request.reviewRevision,
-    request.authorFamily,
-  ]);
-}
-
-function receiptContentKey(receipt: ReviewReceipt): string {
-  return JSON.stringify([
-    receipt.memoryId,
-    receipt.pr,
-    receipt.head,
-    receipt.reviewRevision,
-    receipt.reviewerFamily,
-    receipt.kind,
-    receipt.verdict ?? null,
-    receipt.blockingFindings ?? null,
-    timestampContentKey(receipt.at),
-  ]);
 }
 
 function observationContentKey(observation: PrObservation): string {
@@ -246,7 +226,7 @@ function validateRequest(request: ReviewRequest, nowMs: number): string[] {
   if (!isValidPr(request.pr)) reasons.add("invalid_request_fields");
   if (!isValidHead(request.exactHead)) reasons.add("invalid_head");
   if (!isNonEmptyString(request.reviewRevision)) reasons.add("empty_review_revision");
-  if (!REVIEWER_FAMILIES.includes(request.authorFamily)) reasons.add("invalid_request_fields");
+  if (!isReviewAuthorship(request)) reasons.add("invalid_request_fields");
   const timestampReason = isValidTimestamp(request.requestedAt, nowMs);
   if (timestampReason) reasons.add(timestampReason);
   return [...reasons];
@@ -258,14 +238,15 @@ function validateReceipt(receipt: ReviewReceipt, nowMs: number): string[] {
   if (!isValidPr(receipt.pr)) reasons.add("invalid_receipt_fields");
   if (!isValidHead(receipt.head)) reasons.add("invalid_head");
   if (!isNonEmptyString(receipt.reviewRevision)) reasons.add("empty_review_revision");
-  if (!REVIEWER_FAMILIES.includes(receipt.reviewerFamily)) reasons.add("invalid_receipt_fields");
+  if (!isReviewFamily(receipt.reviewerFamily)) reasons.add("invalid_receipt_fields");
   if (!RECEIPT_KINDS.includes(receipt.kind)) reasons.add("invalid_receipt_fields");
   const timestampReason = isValidTimestamp(receipt.at, nowMs);
   if (timestampReason) reasons.add(timestampReason);
 
   const hasVerdict = hasOwn(receipt, "verdict");
   const hasBlockingFindings = hasOwn(receipt, "blockingFindings");
-  if (receipt.kind !== "verdict" && (hasVerdict || hasBlockingFindings)) {
+  const hasRefactorJudgement = hasOwn(receipt, "refactorJudgement");
+  if (receipt.kind !== "verdict" && (hasVerdict || hasBlockingFindings || hasRefactorJudgement)) {
     reasons.add("unexpected_verdict_fields");
   }
   if (receipt.kind === "verdict") {
@@ -285,6 +266,9 @@ function validateReceipt(receipt: ReviewReceipt, nowMs: number): string[] {
       (!Array.isArray(receipt.blockingFindings) || receipt.blockingFindings.length > 0)
     ) {
       reasons.add("blocking_findings_on_pass");
+    }
+    if (hasRefactorJudgement && !isRefactorJudgement(receipt.refactorJudgement)) {
+      reasons.add("invalid_refactor_judgement");
     }
   }
   return [...reasons];
@@ -357,7 +341,7 @@ function analyzeRequest(
   const crossFamilyReceipts: ReviewReceipt[] = [];
   let sameFamilyVerdictObserved = false;
   for (const receipt of relevantReceipts) {
-    if (receipt.reviewerFamily === request.authorFamily) {
+    if (authorFamiliesOf(request).includes(receipt.reviewerFamily)) {
       if (receipt.kind === "verdict") {
         sameFamilyVerdictObserved = true;
       } else {
@@ -480,9 +464,9 @@ function analyzeRequest(
       pr: request.pr,
       exactHead: request.exactHead,
       reviewRevision: request.reviewRevision,
-      authorFamily: request.authorFamily,
+      ...pickReviewAuthorship(request),
       reviewerFamily: verdictReceipt?.reviewerFamily ?? acceptedCandidates.at(-1)?.reviewerFamily,
-      verdict: verdictReceipt?.verdict,
+      ...dispatchVerdictFields(verdictReceipt),
       state,
       breaches,
       ageMinutes,

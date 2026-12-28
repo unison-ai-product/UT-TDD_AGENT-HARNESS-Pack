@@ -18,6 +18,7 @@ import {
   reviewCustodyAuditPath,
   reviewIdentityDigest,
 } from "../src/feedback/review-verdict-custody.ts";
+import { okAttestation } from "./support/review-attestation-namespaces.ts";
 
 const head = "a".repeat(40);
 const otherHead = "b".repeat(40);
@@ -44,14 +45,13 @@ function attestation(
 ): ReviewAttestation {
   return {
     provider: "claude",
-    role: "blind-reviewer",
     model,
     pr: request.pr,
     head: request.exactHead,
     reviewRevision: request.reviewRevision,
     startedAt: "2026-08-28T00:00:00.000Z",
     completedAt: "2026-08-28T00:01:00.000Z",
-    exitCode,
+    ...okAttestation(exitCode),
     attempt,
     invocationNonce: request.invocationNonce,
   };

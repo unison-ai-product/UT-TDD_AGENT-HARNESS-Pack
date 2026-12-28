@@ -5,6 +5,7 @@
  */
 import { execFileSync } from "node:child_process";
 import { ghCommandEnv } from "../github/gh-command.ts";
+import { type DraftEvidencePorts, isAc046Target, readinessOfBody } from "./draft-readiness.ts";
 import {
   type EntryDeps,
   type EntryStatus,
@@ -56,7 +57,7 @@ const MAX_PAGES = 10;
 const BATCH = 50;
 const MAX_ANCESTOR_ROUNDS = 10;
 const ISSUE_FIELDS =
-  "number state createdAt labels(first:50){pageInfo{hasNextPage} nodes{name}} parent{number} subIssuesSummary{total} blockedBy(first:50){pageInfo{hasNextPage} nodes{number state}}";
+  "number state createdAt body labels(first:50){pageInfo{hasNextPage} nodes{name}} parent{number} subIssuesSummary{total} blockedBy(first:50){pageInfo{hasNextPage} nodes{number state}} assignees(first:1){nodes{login}}";
 const ISSUES_QUERY = `query($owner:String!,$name:String!,$cursor:String){repository(owner:$owner,name:$name){issues(states:OPEN,first:100,after:$cursor){pageInfo{hasNextPage endCursor} nodes{${ISSUE_FIELDS}}}}}`;
 const PRS_QUERY = `query($owner:String!,$name:String!,$cursor:String){repository(owner:$owner,name:$name){pullRequests(states:OPEN,first:50,after:$cursor){pageInfo{hasNextPage endCursor} nodes{number isDraft body labels(first:50){pageInfo{hasNextPage} nodes{name}} closingIssuesReferences(first:50){pageInfo{hasNextPage} nodes{number}}}}}}`;
 
@@ -159,14 +160,14 @@ function fetchByNumbers(
   graphql: GraphqlRunner,
   budget: Budget,
   numbers: number[],
-): IssueSnapshot[] {
-  const found: IssueSnapshot[] = [];
+): { issue: IssueSnapshot; node: Json }[] {
+  const found: { issue: IssueSnapshot; node: Json }[] = [];
   for (let i = 0; i < numbers.length; i += BATCH) {
     const chunk = numbers.slice(i, i + BATCH);
     const repository = repositoryOf(graphql(byNumbersQuery(chunk), {}, remaining(budget)));
     for (const n of chunk) {
       const node = repository[`i${n}`];
-      if (isRecord(node)) found.push(toIssue(node));
+      if (isRecord(node)) found.push({ issue: toIssue(node), node });
     }
   }
   return found;
@@ -188,16 +189,53 @@ export function indexedSubIssueSource(issues: IssueSnapshot[]): SubIssueSource {
   };
 }
 
+/** FR-005 の検査の入力 (L6 §8.3)。`assignees` は取得できた open の Issue だけが key を持つ。 */
+export interface StartFacts {
+  open: IssueSnapshot[];
+  assignees: Record<number, string[]>;
+  prs: PrSnapshot[];
+}
+
+/** 応答の `assignees.nodes` から login の配列を読む。field が無ければ undefined (取得できていない)。 */
+function assigneesOf(node: Json): string[] | undefined {
+  const a = node.assignees;
+  if (!isRecord(a) || !Array.isArray(a.nodes)) return undefined;
+  return a.nodes.map((n) => String(record(n).login));
+}
+
 export interface FetchOptions {
   graphql: GraphqlRunner;
   roadmap: Roadmap;
   clock: () => number;
-  /** FR-005 の二重着手の検査。実装されるまでの既定は全件 unknown (L6 §10 Q2、fail-close)。 */
-  startCheck: (issues: IssueSnapshot[]) => Record<number, StartStatus>;
+  /** FR-005 の二重着手の検査 (L6 §8.3)。既定は `next-inputs.ts` の `deriveStartStatus`。 */
+  startCheck: (facts: StartFacts) => Record<number, StartStatus>;
   runCommand: EntryDeps["runCommand"];
   /** FR-083 の `formatStallLines` の出力。取得できなければ null。引数は取得の予算の残り (ms)。 */
   stalls: (remainingMs: number) => string[] | null;
   derive?: typeof deriveStageMembers;
+  /** AC-046 の起草元 evidence の取得。無ければ対象の Issue はすべて unknown (開始不可)。 */
+  draftEvidence?: DraftEvidencePorts;
+}
+
+/**
+ * すべての Issue に `isAc046Target` (boolean) を載せ、AC-046 対象の open Issue には起草元 evidence の
+ * 判定も載せる (L6 draft-issue-readiness §3)。snapshot は本文を持たないため、対象の識別を値で残す。
+ */
+export function withDraftReadiness(
+  issue: IssueSnapshot,
+  body: string,
+  ports: DraftEvidencePorts | undefined,
+): IssueSnapshot {
+  const target = isAc046Target(issue.labels, body);
+  if (issue.state !== "OPEN" || !target) return { ...issue, isAc046Target: target };
+  return {
+    ...issue,
+    isAc046Target: true,
+    draftReadiness:
+      ports === undefined
+        ? { state: "unknown", reason: "evidence-ports-missing" }
+        : readinessOfBody(body, ports),
+  };
 }
 
 /** 滞留は取得の予算の残りの中で取る。残りが無ければ取得できないものとして null。 */
@@ -214,9 +252,16 @@ export async function fetchRoadmapNextInput(
   const budget: Budget = { clock: options.clock, deadline: options.clock() + timeoutMs };
   const { graphql, roadmap } = options;
   const byNumber = new Map<number, IssueSnapshot>();
-  for (const node of collect(graphql, budget, { query: ISSUES_QUERY, field: "issues" })) {
-    const issue = toIssue(node);
+  const assignees: Record<number, string[]> = {};
+  const bodies = new Map<number, string>();
+  const note = (issue: IssueSnapshot, node: Json): void => {
     byNumber.set(issue.number, issue);
+    bodies.set(issue.number, typeof node.body === "string" ? node.body : "");
+    const found = assigneesOf(node);
+    if (found !== undefined) assignees[issue.number] = found;
+  };
+  for (const node of collect(graphql, budget, { query: ISSUES_QUERY, field: "issues" })) {
+    note(toIssue(node), node);
   }
   const prs = collect(graphql, budget, { query: PRS_QUERY, field: "pullRequests" }).map(toPr);
   // open の PR が参照する Issue、blockedBy の Issue、工程の parent_issue (state を問わない)。
@@ -232,13 +277,15 @@ export async function fetchRoadmapNextInput(
   for (let round = 0; pending.length > 0; round += 1) {
     if (round >= MAX_ANCESTOR_ROUNDS) throw new Error("roadmap next: ancestors are too deep");
     const sorted = [...new Set(pending)].sort((a, b) => a - b);
-    for (const issue of fetchByNumbers(graphql, budget, sorted)) byNumber.set(issue.number, issue);
+    for (const { issue, node } of fetchByNumbers(graphql, budget, sorted)) note(issue, node);
     for (const n of sorted) if (!byNumber.has(n)) missing.add(n);
     pending = [...byNumber.values()]
       .map((i) => i.parent)
       .filter((p): p is number => p !== null && !byNumber.has(p) && !missing.has(p));
   }
-  const issues = [...byNumber.values()].sort((a, b) => a.number - b.number);
+  const issues = [...byNumber.values()]
+    .sort((a, b) => a.number - b.number)
+    .map((i) => withDraftReadiness(i, bodies.get(i.number) ?? "", options.draftEvidence));
   const derived = await (options.derive ?? deriveStageMembers)(
     roadmap,
     indexedSubIssueSource(issues),
@@ -271,7 +318,7 @@ export async function fetchRoadmapNextInput(
       roadmap,
       members,
       entryStatus,
-      startStatus: options.startCheck(open),
+      startStatus: options.startCheck({ open, assignees, prs }),
       prs,
       unplannedPrFailAfter: null,
       exemptLabels: [...DEFAULT_EXEMPT_LABELS],

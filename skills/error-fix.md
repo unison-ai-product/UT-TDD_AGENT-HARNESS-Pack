@@ -7,7 +7,7 @@ applies_to:
     - L4
     - L6
     - L7
-    - L8
+    - L9
   drive_models:
     - Recovery
     - Incident

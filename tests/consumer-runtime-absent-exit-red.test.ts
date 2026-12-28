@@ -133,7 +133,9 @@ describe("issue #1602 consumer runtime absent exit split", () => {
       };
     });
     try {
-      const { renderConsumerNodeWrapper } = await import("../src/setup/consumer-node-runtime.ts");
+      const { renderConsumerNodeWrapper } = await import(
+        "../src/setup/consumer-node-runtime.ts"
+      );
       const fixture = createAbsentRuntimeWorktree();
       const generated = renderConsumerNodeWrapper();
       writeFileSync(fixture.launcherPath, generated);

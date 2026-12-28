@@ -18,6 +18,12 @@ import {
 } from "node:fs";
 import { builtinModules } from "node:module";
 import { basename, dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { releaseDirectoryLock } from "../shared/directory-lock.ts";
+import { contained, NodeBootstrapError } from "./node-bootstrap-path.ts";
+import { type GenerationInputName, selectGenerationInput } from "./node-generation-inputs.ts";
+import { acquireNodePublishLease } from "./node-publish-lease.ts";
+
+export { NodeBootstrapError };
 export const REVIEWED_NODE_VERSION = "v24.22.3";
 export const REVIEWED_NPM_VERSION = "11.19.1";
 export const NODE_GENERATIONS = "dist/node-generations";
@@ -103,15 +109,6 @@ interface BuildMetadata {
   inputs?: Record<string, unknown>;
   outputs?: Record<string, { imports?: Array<{ path: string; external?: boolean }> }>;
 }
-export class NodeBootstrapError extends Error {
-  readonly code: string;
-  constructor(code: string) {
-    super(code);
-    this.name = "NodeBootstrapError";
-    this.code = code;
-  }
-}
-
 const hash = (value: string | Uint8Array): string =>
   createHash("sha256").update(value).digest("hex");
 export const sha256 = hash;
@@ -136,18 +133,12 @@ function revision(value: string): string {
     throw new NodeBootstrapError("node-bootstrap-subject-revision-invalid");
   return value;
 }
-function contained(root: string, value: string, code: string): string {
-  if (isAbsolute(value)) throw new NodeBootstrapError(code);
-  const rootReal = realpathSync(root);
-  const candidate = resolve(root, value);
-  const lexical = relative(rootReal, candidate);
-  if (!lexical || lexical === ".." || lexical.startsWith(`..${sep}`) || isAbsolute(lexical))
-    throw new NodeBootstrapError(code);
-  const real = realpathSync(candidate);
-  const realRelative = relative(rootReal, real);
-  if (realRelative === ".." || realRelative.startsWith(`..${sep}`) || isAbsolute(realRelative))
-    throw new NodeBootstrapError(code);
-  return real;
+/** 旧・新の配置から一意に選んだ入力。作成と再検査は必ずこの関数で path を決める。 */
+function generationInput(root: string, name: GenerationInputName) {
+  const selected = selectGenerationInput(root, name);
+  if (!selected.ok) throw new NodeBootstrapError(`node-bootstrap-${name}-${selected.reason}`);
+  const absolute = contained(root, selected.path, `node-bootstrap-${name}-path-escape`);
+  return { path: selected.path, absolute };
 }
 function digest(value: unknown, code = "node-bootstrap-receipt-invalid"): string {
   if (typeof value !== "string" || !HEX.test(value)) throw new NodeBootstrapError(code);
@@ -376,10 +367,13 @@ export function verifyNodeGeneration(
   ) as { version?: unknown };
   if (packageJson.version !== receipt.compiled_cli.local_version)
     throw new NodeBootstrapError("node-bootstrap-local-version-mismatch");
-  const builder = contained(repoRoot, receipt.builder.path, "node-bootstrap-builder-path-escape");
+  inputPath(repoRoot, receipt.builder.path, "node-bootstrap-builder-path-escape");
+  const builder = generationInput(repoRoot, "builder");
+  if (receipt.builder.path !== builder.path)
+    throw new NodeBootstrapError("node-bootstrap-builder-path-mismatch");
   if (
     receipt.builder.policy !== "compiled-esm-only" ||
-    hashFile(builder) !== receipt.builder.sha256
+    hashFile(builder.absolute) !== receipt.builder.sha256
   )
     throw new NodeBootstrapError("node-bootstrap-builder-digest-mismatch");
   const tsconfig = contained(
@@ -389,11 +383,7 @@ export function verifyNodeGeneration(
   );
   if (hashFile(tsconfig) !== receipt.tsconfig_node.sha256)
     throw new NodeBootstrapError("node-bootstrap-tsconfig-digest-mismatch");
-  const provenance = contained(
-    repoRoot,
-    "docs/governance/node-toolchain-provenance.json",
-    "node-bootstrap-provenance-path-escape",
-  );
+  const provenance = generationInput(repoRoot, "provenance").absolute;
   if (hashFile(provenance) !== receipt.toolchain_provenance_sha256)
     throw new NodeBootstrapError("node-bootstrap-provenance-digest-mismatch");
   assertToolchainProvenance(provenance, receipt.node.sha256, receipt.npm.sha256);
@@ -721,24 +711,16 @@ export async function buildNodeGeneration(
   const npmPath = realpathSync(request.npmCliPath ?? expectedNpm);
   if (npmPath !== realpathSync(expectedNpm))
     throw new NodeBootstrapError("node-bootstrap-npm-path-invalid");
-  const provenance = contained(
-    root,
-    "docs/governance/node-toolchain-provenance.json",
-    "node-bootstrap-provenance-missing",
-  );
+  const provenance = generationInput(root, "provenance").absolute;
   const lock = contained(root, "package-lock.json", "node-bootstrap-lock-missing");
   const tsconfig = contained(root, "tsconfig.node.json", "node-bootstrap-tsconfig-missing");
-  const builder = contained(root, "scripts/build-node.mjs", "node-bootstrap-builder-missing");
+  const builder = generationInput(root, "builder");
   assertToolchainProvenance(provenance, hashFile(nodePath), hashFile(npmPath));
   const outputRoot = resolve(request.outputRoot ?? root);
   const generations = resolve(outputRoot, NODE_GENERATIONS);
   const lease = resolve(outputRoot, NODE_LEASE);
   mkdirSync(generations, { recursive: true });
-  try {
-    mkdirSync(lease, { recursive: false });
-  } catch {
-    throw new NodeBootstrapError("publish-lease-busy");
-  }
+  acquireNodePublishLease(lease);
   let crashed = false;
   const barrier = (name: string) => {
     try {
@@ -750,11 +732,12 @@ export async function buildNodeGeneration(
   };
   const staging = resolve(generations, `.staging-${candidate}`);
   try {
+    rmSync(staging, { recursive: true, force: true });
     mkdirSync(staging, { recursive: false });
     const compiled = resolve(staging, "ut-tdd.mjs");
     const meta: BuildMetadata = request.compile
       ? await request.compile(compiled, root)
-      : runAuthoritativeBuilder({ nodePath, builder, outfile: compiled, root });
+      : runAuthoritativeBuilder({ nodePath, builder: builder.absolute, outfile: compiled, root });
     assertReviewedExternalImports(externalImports(meta));
     if (!existsSync(compiled) || statSync(compiled).size === 0)
       throw new NodeBootstrapError("node-bootstrap-compiled-cli-missing");
@@ -798,9 +781,9 @@ export async function buildNodeGeneration(
       package_lock_sha256: hashFile(lock),
       tsconfig_node: { path: "tsconfig.node.json", sha256: hashFile(tsconfig) },
       builder: {
-        path: "scripts/build-node.mjs",
+        path: builder.path,
         policy: "compiled-esm-only" as const,
-        sha256: hashFile(builder),
+        sha256: hashFile(builder.absolute),
       },
       compiled_cli: {
         path: "ut-tdd.mjs",
@@ -826,11 +809,11 @@ export async function buildNodeGeneration(
     chmodTree(finalPath);
     barrier("generation-published");
     const result = verifyNodeGeneration(root, finalPath, candidate);
-    rmSync(lease, { recursive: true, force: true });
+    releaseDirectoryLock(lease);
     return result;
   } catch (error) {
     rmSync(staging, { recursive: true, force: true });
-    if (!crashed) rmSync(lease, { recursive: true, force: true });
+    if (!crashed) releaseDirectoryLock(lease);
     throw error;
   }
 }

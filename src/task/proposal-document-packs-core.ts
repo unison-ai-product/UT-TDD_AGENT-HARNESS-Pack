@@ -1,4 +1,11 @@
-import { type DocumentPack, doc } from "./proposal-document-pack-types.ts";
+import {
+  acceptanceTestDesign,
+  type DocumentPack,
+  doc,
+  integrationTestDesign,
+  systemTestDesign,
+  unitTestDesign,
+} from "./proposal-document-pack-types.ts";
 
 export const DOCUMENT_PACKS_CORE: DocumentPack[] = [
   {
@@ -32,16 +39,8 @@ export const DOCUMENT_PACKS_CORE: DocumentPack[] = [
       doc("ui-element", "docs/design/harness/L2-screen/ui-element.md", "UI element contract"),
     ],
     testDocs: [
-      doc(
-        "acceptance-test-design",
-        "docs/test-design/harness/L12-acceptance-test-design.md",
-        "user-visible screen behavior",
-      ),
-      doc(
-        "integration-test-design",
-        "docs/test-design/harness/L8-integration-test-design.md",
-        "screen integration path",
-      ),
+      acceptanceTestDesign("user-visible screen behavior"),
+      integrationTestDesign("screen integration path"),
     ],
     evidence: ["screen_trace", "wireframe_or_mock", "ui_component_trace"],
     gates: ["screen-design-workflow"],
@@ -73,13 +72,7 @@ export const DOCUMENT_PACKS_CORE: DocumentPack[] = [
         "business rule detail",
       ),
     ],
-    testDocs: [
-      doc(
-        "acceptance-test-design",
-        "docs/test-design/harness/L12-acceptance-test-design.md",
-        "business acceptance",
-      ),
-    ],
+    testDocs: [acceptanceTestDesign("business acceptance")],
     evidence: ["business_rule_trace", "acceptance_criteria"],
     gates: ["business-flow-review"],
   },
@@ -93,18 +86,7 @@ export const DOCUMENT_PACKS_CORE: DocumentPack[] = [
       doc("screen-detail", "docs/design/harness/L2-screen/screen-detail.md", "frontend behavior"),
       doc("ui-element", "docs/design/harness/L2-screen/ui-element.md", "frontend components"),
     ],
-    testDocs: [
-      doc(
-        "acceptance-test-design",
-        "docs/test-design/harness/L12-acceptance-test-design.md",
-        "UX acceptance",
-      ),
-      doc(
-        "system-test-design",
-        "docs/test-design/harness/L9-system-test-design.md",
-        "visual/system checks",
-      ),
-    ],
+    testDocs: [acceptanceTestDesign("UX acceptance"), systemTestDesign("visual/system checks")],
     evidence: ["tokens", "a11y", "vrt", "ux_review"],
     gates: ["frontend-design-workflow"],
   },
@@ -140,16 +122,8 @@ export const DOCUMENT_PACKS_CORE: DocumentPack[] = [
       doc("nfr-grade", "docs/design/harness/L3-functional/nfr-grade.md", "usability quality grade"),
     ],
     testDocs: [
-      doc(
-        "acceptance-test-design",
-        "docs/test-design/harness/L12-acceptance-test-design.md",
-        "UX acceptance task",
-      ),
-      doc(
-        "system-test-design",
-        "docs/test-design/harness/L9-system-test-design.md",
-        "usability/system validation",
-      ),
+      acceptanceTestDesign("UX acceptance task"),
+      systemTestDesign("usability/system validation"),
     ],
     evidence: [
       "user_journey_map",
@@ -181,16 +155,8 @@ export const DOCUMENT_PACKS_CORE: DocumentPack[] = [
       doc("if-detail", "docs/design/harness/L5-detailed-design/if-detail.md", "interface detail"),
     ],
     testDocs: [
-      doc(
-        "integration-test-design",
-        "docs/test-design/harness/L8-integration-test-design.md",
-        "contract/integration path",
-      ),
-      doc(
-        "system-test-design",
-        "docs/test-design/harness/L9-system-test-design.md",
-        "external behavior",
-      ),
+      integrationTestDesign("contract/integration path"),
+      systemTestDesign("external behavior"),
     ],
     evidence: ["contract_tests", "failure_cases", "timeout_cases"],
     gates: ["if-contract-review"],
@@ -218,16 +184,8 @@ export const DOCUMENT_PACKS_CORE: DocumentPack[] = [
       ),
     ],
     testDocs: [
-      doc(
-        "unit-test-design",
-        "docs/test-design/harness/L7-unit-test-design.md",
-        "data unit oracle",
-      ),
-      doc(
-        "integration-test-design",
-        "docs/test-design/harness/L8-integration-test-design.md",
-        "migration/data integration",
-      ),
+      unitTestDesign("data unit oracle"),
+      integrationTestDesign("migration/data integration"),
     ],
     evidence: ["migration_plan", "rollback_plan", "data_integrity_tests"],
     gates: ["data-contract-review"],
@@ -269,21 +227,9 @@ export const DOCUMENT_PACKS_CORE: DocumentPack[] = [
       ),
     ],
     testDocs: [
-      doc(
-        "unit-test-design",
-        "docs/test-design/harness/L7-unit-test-design.md",
-        "batch/report unit oracle",
-      ),
-      doc(
-        "integration-test-design",
-        "docs/test-design/harness/L8-integration-test-design.md",
-        "batch/report integration",
-      ),
-      doc(
-        "system-test-design",
-        "docs/test-design/harness/L9-system-test-design.md",
-        "batch/report operational behavior",
-      ),
+      unitTestDesign("batch/report unit oracle"),
+      integrationTestDesign("batch/report integration"),
+      systemTestDesign("batch/report operational behavior"),
     ],
     evidence: ["schedule_or_trigger", "idempotency", "retry_policy", "data_volume_case"],
     gates: ["batch-report-review"],
@@ -323,16 +269,8 @@ export const DOCUMENT_PACKS_CORE: DocumentPack[] = [
       ),
     ],
     testDocs: [
-      doc(
-        "unit-test-design",
-        "docs/test-design/harness/L7-unit-test-design.md",
-        "report/output unit oracle",
-      ),
-      doc(
-        "system-test-design",
-        "docs/test-design/harness/L9-system-test-design.md",
-        "report/output validation",
-      ),
+      unitTestDesign("report/output unit oracle"),
+      systemTestDesign("report/output validation"),
     ],
     evidence: [
       "output_layout",
@@ -375,21 +313,9 @@ export const DOCUMENT_PACKS_CORE: DocumentPack[] = [
       doc("if-detail", "docs/design/harness/L5-detailed-design/if-detail.md", "message contract"),
     ],
     testDocs: [
-      doc(
-        "unit-test-design",
-        "docs/test-design/harness/L7-unit-test-design.md",
-        "async unit oracle",
-      ),
-      doc(
-        "integration-test-design",
-        "docs/test-design/harness/L8-integration-test-design.md",
-        "async integration",
-      ),
-      doc(
-        "system-test-design",
-        "docs/test-design/harness/L9-system-test-design.md",
-        "async operational behavior",
-      ),
+      unitTestDesign("async unit oracle"),
+      integrationTestDesign("async integration"),
+      systemTestDesign("async operational behavior"),
     ],
     evidence: [
       "job_flow",
@@ -435,16 +361,8 @@ export const DOCUMENT_PACKS_CORE: DocumentPack[] = [
       doc("nfr", "docs/design/harness/L1-requirements/nfr.md", "notification privacy/availability"),
     ],
     testDocs: [
-      doc(
-        "unit-test-design",
-        "docs/test-design/harness/L7-unit-test-design.md",
-        "message rendering oracle",
-      ),
-      doc(
-        "integration-test-design",
-        "docs/test-design/harness/L8-integration-test-design.md",
-        "notification integration",
-      ),
+      unitTestDesign("message rendering oracle"),
+      integrationTestDesign("notification integration"),
     ],
     evidence: [
       "recipient_rules",

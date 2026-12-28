@@ -1,7 +1,7 @@
 /**
  * issue #2115 (親 #2072、UTV4-FR-064 / UTV4-AC-077) Red tests。
- * 契約: docs/design/harness/L6-function-design/ci-unit-selection.md
- * test-design: docs/test-design/harness/L7-ci-unit-selection-test-design.md の
+ * 契約: dev/docs/design/harness/L6-function-design/ci-unit-selection.md
+ * test-design: dev/docs/test-design/harness/L7-unit/L7-ci-unit-selection-test-design.md の
  * `CANDIDATE-U-CISPLIT-013`〜`023`。正式 ID への昇格 (`CANDIDATE-` を外す) は、設計文書を改訂する別の手続きで行い、本 PR では test 名の `CANDIDATE-` を保つ (#2090 と同じ)。
  *
  * 実装の module (`src/github/ci-unit-selection.ts`: `deriveUnitSelection`、`admitUnitRun`、
@@ -50,25 +50,25 @@ const ALL = [...UNITS];
 const CASES_014: { files: string[]; tests: string[]; ats: string[]; units: Unit[] }[] = [
   {
     files: ["src/shared/change-lane.ts"],
-    tests: ["tests/change-lane.test.ts"],
+    tests: ["dev/tests/change-lane.test.ts"],
     ats: ["AT-001"],
     units: ["harness-check-linux", "harness-check-windows"],
   },
   {
     files: ["src/runtime/node-generation.ts"],
-    tests: ["tests/node-generation.test.ts"],
+    tests: ["dev/tests/node-generation.test.ts"],
     ats: ["AT-002"],
     units: ["node-generation-linux", "node-generation-windows"],
   },
   {
     files: ["src/github/design-protection.ts"],
-    tests: ["tests/pr-guard.test.ts"],
+    tests: ["dev/tests/pr-guard.test.ts"],
     ats: ["AT-003"],
     units: ["harness-check-pr-discipline"],
   },
   {
     files: ["src/shared/change-lane.ts", "src/github/design-protection.ts"],
-    tests: ["tests/change-lane.test.ts", "tests/pr-guard.test.ts"],
+    tests: ["dev/tests/change-lane.test.ts", "dev/tests/pr-guard.test.ts"],
     ats: ["AT-001", "AT-003"],
     units: ["harness-check-pr-discipline", "harness-check-linux", "harness-check-windows"],
   },
@@ -121,15 +121,15 @@ const FAIL_CLOSE_FILES = [
   "package-lock.json",
   "tsconfig.json",
   "biome.json",
-  "vitest.config.ts",
-  "scripts/run-vitest-snapshot.ts",
-  "tests/fixtures/ci/harness-check-contract.json",
+  "dev/vitest.config.ts",
+  "dev/scripts/run-vitest-snapshot.ts",
+  "dev/tests/fixtures/ci/harness-check-contract.json",
 ];
 /** path を、一部の単位だけが読むと宣言した graph (個別の強制規則が無ければ、部分集合に縮む)。 */
 function graphDeclaring(path: string, unreadable = false) {
   const graph = makeGraph();
   graph.tests.push({
-    path: "tests/declared.test.ts",
+    path: "dev/tests/declared.test.ts",
     units: ["harness-check-pr-discipline"],
     reads: [path],
   });
@@ -256,8 +256,8 @@ function check018(impl: Impl): void {
     expect(on.excluded.map((e) => e.unit)).toContain(unit);
   expect(derive(impl, { ...docs, equivalence: null }).applied_units).toEqual(ALL);
   for (const file of [
-    "docs/design/harness/L6-function-design/unused-export-lint.md",
-    "docs/test-design/harness/L7-unused-export-lint-test-design.md",
+    "dev/docs/design/harness/L6-function-design/unused-export-lint.md",
+    "dev/docs/test-design/harness/L7-unit/L7-unused-export-lint-test-design.md",
   ])
     expect(
       derive(impl, { changedFiles: [file], enabled: true, equivalence: makeEvidence() })
@@ -267,8 +267,8 @@ function check018(impl: Impl): void {
   expect(makeGraph().unread_doc_prefixes).toEqual(DOC_PREFIXES);
   // 実際の分類 (src/shared/change-lane.ts) は、設計・test-design の文書を doc lane にしない
   for (const file of [
-    "docs/design/harness/L6-function-design/unused-export-lint.md",
-    "docs/test-design/harness/L7-unused-export-lint-test-design.md",
+    "dev/docs/design/harness/L6-function-design/unused-export-lint.md",
+    "dev/docs/test-design/harness/L7-unit/L7-unused-export-lint-test-design.md",
   ])
     expect(classifyChangeLane([file]).lane, file).toBe("full");
   expect(classifyChangeLane(["docs/archive/note.md"]).lane).toBe("doc");

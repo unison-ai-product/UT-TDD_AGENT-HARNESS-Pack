@@ -18,7 +18,15 @@ const topicOf = (name: string): string =>
     .replace(/^-|-$/g, "")
     .toLowerCase() || "split";
 
-function splitGuidance(measure: CodeMeasure, over: number): string {
+/** 案内に出す path の形。省略時は論理名のまま。 */
+export interface CodeSizeLayout {
+  shown: (path: string) => string;
+  testsRoot: string;
+}
+
+const LOGICAL_LAYOUT: CodeSizeLayout = { shown: (path) => path, testsRoot: "tests" };
+
+function splitGuidance(measure: CodeMeasure, over: number, testsRoot: string): string {
   const selected: CodeStatementMeasure[] = [];
   let sum = 0;
   for (let index = measure.topLevel.length - 1; index >= 0; index--) {
@@ -31,20 +39,25 @@ function splitGuidance(measure: CodeMeasure, over: number): string {
   if (!selected.length) return "分ける宣言が無い";
   const list = selected.map((item) => `${item.name} (${item.lines} 行)`).join(", ");
   const topic = topicOf(selected[0]?.name ?? "split");
-  if (measure.codeClass === "tests") return `宣言 ${list} を tests/${topic}.test.ts へ分ける`;
+  if (measure.codeClass === "tests")
+    return `宣言 ${list} を ${testsRoot}/${topic}.test.ts へ分ける`;
   const segments = measure.path.split("/");
   const module = segments.slice(1, -1).join("/") || (segments.at(-1) ?? "").replace(/\.\w+$/, "");
-  return `宣言 ${list} を src/${module}/${topic}.ts へ移し、対のテストを tests/${topic}.test.ts へ分ける`;
+  return `宣言 ${list} を src/${module}/${topic}.ts へ移し、対のテストを ${testsRoot}/${topic}.test.ts へ分ける`;
 }
 
-export function codeSizeMessages(input: CodeSizeInput, result: CodeSizeResult): string[] {
+export function codeSizeMessages(
+  input: CodeSizeInput,
+  result: CodeSizeResult,
+  layout: CodeSizeLayout = LOGICAL_LAYOUT,
+): string[] {
   const sources = new Map(input.sources.map((source) => [source.path, source]));
   const messages: string[] = [];
   for (const item of result.findings) {
     const source = sources.get(item.path);
     if (item.kind !== REQUIRED || !source) {
       messages.push(
-        `${item.path}:${item.kind}:${item.reason}${item.kind === STALE ? " run: ut-tdd code-size sync" : ""}`,
+        `${layout.shown(item.path)}:${item.kind}:${item.reason}${item.kind === STALE ? " run: ut-tdd code-size sync" : ""}`,
       );
       continue;
     }
@@ -54,10 +67,10 @@ export function codeSizeMessages(input: CodeSizeInput, result: CodeSizeResult): 
     const functionExcess = measure.codeClass === "src" ? (row?.functionExcess ?? 0) : 0;
     const excess = measure.functionExcess ?? 0;
     messages.push(
-      `${item.path}:${item.kind}:${item.reason} lines=${measure.lines}/${lines} functionExcess=${excess}/${functionExcess}`,
+      `${layout.shown(item.path)}:${item.kind}:${item.reason} lines=${measure.lines}/${lines} functionExcess=${excess}/${functionExcess}`,
     );
     const over = measure.lines - lines;
-    if (over > 0) messages.push(`  ファイル: ${splitGuidance(measure, over)}`);
+    if (over > 0) messages.push(`  ファイル: ${splitGuidance(measure, over, layout.testsRoot)}`);
     if (excess > functionExcess) {
       for (const fn of measure.overFunctions) {
         messages.push(

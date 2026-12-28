@@ -1,12 +1,18 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { parseStrictMarkdownTable } from "../disposition/adapters/strict-markdown-table.ts";
-import { resolveAuthoringSourcePath, resolveDesignRoot } from "../shared/design-root.ts";
+import {
+  placedAuthoringSourcePath,
+  resolveAuthoringSourcePath,
+  resolveDesignRoot,
+  resolveTemplateSourcePath,
+} from "../shared/design-root.ts";
 import { writeFileIfAbsentSync } from "../shared/fs.ts";
 import {
   embeddedVModelDocumentCatalog,
   embeddedVModelTemplateAssets,
   embeddedVModelTemplatePortIndex,
+  VMODEL_TEMPLATE_C1_NAMES,
 } from "./vmodel-template-assets.ts";
 
 const PORT_INDEX_PATH = "docs/templates/vmodel/README.md";
@@ -75,9 +81,14 @@ function strictRows(input: {
   return result.rows;
 }
 
+/** source 実行では C1 名を移動後の配置へ写してから読む (template-governance-dual-root.md §3.2)。 */
+function readTemplateSourceFile(repoRoot: string, c1Path: string): string {
+  return readFileSync(join(repoRoot, resolveTemplateSourcePath(repoRoot, c1Path)), "utf8");
+}
+
 function readSourceText(repoRoot: string, path: string): string {
   const assets = embeddedVModelTemplateAssets();
-  if (assets.length === 0) return readFileSync(join(repoRoot, path), "utf8");
+  if (assets.length === 0) return readTemplateSourceFile(repoRoot, path);
   const embedded = new Map<string, string>(
     assets.map((asset): [string, string] => [asset.path, asset.content]),
   );
@@ -87,13 +98,11 @@ function readSourceText(repoRoot: string, path: string): string {
 }
 
 function readPortIndex(repoRoot: string): string {
-  return embeddedVModelTemplatePortIndex() ?? readFileSync(join(repoRoot, PORT_INDEX_PATH), "utf8");
+  return embeddedVModelTemplatePortIndex() ?? readTemplateSourceFile(repoRoot, PORT_INDEX_PATH);
 }
 
 function readDocumentCatalog(repoRoot: string): string {
-  return (
-    embeddedVModelDocumentCatalog() ?? readFileSync(join(repoRoot, DOCUMENT_CATALOG_PATH), "utf8")
-  );
+  return embeddedVModelDocumentCatalog() ?? readTemplateSourceFile(repoRoot, DOCUMENT_CATALOG_PATH);
 }
 
 function validateRelativePath(path: string, subject: string): string {
@@ -108,6 +117,19 @@ function validateRelativePath(path: string, subject: string): string {
     throw new Error(`vmodel-template-index-invalid: unsafe path for ${subject}`);
   }
   return normalized;
+}
+
+/**
+ * port index の file 名 (移動後の実 file 名) から C1 名を引く。C1 名は移動前の名前のままなので
+ * (template-governance-dual-root.md §1)、配置の行で写した先の file 名が一致するものを選ぶ。
+ */
+function templateC1Path(file: string): string {
+  const direct = `${TEMPLATE_ROOT}${file}`;
+  if (VMODEL_TEMPLATE_C1_NAMES.includes(direct)) return direct;
+  const matches = VMODEL_TEMPLATE_C1_NAMES.filter((name) =>
+    placedAuthoringSourcePath(name)?.endsWith(`/${file}`),
+  );
+  return matches.length === 1 ? (matches[0] as string) : direct;
 }
 
 function loadTemplateSources(repoRoot: string): {
@@ -145,7 +167,7 @@ function loadTemplateSources(repoRoot: string): {
     if (!/^DOC-[A-Z0-9-]+$/.test(id) || !/^[A-Za-z0-9][A-Za-z0-9.-]*\.md$/.test(file)) {
       throw new Error("vmodel-template-port-index-invalid");
     }
-    const sourcePath = validateRelativePath(`${TEMPLATE_ROOT}${file}`, id);
+    const sourcePath = validateRelativePath(templateC1Path(file), id);
     const authoringPath = documentPaths.get(id);
     if (!authoringPath?.startsWith("docs/")) {
       throw new Error(`vmodel-template-document-catalog-missing: ${id}`);

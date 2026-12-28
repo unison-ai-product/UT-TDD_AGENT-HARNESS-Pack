@@ -12,6 +12,7 @@
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { logicalDocPath } from "../shared/logical-scan.ts";
 
 export const TRACKED_CANONICAL_BASELINE: ReadonlySet<string> = new Set<string>();
 
@@ -54,7 +55,7 @@ export function loadTrackedCanonicalInput(repoRoot: string): TrackedCanonicalInp
   let canonicalText = "";
   try {
     canonicalText = readFileSync(
-      join(repoRoot, "docs", "governance", "repository-structure.md"),
+      join(repoRoot, logicalDocPath(repoRoot, "dev/docs/governance/repository-structure.md")),
       "utf8",
     );
   } catch {

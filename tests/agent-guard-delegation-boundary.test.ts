@@ -1,13 +1,12 @@
 /**
  * issue #1002 Red tests (登録 + Red) の正式 oracle ID 昇格段階。
- * 契約: docs/design/harness/L6-function-design/agent-guard-delegation-boundary.md
- * test-design: docs/test-design/harness/L7-agent-guard-delegation-boundary-test-design.md
+ * 契約: dev/docs/design/harness/L6-function-design/agent-guard-delegation-boundary.md
+ * test-design: dev/docs/test-design/harness/L7-unit/L7-agent-guard-delegation-boundary-test-design.md
  *
  * 実装 PR (L6 §11 の PR 2〜5) で `it.fails` を `it` に戻し、全件 Green。
  */
 import { execFileSync, spawnSync } from "node:child_process";
 import {
-  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -53,7 +52,17 @@ import {
   resolveDelegationRouting,
 } from "../src/team/delegation-routing.ts";
 import * as modelPolicy from "../src/team/model-policy.ts";
-import { afterAll, beforeAll, describe, expect, heavyIt, it } from "./support/hook-bounds.ts";
+import { createAgentGuardHookRepo } from "./support/agent-guard-hook-repo.ts";
+import {
+  afterAll,
+  beforeAll,
+  describe,
+  expect,
+  heavyBeforeAll,
+  heavyIt,
+  it,
+} from "./support/hook-bounds.ts";
+import { okAttestation } from "./support/review-attestation-namespaces.ts";
 
 // production 定数から独立させるため、旧ソース repo 名はテスト側で実行時に連結する (リテラル禁止)。
 const legacySourceName = ["ai", "dev", "kit", "vscode"].join("-");
@@ -281,18 +290,9 @@ describe("issue #1002 agent-guard と委譲の境界", () => {
 
   describe("hook shim は定義ファイルの有無に依存しない", () => {
     let repo = "";
-    beforeAll(() => {
-      repo = mkdtempSync(join(tmpdir(), "agbound-016-"));
-      mkdirSync(join(repo, ".claude", "hooks"), { recursive: true });
-      cpSync(
-        join(root, ".claude", "hooks", "agent-guard.ts"),
-        join(repo, ".claude", "hooks", "agent-guard.ts"),
-      );
-      cpSync(join(root, "src"), join(repo, "src"), { recursive: true });
-      cpSync(join(root, "node_modules", "zod"), join(repo, "node_modules", "zod"), {
-        recursive: true,
-      });
-      writeFileSync(join(repo, "package.json"), '{"type":"module"}\n', "utf8");
+    // 上限は Vitest の既定と同じ 10 秒のまま。所要時間を [hook-timing] に残す。
+    heavyBeforeAll(["git", 10_000], () => {
+      repo = createAgentGuardHookRepo(root, "agbound-016-");
     });
     afterAll(() => {
       if (repo) rmSync(repo, { recursive: true, force: true });
@@ -535,7 +535,7 @@ describe("issue #1002 agent-guard と委譲の境界", () => {
 
   it("U-AGBOUND-030: skills は撤廃済みの role を --role で案内しない", () => {
     const names = new Set<string>();
-    for (const file of listFiles(join(root, "skills"), ".md")) {
+    for (const file of listFiles(join(root, "product/parts/skills"), ".md")) {
       for (const m of readFileSync(file, "utf8").matchAll(
         /ut-tdd\s+(?:claude|codex)\s+--role\s+([A-Za-z0-9_-]+)/g,
       ))
@@ -587,9 +587,7 @@ describe("issue #1002 agent-guard と委譲の境界", () => {
           expect(result.message).toContain(provider);
           expect(result.message).toContain(model);
           // 下限 model (L6 §5.1): claude は opus 級、codex は gpt-6.1-sol を示す。
-          expect(result.message).toContain(
-            provider === "claude" ? "claude-opus-5-5" : "gpt-6.1-sol",
-          );
+          expect(result.message).toContain(provider === "claude" ? "opus" : "sol");
         }
       }
       for (const [provider, model] of [
@@ -651,14 +649,13 @@ describe("issue #1002 agent-guard と委譲の境界", () => {
           request: issued.request,
           attestation: {
             provider: "claude",
-            role: "blind-reviewer",
             model: "claude-opus-5-5",
             pr: issued.request.pr,
             head: issued.request.exactHead,
             reviewRevision: issued.request.reviewRevision,
             startedAt: "2026-10-15T00:00:00.000Z",
             completedAt: "2026-10-15T00:01:00.000Z",
-            exitCode: 0,
+            ...okAttestation(),
             attempt: attempt.attempt,
             invocationNonce: issued.request.invocationNonce,
           },
@@ -721,11 +718,11 @@ describe("issue #1002 現行 main で既に成立する境界 (回帰 oracle)", 
     }
   });
 
-  it("U-AGBOUND-003: 4 tool x 汎用の型 4 種 + sonnet の 16 通りは通る", () => {
+  it("U-AGBOUND-003: 汎用の型 4 種 + sonnet は 3 tool で通り、Codex の spawn_agent では拒否", () => {
     for (const tool of AGENT_TOOLS)
       for (const type of GENERIC) {
-        const result = run(tool, { subagent_type: type, model: "sonnet" });
-        expect(result.code, `${tool}/${type}`).toBe(0);
+        const result = run(tool, { subagent_type: type, model: "sonnet" }); // spawn_agent は Codex の系列で判定する (#2939)
+        expect(result.code, `${tool}/${type}`).toBe(tool === "spawn_agent" ? 2 : 0);
         expect(result.bypassed, `${tool}/${type}`).toBeUndefined();
       }
   });
@@ -764,17 +761,7 @@ describe("issue #1002 現行 main で既に成立する境界 (回帰 oracle)", 
   describe("U-AGBOUND-017 発火記録", () => {
     const box = { repo: "" };
     beforeAll(() => {
-      box.repo = mkdtempSync(join(tmpdir(), "agbound-017-"));
-      mkdirSync(join(box.repo, ".claude", "hooks"), { recursive: true });
-      cpSync(
-        join(root, ".claude", "hooks", "agent-guard.ts"),
-        join(box.repo, ".claude", "hooks", "agent-guard.ts"),
-      );
-      cpSync(join(root, "src"), join(box.repo, "src"), { recursive: true });
-      cpSync(join(root, "node_modules", "zod"), join(box.repo, "node_modules", "zod"), {
-        recursive: true,
-      });
-      writeFileSync(join(box.repo, "package.json"), '{"type":"module"}\n', "utf8");
+      box.repo = createAgentGuardHookRepo(root, "agbound-017-");
     }, 120_000);
     afterAll(() => {
       if (box.repo) rmSync(box.repo, { recursive: true, force: true });

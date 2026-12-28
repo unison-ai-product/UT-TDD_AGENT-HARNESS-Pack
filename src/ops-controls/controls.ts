@@ -1,6 +1,6 @@
 /**
  * consumer 向け本番運用の統制 (issue #1725) の契約形 stub。
- * 契約: docs/design/harness/L6-function-design/consumer-operations-controls.md §10。
+ * 契約: dev/docs/design/harness/L6-function-design/consumer-operations-controls.md §10。
  *
  * Red 段の stub であり、判定は実装しない。`Finding[]` を返す関数は、空配列が「検査を通った」を意味して
  * 成功を期待する oracle を偶然通すので、throw する (設計保護 gate §10.3 手順 1'、テスト設計 §1)。

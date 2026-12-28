@@ -22,13 +22,21 @@ import {
   parseDocSplitBaseline,
 } from "../src/lint/doc-split.ts";
 import { checkDocSplit, loadDocSplitSources } from "../src/lint/doc-split-inputs.ts";
+import { resolveVModelRoots } from "../src/shared/design-root.ts";
+import { dualRootDirs } from "../src/shared/dual-root-docs.ts";
 import { heavyAfterAll, heavyBeforeAll } from "./support/hook-bounds.ts";
+import { c1GovJson, c1HarnessDesign, placed } from "./support/placed-repo-path.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
-const BASELINE_PATH = "docs/governance/doc-split-baseline.json";
-const L6_ROOT = "docs/design/harness/L6-function-design/";
-const L7_ROOT = "docs/test-design/harness/";
+// 印の無い fixture repo が読む移動前の名前。実 repo の baseline は placed() で実在する 1 か所を引く (#2868)。
+const BASELINE_PATH = c1GovJson("doc-split-baseline");
+const L6_ROOT = c1HarnessDesign("L6-function-design/");
+
+/** baseline の key が実 repo の test-design root (旧配置か移動後) の下か (#2876)。 */
+function isLiveL7Path(path: string): boolean {
+  return path.startsWith(`${resolveVModelRoots(authorRoot).testDesignRoot}/`);
+}
 
 interface BaselineFixture {
   root: string;
@@ -112,19 +120,16 @@ function makeInitialBaselineFixture(kind: "grown" | "new-entry"): string {
 function copyLiveDocsWithBaseline(label: string, mutationPath?: string): BaselineFixture {
   const root = join(scratchRoot, label);
   mkdirSync(root, { recursive: true });
-  const l6Target = join(root, "docs/design/harness");
-  const l7Target = join(root, "docs/test-design/harness");
+  // 実 repo の V-model root は src と同じ解決 (resolveVModelRoots) で選び、同じ相対 path へ写す (#2876)。
+  const { designRoot, testDesignRoot } = resolveVModelRoots(authorRoot);
   const baselineTarget = join(root, BASELINE_PATH);
-  mkdirSync(dirname(l6Target), { recursive: true });
-  mkdirSync(dirname(l7Target), { recursive: true });
   mkdirSync(dirname(baselineTarget), { recursive: true });
-  cpSync(join(authorRoot, "docs/design/harness"), l6Target, {
-    recursive: true,
-  });
-  cpSync(join(authorRoot, "docs/test-design/harness"), l7Target, {
-    recursive: true,
-  });
-  copyFileSync(join(authorRoot, BASELINE_PATH), baselineTarget);
+  for (const vmodelRoot of [designRoot, testDesignRoot]) {
+    const target = join(root, vmodelRoot);
+    mkdirSync(dirname(target), { recursive: true });
+    cpSync(join(authorRoot, vmodelRoot), target, { recursive: true });
+  }
+  copyFileSync(join(authorRoot, placed(BASELINE_PATH)), baselineTarget);
   initializeGit(root);
   commitAll(root, "copy the live repository doc-split baseline");
   pointOriginMainAtHead(root);
@@ -191,18 +196,25 @@ heavyBeforeAll(["git", 60000], () => {
   cliGreenRoot = createCliFixture("cli-green", false);
   cliViolationRoot = createCliFixture("cli-violation", true);
 
-  const liveBaselinePath = join(authorRoot, BASELINE_PATH);
+  const liveBaselinePath = join(authorRoot, placed(BASELINE_PATH));
   if (existsSync(liveBaselinePath)) {
-    liveBaseline = parseDocSplitBaseline(readFileSync(liveBaselinePath, "utf8"));
+    liveBaseline = parseDocSplitBaseline(
+      readFileSync(liveBaselinePath, "utf8"),
+      resolveVModelRoots(authorRoot),
+    );
     if (liveBaseline) {
       const entries = Object.entries(liveBaseline);
       const largest = entries.sort((left, right) => right[1].lines - left[1].lines)[0];
       const largestL7 = entries
-        .filter(([path]) => path.startsWith(L7_ROOT))
+        .filter(([path]) => isLiveL7Path(path))
         .sort((left, right) => right[1].lines - left[1].lines)[0];
       if (largest)
         largestBaselineFixture = copyLiveDocsWithBaseline("largest-baseline", largest[0]);
-      if (largestL7)
+      // 最大文書が L7 なら 2 つの fixture は同じ path に 1 行足した同一内容になる。checkDocSplit は
+      // fixture を読むだけなので 1 つを共有し、Windows で 60s を超えていた複製と git commit を半減する (#1809)。
+      if (largestL7 && largestBaselineFixture?.path === largestL7[0])
+        largestL7BaselineFixture = largestBaselineFixture;
+      else if (largestL7)
         largestL7BaselineFixture = copyLiveDocsWithBaseline("largest-l7-baseline", largestL7[0]);
     }
   }
@@ -234,9 +246,14 @@ describe("doc-split live repository and CLI integration candidates", () => {
 
   it("U-DOCSPLIT-020: reports the live checked/over/stale/baseline summary", () => {
     const result = checkDocSplit(authorRoot);
-    const expectedChecked =
-      countMarkdownFiles(join(authorRoot, "docs/design/harness")) +
-      countMarkdownFiles(join(authorRoot, "docs/test-design/harness"));
+    // 期待件数は src の読み込みに依らず、L6 の走査対象 (resolveVModelRoots の 2 root) を直接数える (#2876)。
+    // 移動先が未決で旧 root に残る文書も対象なので、各 root の旧・新の両方を数える (#2868)。
+    const { designRoot, testDesignRoot } = resolveVModelRoots(authorRoot);
+    const expectedChecked = [designRoot, testDesignRoot]
+      .flatMap((root) => dualRootDirs(root))
+      .map((root) => join(authorRoot, root))
+      .filter((root) => existsSync(root))
+      .reduce((sum, root) => sum + countMarkdownFiles(root), 0);
     const expectedBaseline = Object.keys(liveBaseline ?? {}).length;
     expect(result.messages).toContain(
       `checked=${expectedChecked} over=0 stale=0 baseline=${expectedBaseline}`,
@@ -244,7 +261,7 @@ describe("doc-split live repository and CLI integration candidates", () => {
   });
 
   it("U-DOCSPLIT-020: has a parseable live doc-split baseline", () => {
-    const baselinePath = join(authorRoot, BASELINE_PATH);
+    const baselinePath = join(authorRoot, placed(BASELINE_PATH));
     expect(existsSync(baselinePath)).toBe(true);
     expect(liveBaseline).not.toBeNull();
   });
@@ -252,7 +269,10 @@ describe("doc-split live repository and CLI integration candidates", () => {
   it("U-DOCSPLIT-020: records the measured values for every live baseline document", () => {
     const baseline = liveBaselineOrFail();
     for (const [path, expected] of Object.entries(baseline)) {
-      const measured = measureDoc({ path, text: readFileSync(join(authorRoot, path), "utf8") });
+      const measured = measureDoc(
+        { path, text: readFileSync(join(authorRoot, path), "utf8") },
+        resolveVModelRoots(authorRoot),
+      );
       expect(expected).toEqual({
         lines: measured.lines,
         responsibilities: measured.responsibilities,
@@ -265,8 +285,8 @@ describe("doc-split live repository and CLI integration candidates", () => {
     expect(Object.keys(baseline).length).toBeGreaterThan(0);
     const overLimit = Object.entries(baseline).every(([path, expected]) => {
       const text = readFileSync(join(authorRoot, path), "utf8");
-      const measured = measureDoc({ path, text });
-      const docClass = classifyDoc(path);
+      const measured = measureDoc({ path, text }, resolveVModelRoots(authorRoot));
+      const docClass = classifyDoc(path, resolveVModelRoots(authorRoot));
       if (docClass === null) return false;
       const lineLimit = docClass === "layer-doc" ? 1200 : 400;
       const responsibilityLimit = docClass === "l6-topic" ? 16 : docClass === "l7-topic" ? 4 : null;
@@ -300,7 +320,7 @@ describe("doc-split live repository and CLI integration candidates", () => {
       expect(liveBaseline).toBeNull();
       return;
     }
-    const hasL7Entry = Object.keys(liveBaseline).some((path) => path.startsWith(L7_ROOT));
+    const hasL7Entry = Object.keys(liveBaseline).some((path) => isLiveL7Path(path));
     expect(largestL7BaselineFixture !== null).toBe(hasL7Entry);
     if (!hasL7Entry || !largestL7BaselineFixture) return;
     const result = checkDocSplit(largestL7BaselineFixture.root);

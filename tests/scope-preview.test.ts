@@ -33,7 +33,7 @@ function insertDocumentReview(
       catalog_default_status: input.catalog_default_status ?? "skipped",
       catalog_profile_controlled: 1,
       catalog_skip_reason_required: 1,
-      source_path: "docs/governance/vmodel-document-scale-profiles.md",
+      source_path: "dev/docs/governance/vmodel-document-scale-profiles.md",
       indexed_at: "2026-07-09T00:00:00.000Z",
     },
   });

@@ -2,6 +2,10 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import {
+  buildRetainedAncestryIndex,
+  type RetainedAncestryIndex,
+} from "./worktree-ancestry-batch.ts";
+import {
   normalizeTopologyPath,
   type TopologyFinding,
   type WorktreeAdminEntry,
@@ -66,6 +70,7 @@ interface ReachabilityInput {
   refs: readonly RetainedTopologyRef[];
   runGit: GitCommandRunner;
   observations: TopologyFinding[];
+  index?: RetainedAncestryIndex | undefined;
 }
 
 interface MergedInput {
@@ -339,6 +344,12 @@ function collectRetainedRefs(
 }
 
 function detachedReachable(input: ReachabilityInput): boolean {
+  const { fact } = input;
+  const batched =
+    fact.directoryObserved && fact.worktreeToAdminOk && fact.adminToWorktreeOk
+      ? input.index?.verdict(fact.headOid)
+      : undefined;
+  if (batched) return batched === "reachable";
   let unavailable = false;
   for (const ref of input.refs) {
     const result = input.runGit({
@@ -444,6 +455,13 @@ export function collectWorktreeTopology(
     const observed = resolveObservedPath(options.repoRoot, record.rawPath);
     return observed.pathKey === root.pathKey;
   });
+  const detachedHeads = parsed.records.filter((r) => !r.branch).map((r) => r.headOid);
+  const index = buildRetainedAncestryIndex({
+    repoRoot: options.repoRoot,
+    refOids: retainedRefs.map((ref) => ref.objectId),
+    headOids: detachedHeads,
+    runGit,
+  });
   const facts: WorktreeFact[] = [];
   for (const record of parsed.records) {
     const observed = resolveObservedPath(options.repoRoot, record.rawPath);
@@ -482,7 +500,13 @@ export function collectWorktreeTopology(
       observations,
     });
     if (!fact.branch)
-      fact.detachedRetained = detachedReachable({ fact, refs: retainedRefs, runGit, observations });
+      fact.detachedRetained = detachedReachable({
+        fact,
+        refs: retainedRefs,
+        runGit,
+        observations,
+        index,
+      });
     facts.push(fact);
   }
   const registered = new Set(facts.map((fact) => fact.adminPathKey));

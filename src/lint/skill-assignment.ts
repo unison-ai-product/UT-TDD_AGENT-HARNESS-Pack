@@ -1,6 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { parse as parseYaml } from "yaml";
+import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
+import { placedRootDir } from "../shared/design-root.ts";
 
 export const VALID_SKILL_LAYERS = [
   "L0",
@@ -107,8 +109,11 @@ function stringList(value: unknown): string[] {
 }
 
 export function loadSkillAssignmentDocs(repoRoot: string): SkillAssignmentDoc[] {
+  const placedSkillsRoot = isHarnessSourceCheckout(repoRoot) ? placedRootDir("skills") : null;
   const rootRel =
-    DEFAULT_SKILL_ROOTS.find((root) => existsSync(join(repoRoot, root))) ?? "docs/skills";
+    [placedSkillsRoot, ...DEFAULT_SKILL_ROOTS].find(
+      (root): root is string => root !== null && existsSync(join(repoRoot, root)),
+    ) ?? "docs/skills";
   const root = join(repoRoot, rootRel);
   return skillFiles(root).map((path) => ({
     path: relative(repoRoot, path).replace(/\\/g, "/"),

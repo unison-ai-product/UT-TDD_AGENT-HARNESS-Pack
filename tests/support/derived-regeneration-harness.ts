@@ -23,10 +23,8 @@ import {
 
 export const CORE_PATH = "src/derive/regenerate.ts";
 export const CLI_PATH = "src/cli/regenerate.ts";
-export const loadCore = () =>
-  import(/* @vite-ignore */ ["..", "..", "src", "derive", "regenerate.ts"].join("/"));
-export const loadCli = () =>
-  import(/* @vite-ignore */ ["..", "..", "src", "cli", "regenerate.ts"].join("/"));
+export const loadCore = () => import("../../src/derive/regenerate.ts");
+export const loadCli = () => import("../../src/cli/regenerate.ts");
 
 export async function api(): Promise<Api> {
   const mod = await loadIfPresent<Api>(CORE_PATH, loadCore);

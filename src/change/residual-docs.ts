@@ -10,8 +10,18 @@ export const CANONICAL_DOC_ROOTS: readonly string[] = [
   "docs/design/",
   "docs/test-design/",
   "docs/governance/",
+  "dev/docs/design/",
+  "dev/docs/test-design/",
+  "dev/docs/governance/",
 ];
-export const CODE_ROOTS: readonly string[] = ["src/", "tests/", "scripts/", ".github/"];
+export const CODE_ROOTS: readonly string[] = [
+  "src/",
+  "tests/",
+  "scripts/",
+  ".github/",
+  "dev/tests/",
+  "dev/scripts/",
+];
 export const ROOT_CONFIG_FILES: ReadonlySet<string> = new Set([
   "package.json",
   "package-lock.json",
@@ -23,12 +33,16 @@ export const ROOT_CONFIG_FILES: ReadonlySet<string> = new Set([
   ".editorconfig",
   ".nvmrc",
   "vitest.config.ts",
+  "dev/vitest.config.ts",
 ]);
 /** 拡張子を持たないが非文書と確認済みの実行 file (完全一致のみ)。 */
 const EXACT_CODE_FILES: ReadonlySet<string> = new Set([
   "scripts/git-hooks/commit-msg",
   "scripts/git-hooks/pre-push",
   "scripts/ut-tdd",
+  "dev/scripts/git-hooks/commit-msg",
+  "dev/scripts/git-hooks/pre-push",
+  "dev/scripts/ut-tdd",
 ]);
 /** 正本置き場で許可する拡張子 (小文字のみ。大文字や二重拡張子は許可しない)。 */
 const CANON_EXT = /\.(md|json|ya?ml|mjs)$/;

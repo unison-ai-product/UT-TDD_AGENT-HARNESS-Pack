@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { checkTraceGate } from "../src/doctor/process-quality.ts";
 import { evaluateStaticGate } from "../src/gate/static.ts";
 import { SCHEMA_VERSION } from "../src/schema/harness-db.ts";
+import { dualRootDirs } from "../src/shared/dual-root-docs.ts";
 import { missingTables, rowCounts } from "../src/state-db/migration.ts";
 import {
   cleanupPlanretS7Fixtures,
@@ -40,7 +41,7 @@ afterEach(() => {
   cleanupTraceFixtures();
 });
 
-describe("CANDIDATE-U-PLANRET-018 S7 の静的 scan (src / scripts / .github の tracked file)", () => {
+describe("CANDIDATE-U-PLANRET-018 S7 の静的 scan (src / dev/scripts / .github の tracked file)", () => {
   it("CANDIDATE-U-PLANRET-018(a) PLAN 用の表の名前を含む SQL 文字列が無い", () => {
     expect(scanA(root)).toEqual([]);
   });
@@ -160,9 +161,10 @@ describe("CANDIDATE-U-PLANRET-008 登録の無い PLAN 表の保全", () => {
   });
 });
 
+// gate と doctor の message は論理名で出る。
 const TRACE_MISSING_DOC = {
-  G1: "docs/design/harness/L1-requirements/business-requirements.md",
-  G3: "docs/design/harness/L3-functional/business-detail.md",
+  G1: dualRootDirs("dev/docs/design/harness/L1-requirements/business-requirements.md")[0],
+  G3: dualRootDirs("dev/docs/design/harness/L3-functional/business-detail.md")[0],
 } as const;
 
 describe("CANDIDATE-U-PLANRET-018(h) G1 / G3 trace の直接経路", () => {
@@ -211,7 +213,7 @@ describe("CANDIDATE-U-PLANRET-018(i) 共用型の移し先と plan-asset 参照"
       expect(readFileSync(join(root, path), "utf8")).toMatch(pattern);
     });
   }
-  it("CANDIDATE-U-PLANRET-018(i) src / scripts / tests / .github に src/plan-asset/ を参照する import が無い", () => {
+  it("CANDIDATE-U-PLANRET-018(i) src / dev/scripts / dev/tests / .github に src/plan-asset/ を参照する import が無い", () => {
     expect(scanIPlanAssetImports(root)).toEqual([]);
   });
   it("CANDIDATE-U-PLANRET-018(i) scanner が静的・副作用・動的・re-export・require の各形式を検出する (合成入力)", () => {

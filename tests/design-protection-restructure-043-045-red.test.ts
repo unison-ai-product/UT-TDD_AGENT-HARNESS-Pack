@@ -120,7 +120,7 @@ describe("issue #2344 U-DPROT-043 U-DPROT-044 U-DPROT-045 main-advance and move-
         baseRef: base,
         pin: null,
         paths: {
-          implementation: ["src/", "scripts/"],
+          implementation: ["src/", "dev/scripts/"],
           protected: ["docs/design/", "docs/test-design/", "design/"],
         },
       });
@@ -147,7 +147,7 @@ describe("issue #2344 U-DPROT-043 U-DPROT-044 U-DPROT-045 main-advance and move-
       const result = await evaluateMoveFixture(fixture, head, requests, {
         baseRef: base,
         paths: {
-          implementation: ["src/", "scripts/"],
+          implementation: ["src/", "dev/scripts/"],
           protected: ["docs/design/", "docs/test-design/", "design/"],
         },
       });
@@ -179,7 +179,7 @@ describe("issue #2344 U-DPROT-043 U-DPROT-044 U-DPROT-045 main-advance and move-
         baseRef: base,
         pin: null,
         paths: {
-          implementation: ["src/", "scripts/"],
+          implementation: ["src/", "dev/scripts/"],
           protected: ["docs/design/", "docs/test-design/"],
         },
       });

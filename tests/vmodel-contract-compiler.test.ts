@@ -2,14 +2,45 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import YAML from "yaml";
+import { logicalDocPath } from "../src/shared/logical-scan.ts";
 import {
   compileRightArmContract,
   RIGHT_ARM_LAYERS,
+  VMODEL_CONTRACT_SCHEMA_V2,
   VMODEL_LAYERS,
 } from "../src/vmodel-contract/application/contract-compiler.ts";
 
 function source(): string {
-  return readFileSync(resolve(process.cwd(), "docs/process/vmodel-contract.yaml"), "utf8");
+  const root = process.cwd();
+  const path = logicalDocPath(root, "dev/docs/process/vmodel-contract.yaml");
+  return readFileSync(resolve(root, path), "utf8");
+}
+
+const ISSUES = "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues";
+// 正本は移動の切替で schema v2 になる。版ごとの期待値を固定し、読んだ正本の版で選ぶ。
+// fixedIssues は、v2 の compiler が URL を固定していて例示の URL に差し替えられない層。
+const EXPECTED =
+  YAML.parse(source()).schema_version === VMODEL_CONTRACT_SCHEMA_V2
+    ? {
+        issues: [2481, 1579, 1580, 1581, 1583, 1584, 1585],
+        exceptionLayers: ["L12", "L13"],
+        fixedIssues: new Map([
+          ["L9", `${ISSUES}/1579`],
+          ["L12", `${ISSUES}/1583`],
+        ]),
+      }
+    : {
+        issues: [1579, 1580, 1581, 1582, 1583, 1584, 1585],
+        exceptionLayers: ["L11", "L13"],
+        fixedIssues: new Map<string, string>(),
+      };
+
+/** 例示の Issue URL。固定の層だけは正本の URL。 */
+function exampleIssue(layerId: string): string {
+  return (
+    EXPECTED.fixedIssues.get(layerId) ??
+    `https://github.com/example/vmodel/issues/${layerId.slice(1)}`
+  );
 }
 
 type ContractRecord = {
@@ -26,7 +57,7 @@ function issueBackedContract(): ContractRecord {
   for (const layer of raw.layers) {
     const layerId = String(layer.layer);
     if (!/^L(?:[89]|1[0-4])$/.test(layerId)) continue;
-    layer.verification_issue = `https://github.com/example/vmodel/issues/${layerId.slice(1)}`;
+    layer.verification_issue = exampleIssue(layerId);
     delete layer.verification_plan_id;
   }
   for (const exception of raw.forward_workflow.pair_reciprocity_exception_contracts) {
@@ -40,7 +71,7 @@ function legacyContractWithInvalidVerificationIssue(): ContractRecord {
   for (const layer of raw.layers) {
     const layerId = String(layer.layer);
     if (!/^L(?:[89]|1[0-4])$/.test(layerId)) continue;
-    layer.verification_issue = `https://github.com/example/vmodel/issues/${layerId.slice(1)}`;
+    layer.verification_issue = exampleIssue(layerId);
     layer.verification_plan_id = `PLAN-${layerId}-legacy`;
   }
   const l8 = raw.layers.find((layer) => layer.layer === "L8");
@@ -62,15 +93,7 @@ describe("V-model contract compiler", () => {
     const result = compileRightArmContract(YAML.parse(source()));
     const issueUrls = result.obligations.map((entry) => entry.issueUrl);
 
-    expect(issueUrls).toEqual([
-      "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1579",
-      "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1580",
-      "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1581",
-      "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1582",
-      "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1583",
-      "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1584",
-      "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/issues/1585",
-    ]);
+    expect(issueUrls).toEqual(EXPECTED.issues.map((issue) => `${ISSUES}/${issue}`));
     expect(new Set(issueUrls).size).toBe(RIGHT_ARM_LAYERS.length);
   });
 
@@ -116,13 +139,13 @@ describe("V-model contract compiler", () => {
     for (const layer of raw.layers) {
       const layerId = String(layer.layer);
       if (!/^L(?:[89]|1[0-4])$/.test(layerId)) continue;
-      layer.verification_issue = `https://github.com/example/vmodel/issues/${layerId.slice(1)}`;
+      layer.verification_issue = exampleIssue(layerId);
       layer.verification_plan_id = `PLAN-${layerId}-legacy`;
     }
     const l8 = raw.layers.find((entry) => entry.layer === "L8");
     if (!l8) throw new Error("L8 fixture missing");
     delete l8.verification_issue;
-    expect(() => compileRightArmContract(raw)).toThrow();
+    expect(() => compileRightArmContract(raw)).toThrow("L8.verification_issue");
   });
 
   it("U-VMC-004 fixture precondition: Issue URLs and pair-exception fields are well-formed", () => {
@@ -131,9 +154,7 @@ describe("V-model contract compiler", () => {
       .filter((layer) => /^L(?:[89]|1[0-4])$/.test(String(layer.layer)))
       .map((layer) => layer.verification_issue);
     expect(raw.source_plan).toBeUndefined();
-    expect(issues).toEqual(
-      RIGHT_ARM_LAYERS.map((layer) => `https://github.com/example/vmodel/issues/${layer.slice(1)}`),
-    );
+    expect(issues).toEqual(RIGHT_ARM_LAYERS.map(exampleIssue));
     expect(raw.layers.filter((layer) => "verification_issue" in layer)).toHaveLength(7);
     expect(
       raw.layers
@@ -142,7 +163,7 @@ describe("V-model contract compiler", () => {
     ).toBe(true);
     expect(
       raw.forward_workflow.pair_reciprocity_exception_contracts.map((exception) => exception.layer),
-    ).toEqual(["L11", "L13"]);
+    ).toEqual(EXPECTED.exceptionLayers);
     expect(
       raw.forward_workflow.pair_reciprocity_exception_contracts.every(
         (exception) =>
@@ -194,11 +215,7 @@ describe("V-model contract compiler", () => {
     expect(
       rightArm
         .filter((layer) => layer.layer !== "L8")
-        .every((layer) =>
-          String(layer.verification_issue).match(
-            /^https:\/\/github\.com\/example\/vmodel\/issues\/[1-9][0-9]*$/,
-          ),
-        ),
+        .every((layer) => layer.verification_issue === exampleIssue(String(layer.layer))),
     ).toBe(true);
     expect(rightArm.find((layer) => layer.layer === "L8")?.verification_issue).toBe(
       "PLAN-L8-01-legacy",
@@ -207,7 +224,9 @@ describe("V-model contract compiler", () => {
   });
 
   it("U-VMC-004: rejects a PLAN value instead of compiling through the legacy identity", () => {
-    expect(() => compileRightArmContract(legacyContractWithInvalidVerificationIssue())).toThrow();
+    expect(() => compileRightArmContract(legacyContractWithInvalidVerificationIssue())).toThrow(
+      "L8.verification_issue must be a canonical GitHub Issue URL",
+    );
   });
 
   it("U-VMC-006: derives both digests from the same raw contract aggregate", () => {

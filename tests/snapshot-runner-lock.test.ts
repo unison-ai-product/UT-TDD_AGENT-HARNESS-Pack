@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   linuxStartTimeFromStat,
   observeLinuxIdentity,
@@ -33,6 +33,14 @@ import {
   stubDecide,
   stubInterpretRead,
 } from "./support/snapshot-lock-fake.ts";
+import { spawnSyncTrace, traceSpawnSync } from "./support/spawn-sync-trace.ts";
+
+// 実 process の観測経路はそのまま使い、spawnSync の結果だけを記録する (query_failed の原因の区別、#2321)。
+vi.mock("node:child_process", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:child_process")>();
+  const { traceSpawnSync: trace } = await import("./support/spawn-sync-trace.ts");
+  return { ...actual, spawnSync: trace(actual.spawnSync) };
+});
 
 const T1 = "2026-11-16T09:00:00.000Z";
 const T2 = "2026-11-16T09:00:05.000Z";
@@ -70,6 +78,7 @@ describe("snapshot runner lock: fixture preconditions", () => {
     }
     const fs = new FakeLockFs();
     fs.seedGen(1, rec("A", { gen: 1 }));
+    fs.io.mkdir(lockPath("tmp"));
     fs.io.writeFile(lockPath("tmp/x.json"), "{}");
     fs.io.link(lockPath("tmp/x.json"), lockPath("gen-2.json"));
     expect(() => fs.io.link(lockPath("tmp/x.json"), lockPath("gen-2.json"))).toThrow("EEXIST");
@@ -358,10 +367,36 @@ describe("snapshot runner lock: process identity port (design §14 step 4)", () 
     expect(script).not.toContain("Get-CimInstance");
   });
 
+  it("spawnSync trace separates timeout, nonzero exit and launch failure without changing results", () => {
+    const failure = (code: string) => Object.assign(new Error(code), { code });
+    const base = { pid: 1, output: [], stderr: "", signal: null };
+    const results = [
+      { ...base, status: null, signal: "SIGTERM", stdout: "", error: failure("ETIMEDOUT") },
+      { ...base, status: 1, stdout: "FAIL\n" },
+      { ...base, status: null, stdout: null, error: failure("ENOENT") },
+    ];
+    const options = { timeout: 15_000 };
+    const before = spawnSyncTrace.length;
+    for (const result of results) {
+      const spawn = vi.fn((..._args: unknown[]) => result);
+      expect(traceSpawnSync(spawn)("C:\\x\\powershell.exe", ["-Command"], options)).toBe(result);
+      expect(spawn).toHaveBeenCalledWith("C:\\x\\powershell.exe", ["-Command"], options);
+    }
+    const lines = spawnSyncTrace.slice(before);
+    expect(lines.map((line) => line.replace(/ elapsed=\d+ms/, ""))).toEqual([
+      "powershell.exe status=null signal=SIGTERM code=ETIMEDOUT stdout=empty limit=15000ms",
+      "powershell.exe status=1 signal=null code=none stdout=FAIL limit=15000ms",
+      "powershell.exe status=null signal=null code=ENOENT stdout=empty limit=15000ms",
+    ]);
+    expect(lines.every((line) => / elapsed=\d+ms /.test(line))).toBe(true);
+  });
+
   it.skipIf(process.platform !== "win32")(
     "matches the CIM UTC token for a live PID repeatedly with PATH empty",
     async () => {
       const previousPath = process.env.PATH;
+      const traceStart = spawnSyncTrace.length;
+      const observed = () => spawnSyncTrace.slice(traceStart).join(" | ");
       try {
         process.env.PATH = "";
         const initial = observeProcessIdentity(process.pid, "win32");
@@ -374,12 +409,13 @@ describe("snapshot runner lock: process identity port (design §14 step 4)", () 
           first = observeProcessIdentity(process.pid, "win32");
           const retryResult =
             first === "query_failed" ? "query_failed" : first === null ? "null" : "identity";
-          console.info(`live PID identity retry result: ${retryResult}`);
+          console.info(`live PID identity retry result: ${retryResult} [${observed()}]`);
         }
         const second = observeProcessIdentity(process.pid, "win32");
-        expect(first).not.toBeNull();
-        expect(first).not.toBe("query_failed");
-        expect(second).toEqual(first);
+        expect(observed()).toContain("powershell.exe status=");
+        expect(first, observed()).not.toBeNull();
+        expect(first, observed()).not.toBe("query_failed");
+        expect(second, observed()).toEqual(first);
         if (typeof first !== "object" || first === null)
           throw new Error("missing process identity");
 
@@ -388,6 +424,7 @@ describe("snapshot runner lock: process identity port (design §14 step 4)", () 
         let injectedStartTimeFailure = false;
         let cimToken: string | undefined;
         let injectedStatus: number | null | undefined;
+        let injectedDetail = "";
         const injectedObserver = observeWindowsIdentity(
           process.pid,
           systemRoot,
@@ -406,8 +443,11 @@ describe("snapshot runner lock: process identity port (design §14 step 4)", () 
               "'o', [Globalization.CultureInfo]::InvariantCulture)); ";
             injectedArgs[3] = cimQuery + injectedArgs[3];
             injectedStartTimeFailure = true;
-            const result = spawnSync(executable, injectedArgs, options);
+            // 本番 timeout (15s) は CIM 照会を前置すると Windows CI で超過し得る (#2787)。
+            // 検証用の注入 spawn だけ時間予算を広げる。本番値は変えない。
+            const result = spawnSync(executable, injectedArgs, { ...options, timeout: 40_000 });
             injectedStatus = result.status;
+            injectedDetail = `status=${String(result.status)} signal=${String(result.signal)} error=${result.error?.message ?? "none"}`;
             const output = String(result.stdout ?? "");
             const lines = output.split(/\r?\n/);
             const cimLines = lines.filter((line) => line.startsWith("CIM:"));
@@ -417,7 +457,7 @@ describe("snapshot runner lock: process identity port (design §14 step 4)", () 
           },
         );
         expect(injectedStartTimeFailure).toBe(true);
-        expect(injectedStatus).toBe(1);
+        expect(injectedStatus, injectedDetail).toBe(1);
         expect(injectedObserver).toBe("query_failed");
         expect(classifySnapshotLockClaim(claim("T1"), true, injectedObserver)).toBe("live");
         expect(cimToken).toMatch(/^\d{4}-\d{2}-\d{2}T.*Z$/);
@@ -427,7 +467,7 @@ describe("snapshot runner lock: process identity port (design §14 step 4)", () 
         else process.env.PATH = previousPath;
       }
     },
-    60_000,
+    90_000,
   );
 
   it("parses starttime after the last ')' even when comm contains spaces and parentheses", () => {

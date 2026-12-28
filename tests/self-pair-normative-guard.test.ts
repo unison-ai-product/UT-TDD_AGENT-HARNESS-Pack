@@ -5,15 +5,15 @@ import { describe, expect, it } from "vitest";
 /**
  * PLAN-REVERSE-12 再発防止: self-pair (IMP-039/058 で導入され RECOVERY-09 で撤去された無承認規約) が
  * 上位正本の normative 面へ「現行規約」として再流入しないことを永続検査する (PLAN claim discipline、
- * coding ≠ substance)。機構レベルの self 孤児化 (tests/vmodel-pair.test.ts) とは別レイヤーで、
+ * coding ≠ substance)。機構レベルの self 孤児化 (dev/tests/vmodel-pair.test.ts) とは別レイヤーで、
  * concept/roadmap/L2 README/L4 function の prose 再発を検出する。
  */
 
 const CANONICAL_DOCS = [
-  "docs/governance/ut-tdd-agent-harness-concept_v3.1.md",
-  "docs/design/harness/L3-functional/roadmap.md",
-  "docs/design/harness/L2-screen/README.md",
-  "docs/design/harness/L4-basic-design/function.md",
+  "dev/docs/governance/ut-tdd-agent-harness-concept_v3.1.md",
+  "dev/docs/design/harness/L3-functional/roadmap.md",
+  "dev/docs/design/harness/L2-screen/README.md",
+  "dev/docs/design/harness/L4-basic-design/function.md",
 ];
 
 const SELF_PAIR_PATTERN = /self-pair|pair_artifact:\s*self|wireframe=self/i;

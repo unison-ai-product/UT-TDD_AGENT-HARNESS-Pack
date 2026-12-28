@@ -2,6 +2,7 @@
 // harness.db も保存したグラフも読まない。解釈できない参照は fail-close の側に倒す (§11.3)。
 // shadow mode の入力なので、保守的に大きく見積もる: 動的に読む test は tracked file 全部を読むものとする。
 import { DOC_LANE_PREFIXES } from "../shared/change-lane.ts";
+import { dualRootDirs } from "../shared/dual-root-docs.ts";
 import type { ImpactGraph, Unit } from "./ci-unit-selection.ts";
 
 export interface ImpactGraphInput {
@@ -14,9 +15,10 @@ export interface ImpactGraphInput {
 }
 
 const CODE_FILE = /\.(ts|mts|cts|js|mjs|cjs)$/;
-const TEST_FILE = /^tests\/.+\.test\.ts$/;
+const TEST_ROOTS = dualRootDirs("tests");
 const IMPORT_SPECIFIER = /(?:from|import|require)\s*\(?\s*["'](\.{1,2}\/[^"']+)["']/g;
-const LITERAL_PATH = /["'`]((?:docs|src|tests|scripts|\.github)\/[A-Za-z0-9_./-]+)["'`]/g;
+const LITERAL_PATH =
+  /["'`]((?:docs|src|tests|scripts|dev\/(?:docs|scripts|tests)|\.github)\/[A-Za-z0-9_./-]+)["'`]/g;
 const DYNAMIC_READ =
   /\b(?:workspaceRead|readdirSync|readdir|globSync|walkTs|walk|headSnapshotRoot|git\s+ls-files)\b/;
 /** 影響を受ける単位。軽量単位は PR 全体、static は tsc・lint・doc 検査が全 source を読むため常に含める。 */
@@ -27,6 +29,22 @@ const TEST_UNITS: Unit[] = [
   "harness-check-windows",
 ];
 const AT_UNITS: Unit[] = ["harness-check-linux"];
+
+function isTestFile(path: string): boolean {
+  return TEST_ROOTS.some(
+    (root) =>
+      path.startsWith(`${root}/`) &&
+      path.length > root.length + 1 + ".test.ts".length &&
+      path.endsWith(".test.ts"),
+  );
+}
+
+export function isAcceptanceTestDesignPath(path: string): boolean {
+  return (
+    /^docs\/test-design\/harness\/L12-[^/]*\.md$/.test(path) ||
+    /^dev\/docs\/test-design\/harness\/L12-acceptance\/L12-[^/]*\.md$/.test(path)
+  );
+}
 
 function normalize(path: string): string {
   const parts: string[] = [];
@@ -91,23 +109,21 @@ export function buildImpactGraph(input: ImpactGraphInput): ImpactGraph {
     }
     return seen;
   };
-  const tests = tracked
-    .filter((p) => TEST_FILE.test(p))
-    .map((path) => {
-      const reads = closure(path);
-      // 動的に読む test (走査・snapshot の read root) は、tracked file の全部を読むものとする
-      const anyDynamic = [...reads].some((r) => dynamic.has(r));
-      return {
-        path,
-        units: TEST_UNITS,
-        reads: (anyDynamic ? tracked : [...reads]).filter((r) => r !== path).sort(),
-      };
-    });
+  const tests = tracked.filter(isTestFile).map((path) => {
+    const reads = closure(path);
+    // 動的に読む test (走査・snapshot の read root) は、tracked file の全部を読むものとする
+    const anyDynamic = [...reads].some((r) => dynamic.has(r));
+    return {
+      path,
+      units: TEST_UNITS,
+      reads: (anyDynamic ? tracked : [...reads]).filter((r) => r !== path).sort(),
+    };
+  });
   // AT: docs/test-design/harness/L12-*.md が宣言する `AT-` の ID。実装 (src) と宣言の文書を読むものとする。
   const sources = tracked.filter((p) => p.startsWith("src/"));
   const ats: ImpactGraph["ats"] = [];
   for (const path of tracked) {
-    if (!/^docs\/test-design\/harness\/L12-[^/]*\.md$/.test(path)) continue;
+    if (!isAcceptanceTestDesignPath(path)) continue;
     const text = input.read(path);
     if (text === null) {
       unreadable.add(path);

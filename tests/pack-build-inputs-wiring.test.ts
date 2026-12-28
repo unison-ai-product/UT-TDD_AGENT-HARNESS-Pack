@@ -6,28 +6,30 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  renameSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { beforeAll, describe, expect, it, type TestContext } from "vitest";
-import { stringify } from "yaml";
+import { beforeAll, describe, expect, it } from "vitest";
 import { packageConsumerRuntimeRelease } from "../src/cli/distribution.ts";
-import {
-  deriveArtifactInventoryDigest,
-  deriveReleaseId,
-  deriveReleaseRecordDigest,
-} from "../src/schema/release-manifest.ts";
 import {
   buildCleanDistributionPlan,
   cleanDistributionSourceResolver,
   transformCleanDistributionArtifact,
 } from "../src/setup/distribution.ts";
-import {
-  digestConsumerRuntimeBytes,
-  digestMaterializedReleaseEntries,
-} from "../src/setup/index.ts";
+import type { PackBuildInputMapping } from "../src/setup/pack-build-inputs.ts";
 import { heavyAfterAll, heavyBeforeAll, heavyIt } from "./support/hook-bounds.ts";
+import {
+  registeredPackTests,
+  walkPackBytes,
+} from "./support/pack-build-inputs-wiring-assertions.ts";
+import {
+  fixtureBuildInputMappings,
+  projectedBuildInputMappings,
+} from "./support/pack-build-inputs-wiring-oracle.ts";
+import { tagRelease } from "./support/pack-wiring-release.ts";
+import { c1Gov } from "./support/placed-repo-path.ts";
 import {
   useSyntheticPrivacyHome,
   writeSyntheticPrivacyDenylist,
@@ -35,12 +37,6 @@ import {
 import { removeTestTree } from "./support/temp-tree.ts";
 
 // Red (issue #1882): U-PKBIN-006..011 (sync-pack / package の配線)。純粋関数と staging は pack-build-inputs.test.ts。
-
-const FIXED = [
-  "docs/governance/node-toolchain-provenance.json",
-  "docs/governance/vmodel-document-catalog.md",
-  "tsconfig.node.json",
-] as const;
 
 // ---------------------------------------------------------------------------
 // CLI / producer fixtures (006-009, 011)
@@ -50,6 +46,7 @@ const TAG = "v0.0.0-test";
 let authorRoot = "";
 let scratchRoot = "";
 let seedRoot = "";
+let seedBuildInputMappings: PackBuildInputMapping[] = [];
 let seedBuildInputs: string[] = [];
 // seed に入れた artifact の基準集合 (ビルド入力を足す前の plan から独立に取る)。
 let seedArtifactPaths: string[] = [];
@@ -64,19 +61,6 @@ function git(cwd: string, args: string[]): string {
 function write(root: string, path: string, text: string): void {
   mkdirSync(dirname(join(root, path)), { recursive: true });
   writeFileSync(join(root, path), text, "utf8");
-}
-
-function fixtureBuildInputPaths(): string[] {
-  // fixture 側の入力は契約の規則を独立に書いたもの (被検の selectPackBuildInputs には依存しない)。
-  return git(authorRoot, ["ls-files"])
-    .split(/\r?\n/)
-    .filter(
-      (path) =>
-        FIXED.includes(path as (typeof FIXED)[number]) ||
-        (path.startsWith("docs/templates/vmodel/") &&
-          path.endsWith(".md") &&
-          !path.startsWith("docs/templates/vmodel/review-examples/")),
-    );
 }
 
 function commitSeed(root: string): void {
@@ -94,9 +78,9 @@ function commitSeed(root: string): void {
       cpSync(from, to, { recursive: true });
     }
   }
-  for (const rel of seedBuildInputs) {
-    mkdirSync(dirname(join(root, rel)), { recursive: true });
-    cpSync(join(authorRoot, rel), join(root, rel));
+  for (const { sourcePath, c1Name } of seedBuildInputMappings) {
+    mkdirSync(dirname(join(root, c1Name)), { recursive: true });
+    cpSync(join(authorRoot, sourcePath), join(root, c1Name));
   }
   git(root, ["init", "-q", "-b", "main"]);
   git(root, ["config", "core.autocrlf", "false"]);
@@ -128,45 +112,6 @@ function cloneSource(label: string, mutate?: (root: string) => void): string {
     git(root, ["commit", "-q", "-m", "case mutation"]);
   }
   return root;
-}
-
-function releaseManifest(artifactSourceCommit: string): Record<string, unknown> {
-  const content = Buffer.from("export const fixture = true;\n", "utf8");
-  const artifacts = [
-    {
-      sourcePath: "src/artifact.ts",
-      destinationPath: "src/artifact.ts",
-      mode: "100644" as const,
-      size: content.length,
-      contentDigest: digestConsumerRuntimeBytes(content),
-    },
-  ];
-  const artifactSetDigest = digestMaterializedReleaseEntries([
-    { path: "src/artifact.ts", mode: "100644", content },
-  ]);
-  const base = {
-    materializerVersion: "1",
-    artifactSourceCommit,
-    artifactSetDigest,
-    artifactInventoryDigest: deriveArtifactInventoryDigest(artifacts),
-    releaseAssetInventoryDigest: `sha256:${"c".repeat(64)}`,
-    artifacts,
-  };
-  const releaseId = deriveReleaseId("1", artifactSourceCommit, artifactSetDigest);
-  return {
-    schema_version: "v2",
-    releases: { [releaseId]: { ...base, releaseRecordDigest: deriveReleaseRecordDigest(base) } },
-    channels: { canary: releaseId, stable: releaseId },
-    channelOrder: ["canary", "stable"],
-  };
-}
-
-function tagRelease(root: string): void {
-  const c1 = git(root, ["rev-parse", "HEAD"]);
-  write(root, "release/manifest.yaml", stringify(releaseManifest(c1)));
-  git(root, ["add", "--", "release/manifest.yaml"]);
-  git(root, ["commit", "-q", "-m", "release manifest"]);
-  git(root, ["tag", TAG]);
 }
 
 function runDistribution(cwd: string, home: string, args: string[]) {
@@ -202,35 +147,16 @@ function kindsOf(stdout: string): unknown[] {
   return Array.isArray(findings) ? findings.map((finding) => pick(finding, "kind")) : [];
 }
 
-function registeredPackTests(ctx: TestContext, id: string) {
-  return (ctx.task.suite?.tasks ?? [])
-    .filter((task) => task.type === "test")
-    .filter((task) => task.name.startsWith(`${id}:`));
-}
-
-function walkBytes(root: string): Map<string, string> {
-  const out = new Map<string, string>();
-  if (!existsSync(root)) return out;
-  const visit = (directory: string, prefix: string): void => {
-    for (const entry of readdirSync(directory, { withFileTypes: true })) {
-      if (entry.name === ".git") continue;
-      const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
-      const abs = join(directory, entry.name);
-      if (entry.isDirectory()) visit(abs, rel);
-      else out.set(rel, readFileSync(abs).toString("latin1"));
-    }
-  };
-  visit(root, "");
-  return out;
-}
-
 describe("U-PKBIN sync-pack / package wiring", () => {
   beforeAll(() => {
     authorRoot = process.cwd();
     scratchRoot = mkdtempSync(join(tmpdir(), "pkbin-red-"));
   });
   heavyBeforeAll(["pack", 180_000], () => {
-    seedBuildInputs = fixtureBuildInputPaths();
+    seedBuildInputMappings = fixtureBuildInputMappings(
+      git(authorRoot, ["ls-files"]).split(/\r?\n/).filter(Boolean),
+    );
+    seedBuildInputs = seedBuildInputMappings.map(({ c1Name }) => c1Name);
     seedRoot = join(scratchRoot, "seed");
     commitSeed(seedRoot);
   });
@@ -246,7 +172,7 @@ describe("U-PKBIN sync-pack / package wiring", () => {
     const packDir = join(scratchRoot, "c006-pack");
     write(packDir, "existing.txt", "keep me\n");
     write(packDir, "stale/old.txt", "stale\n");
-    const before = walkBytes(packDir);
+    const before = walkPackBytes(packDir);
     const result = runDistribution(source, privacyHome.path, [
       "sync-pack",
       "--repo-dir",
@@ -261,11 +187,11 @@ describe("U-PKBIN sync-pack / package wiring", () => {
       code: "pack_build_input_missing",
       path: "tsconfig.node.json",
     });
-    expect(walkBytes(packDir)).toEqual(before);
+    expect(walkPackBytes(packDir)).toEqual(before);
   });
 
   it("U-PKBIN-006 (regression, L6 privacy-scan §12): 拒否時はビルド入力の path を escape 後の形も含めて nextCommands に出さない", () => {
-    // tests/ は Pack に入るので、denylist の語は実行時に結合する。
+    // dev/tests/ は Pack に入るので、denylist の語は実行時に結合する。
     const term = ["zz", "build", "input", "word"].join("-");
     const home = mkdtempSync(join(tmpdir(), "pkbin-deny-home-"));
     write(home, ".ut-tdd/privacy-denylist.txt", `${term}\n`);
@@ -299,6 +225,7 @@ describe("U-PKBIN sync-pack / package wiring", () => {
         "sync-pack",
         "--repo-dir",
         packDir,
+        "--prune-local",
         "--json",
       ]);
       const json = parseJson(result.stdout);
@@ -313,7 +240,13 @@ describe("U-PKBIN sync-pack / package wiring", () => {
       expect(pureBuildInputs.length).toBeGreaterThan(0);
       for (const rel of pureBuildInputs) {
         expect(artifactPaths).not.toContain(rel);
-        expect(readFileSync(join(packDir, rel)).equals(readFileSync(join(source, rel)))).toBe(true);
+      }
+      // source は seed の clone なので、ビルド入力は Pack の名前 (c1Name) で置かれている。
+      for (const { c1Name } of seedBuildInputMappings) {
+        expect(existsSync(join(packDir, c1Name))).toBe(true);
+        expect(readFileSync(join(packDir, c1Name)).equals(readFileSync(join(source, c1Name)))).toBe(
+          true,
+        );
       }
       for (const rel of overlap) expect(existsSync(join(packDir, rel))).toBe(true);
       const nextCommands =
@@ -324,6 +257,114 @@ describe("U-PKBIN sync-pack / package wiring", () => {
         [...((pick(json, "pack", "buildInputs", "paths") as string[] | undefined) ?? [])].sort(),
       ).toEqual(paths);
       expect(pick(json, "pack", "copiedArtifacts")).toBe(seedArtifactPaths.length);
+      expect(pick(json, "pack", "prunedPaths")).toEqual([]);
+      expect(pick(json, "pack", "unmanagedExistingPaths")).toEqual([]);
+    },
+  );
+
+  heavyIt(
+    "U-PKBIN-020: 移動後 source から既存 C1 名へ bytes を同期し Pack path を保つ",
+    ["pack", 75_000],
+    () => {
+      const projected = projectedBuildInputMappings();
+      const movedMappings = projected.filter(({ sourcePath, c1Name }) => sourcePath !== c1Name);
+      expect(movedMappings.length).toBeGreaterThan(0);
+      const source = cloneSource("c020", (root) => {
+        for (const { sourcePath, c1Name } of movedMappings) {
+          mkdirSync(dirname(join(root, sourcePath)), { recursive: true });
+          renameSync(join(root, c1Name), join(root, sourcePath));
+        }
+      });
+      for (const { sourcePath, c1Name } of movedMappings) {
+        expect(existsSync(join(source, sourcePath))).toBe(true);
+        expect(existsSync(join(source, c1Name))).toBe(false);
+      }
+
+      const packDir = join(scratchRoot, "c020-pack");
+      mkdirSync(packDir, { recursive: true });
+      const before = walkPackBytes(seedRoot);
+      const result = runDistribution(source, privacyHome.path, [
+        "sync-pack",
+        "--repo-dir",
+        packDir,
+        "--prune-local",
+        "--json",
+      ]);
+      const json = parseJson(result.stdout);
+      expect(result.status).toBe(0);
+      expect(pick(json, "ok")).toBe(true);
+      expect(pick(json, "export", "missingRequired")).toEqual([]);
+      expect(pick(json, "export", "artifactPaths")).toEqual(seedArtifactPaths);
+      expect(pick(json, "pack", "prunedPaths")).toEqual([]);
+      expect(pick(json, "pack", "unmanagedExistingPaths")).toEqual([]);
+      expect(pick(json, "pack", "copyError")).toBeNull();
+      expect(pick(json, "pack", "buildInputs")).toMatchObject({
+        ok: true,
+        count: seedBuildInputs.length,
+        paths: seedBuildInputs,
+      });
+      for (const { sourcePath, c1Name } of projected) {
+        expect(existsSync(join(packDir, c1Name))).toBe(true);
+        expect(
+          readFileSync(join(packDir, c1Name)).equals(readFileSync(join(source, sourcePath))),
+        ).toBe(true);
+      }
+      const after = walkPackBytes(packDir);
+      expect(after).toEqual(before);
+    },
+  );
+
+  heavyIt(
+    "U-PKBIN-021: 1件の moved template mapping が欠けたら他の入力を含め Pack repoDir を変更しない",
+    ["pack", 75_000],
+    () => {
+      const TRACE_C1_BASENAME = "L11-trace-uat.md"; // v3.1 の番号の C1 名 (Pack の契約で固定)
+      const missing = seedBuildInputMappings.find(({ c1Name }) =>
+        c1Name.endsWith(TRACE_C1_BASENAME),
+      );
+      if (!missing) throw new Error("fixture has no moved trace template mapping");
+      // seed は Pack の名前で置くので、移動の書き換えに掛からない形で C1 名を作る (#2868)。
+      const l12C1Name = missing.c1Name.replace(TRACE_C1_BASENAME, "L12-acceptance-test-design.md");
+      const movedL11 = "product/parts/templates/test-design/L12-trace-uat.md";
+      const movedL12 = "product/parts/templates/test-design/L12-acceptance-test-design.md";
+      const source = cloneSource("c021", (root) => {
+        for (const sourcePath of [movedL11, movedL12]) {
+          const c1Name = sourcePath === movedL11 ? missing.c1Name : l12C1Name;
+          mkdirSync(dirname(join(root, sourcePath)), { recursive: true });
+          git(root, ["mv", "--", c1Name, sourcePath]);
+        }
+        git(root, [
+          "add",
+          "-u",
+          "--",
+          "docs/templates/vmodel",
+          "product/parts/templates/test-design",
+        ]);
+        git(root, ["commit", "-q", "-m", "move mapped templates"]);
+        git(root, ["rm", "-q", "--", movedL11]);
+      });
+      expect(existsSync(join(source, movedL12))).toBe(true);
+      expect(existsSync(join(source, movedL11))).toBe(false);
+      const packDir = join(scratchRoot, "c021-pack");
+      write(packDir, "existing/keep.txt", "unchanged bytes\n");
+      write(packDir, missing.c1Name, "existing legacy output\n");
+      write(packDir, "stale/keep.txt", "must survive rejected prune\n");
+      const before = walkPackBytes(packDir);
+      const result = runDistribution(source, privacyHome.path, [
+        "sync-pack",
+        "--repo-dir",
+        packDir,
+        "--prune-local",
+        "--json",
+      ]);
+      const json = parseJson(result.stdout);
+      expect(result.status).toBe(1);
+      expect(pick(json, "pack", "buildInputs", "ok")).toBe(false);
+      expect(pick(json, "pack", "buildInputs", "reasons")).toContainEqual({
+        code: "pack_build_input_mapping_missing",
+        path: missing.c1Name,
+      });
+      expect(walkPackBytes(packDir)).toEqual(before);
     },
   );
 
@@ -363,9 +404,9 @@ describe("U-PKBIN sync-pack / package wiring", () => {
 
   it("U-PKBIN-009: package はビルド入力の欠落を install の前に理由コードで止め outDir を空に保つ", async () => {
     const source = cloneSource("c009", (root) => {
-      git(root, ["rm", "-q", "--", "docs/governance/vmodel-document-catalog.md"]);
+      git(root, ["rm", "-q", "--", c1Gov("vmodel-document-catalog")]);
     });
-    tagRelease(source);
+    tagRelease(source, TAG, git, write);
     const outDir = mkdtempSync(join(tmpdir(), "pkbin-009-out-"));
     let installCalls = 0;
     try {
@@ -402,7 +443,7 @@ describe("U-PKBIN sync-pack / package wiring", () => {
           if (!target) throw new Error("fixture has no template build input");
           write(root, target, `${readFileSync(join(root, target), "utf8")}\nmentions ${term}\n`);
         });
-        tagRelease(source);
+        tagRelease(source, TAG, git, write);
         const packDir = join(scratchRoot, "c011-pack");
         mkdirSync(packDir, { recursive: true });
         const sync = runDistribution(source, home, ["sync-pack", "--repo-dir", packDir, "--json"]);
@@ -453,7 +494,7 @@ describe("U-PKBIN-010 single source of truth (static)", () => {
     "vmodel-document-catalog.md",
     "docs/templates/vmodel/",
   ];
-  const selectors = ["src/cli/distribution.ts", "tests/support/pack-internal-canary.ts"];
+  const selectors = ["src/cli/distribution.ts", "dev/tests/support/pack-internal-canary.ts"];
 
   it("U-PKBIN-010: 選択経路に独自の一覧は無く、全員が selectPackBuildInputs を呼ぶ", () => {
     for (const rel of selectors) {

@@ -1,6 +1,8 @@
 import type { AdapterPlan, AdapterProvider } from "../runtime/adapter.ts";
 import { buildAdapterPlan } from "../runtime/adapter.ts";
 import type { ExecutionMode } from "../runtime/detect.ts";
+import { isCodexModelSeries } from "../shared/codex-model-series.ts";
+import { modelTierKey } from "./canonical-model-id.ts";
 import {
   inferTaskIntent,
   MODEL_IDS,
@@ -69,6 +71,8 @@ export interface AdvisorDecision {
 }
 
 export interface AdvisorInput {
+  /** codex の起動直前に解決した ID (#2939)。 */
+  resolvedModel?: string;
   task: string;
   mode: ExecutionMode;
   provider?: AdapterProvider;
@@ -78,8 +82,8 @@ export interface AdvisorInput {
   execute?: boolean;
 }
 
-/** advisor もモデル別標準 effort に従う。Sol / Fable は low。 */
-const ADVISOR_EFFORT: ReasoningEffort = "low";
+/** advisor もモデル別標準 effort に従う (全モデル middle、PO 指示 2026-12-22)。 */
+const ADVISOR_EFFORT: ReasoningEffort = "middle";
 
 type OrchestratorFamily = "sonnet" | "opus" | "other";
 
@@ -205,7 +209,7 @@ function isLowerThanAdvisor(input: {
   if (!input.currentModel) return false;
   const current = input.currentModel.toLowerCase();
   const advisor = input.advisorModel.toLowerCase();
-  if (current === advisor) return false;
+  if (modelTierKey(current) === modelTierKey(advisor)) return false;
   if (input.advisorProvider === "claude") {
     // family 判定 (exact ID 比較は SSoT の世代更新で旧世代を取りこぼす):
     // advisor が fable の場合 opus/sonnet/haiku family は世代を問わず下位。
@@ -218,6 +222,7 @@ function isLowerThanAdvisor(input: {
   // Claude 系 current は frontier 級 (fable/opus) を除き下位 (sonnet/haiku)。
   return (
     current.startsWith("gpt-") ||
+    isCodexModelSeries(current) ||
     current.startsWith("codex-") ||
     current.includes("sonnet") ||
     current.includes("haiku")
@@ -273,7 +278,7 @@ export function buildAdvisorDecision(input: AdvisorInput): AdvisorDecision {
   });
   const reason = input.reason?.trim() || "orchestrator is uncertain or below judgement tier";
 
-  const buildPlan = (route: AdvisorRoute): AdapterPlan =>
+  const buildPlan = (route: AdvisorRoute, resolvedModel?: string): AdapterPlan =>
     buildAdapterPlan(
       {
         provider: route.provider,
@@ -288,19 +293,27 @@ export function buildAdvisorDecision(input: AdvisorInput): AdvisorDecision {
         }),
         model: route.model,
         effort: route.effort,
-        execute: input.execute,
+        // Codex は起動直前に解決してから組み直す (advisorLaunchPlan、#2939)。
+        execute: route.provider === "codex" ? Boolean(resolvedModel) : input.execute,
+        resolvedModel,
       },
       input.mode,
     );
 
-  const primaryPlan = buildPlan(routes.primary);
+  const primaryPlan = buildPlan(
+    routes.primary,
+    routes.primary.provider === "codex" ? input.resolvedModel : undefined,
+  );
   const fallback = routes.fallback
     ? {
         provider: routes.fallback.provider,
         model: routes.fallback.model,
         effort: routes.fallback.effort,
         consultation_mode: routes.fallback.consultation_mode,
-        adapterPlan: buildPlan(routes.fallback),
+        adapterPlan: buildPlan(
+          routes.fallback,
+          routes.fallback.provider === "codex" ? input.resolvedModel : undefined,
+        ),
       }
     : undefined;
 

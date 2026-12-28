@@ -7,6 +7,7 @@
  *   型付き理由で deny する。(b): CI が green でない HEAD への PASS では merge しない。
  * - UTV4-AC-062 (a): verdict の無い merge は deny する (既存 U-RVMG-003 を引用、ここでは merge 未実行も確かめる)。
  */
+
 import { execFileSync } from "node:child_process";
 import {
   existsSync,
@@ -35,6 +36,8 @@ import {
   beginReviewAttempt,
   hasTerminalReviewReceipt,
 } from "../src/feedback/review-verdict-custody.ts";
+import { noPocFacts } from "./fixtures/merge-ports.ts";
+import { okAttestation } from "./support/review-attestation-namespaces.ts";
 
 const head = "a".repeat(40);
 const now = "2026-08-07T01:00:00.000Z";
@@ -45,6 +48,8 @@ const facts = (overrides: Partial<MergeGateFacts> = {}): MergeGateFacts => ({
   evaluatedHeadSha: head,
   state: "OPEN",
   checksGreen: true,
+  isDraft: false,
+  mergeable: "MERGEABLE",
   ...overrides,
 });
 
@@ -97,7 +102,10 @@ function run(root: string, getFacts: () => MergeGateFacts = () => facts()) {
   const ports: GhPrMergePorts = {
     readAdmission: () => ({ author: "alice", admitter: "bob" }),
     readHoldFacts: () => ({ prLabels: [], issues: [], unreadable: [], labelsReadable: true }),
+    readPolicyFacts: () => ({ changedPaths: [], statuses: [] }),
+    readPocAdmissionFacts: noPocFacts,
     getPullRequest: getFacts,
+    getPullRequestChanges: () => [],
     mergePullRequest: () => {
       merged = true;
     },
@@ -217,14 +225,13 @@ describe("UTV4 AC trace on moved tests (code-size split)", () => {
         request: issued.request,
         attestation: {
           provider: "claude",
-          role: "blind-reviewer",
           model: "claude-opus-5-5",
           pr: issued.request.pr,
           head: issued.request.exactHead,
           reviewRevision: issued.request.reviewRevision,
           startedAt: "2026-10-15T00:00:00.000Z",
           completedAt: "2026-10-15T00:01:00.000Z",
-          exitCode: 0,
+          ...okAttestation(),
           attempt: attempt.attempt,
           invocationNonce: issued.request.invocationNonce,
         },

@@ -3,6 +3,7 @@
  * zod を single source とし、実行時検証 + 型推論を 1 本化する (enum drift を型で抑止)。
  * 最終同期: requirements v1.2 §1.2-§1.8 / §7.8.4
  */
+
 import { z } from "zod";
 
 /** §1.3 VALID_KINDS (13 種) */
@@ -47,7 +48,7 @@ export const layerSchema = z.enum(VALID_LAYERS);
 export type Layer = z.infer<typeof layerSchema>;
 
 // L4 標準成果物カタログ = 外部設計成果物。report/batch/notification/code-value の grounding と
-// 区分 (② プロダクト選択) は docs/governance/document-system-map.md §1b を正本とする。
+// 区分 (② プロダクト選択) は dev/docs/governance/document-system-map.md §1b を正本とする。
 // security は PLAN-L4-16 で L4 slot として confirmed。認証/認可/秘密情報/監査境界を扱う
 // security/privacy work の降下先であり、L6-62 docs 横断 secret-scan の上流正本になる。
 // FE/UI 設計 doc カタログ (左腕、各 L の per-layer フロント設計 doc) の grounding は §1c を正本とする:
@@ -260,7 +261,7 @@ export const recommendedCommandV1Schema = z.object({
 });
 export type RecommendedCommandV1 = z.infer<typeof recommendedCommandV1Schema>;
 
-export type ModelProvider = "claude" | "codex" | "unknown";
+export type ModelProvider = "claude" | "codex" | "gemini" | "unknown";
 
 export type CrossAgentModelIssue =
   | "missing_model"
@@ -275,19 +276,31 @@ export interface CrossAgentModelCheck {
   reviewerProvider: ModelProvider;
 }
 
+/** 系列名の写し (schema は shared を参照しない)。正本 CODEX_MODEL_SERIES との一致は test が照合する。 */
+export const CODEX_SERIES_ALIASES: readonly string[] = ["astra", "sol", "terra", "luna"];
+export function isCodexSeriesAlias(model: string): boolean {
+  return CODEX_SERIES_ALIASES.includes(model);
+}
+
 export function modelProviderFromId(modelId: string | undefined): ModelProvider {
   const normalized = modelId?.trim().toLowerCase() ?? "";
+  if (normalized.startsWith("gemini-")) return "gemini";
   if (!normalized) return "unknown";
   if (
     normalized.startsWith("claude") ||
     normalized.startsWith("anthropic") ||
     normalized.includes("sonnet") ||
     normalized.includes("opus") ||
-    normalized.includes("haiku")
+    normalized.includes("haiku") ||
+    normalized === "fable"
   ) {
     return "claude";
   }
-  if (normalized.startsWith("codex") || normalized.startsWith("gpt-")) {
+  if (
+    normalized.startsWith("codex") ||
+    normalized.startsWith("gpt-") ||
+    isCodexSeriesAlias(normalized)
+  ) {
     return "codex";
   }
   return "unknown";

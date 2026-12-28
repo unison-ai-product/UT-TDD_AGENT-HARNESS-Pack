@@ -5,8 +5,12 @@ import { parseStrictMarkdownTable } from "../../src/disposition/adapters/strict-
 import { loadTrackedCatalogInput } from "../../src/disposition/adapters/tracked-vmodel-loader.ts";
 import { gitBlobOid } from "../../src/disposition/domain/authoring-provenance.ts";
 import { DocumentDispositionCatalog } from "../../src/disposition/domain/document-disposition-catalog.ts";
+import { dualRootDirs, resolveUniqueDualRootDoc } from "../../src/shared/dual-root-docs.ts";
 
-const read = (path: string) => readFileSync(path);
+// 正本の論理名 (loader が引く key) は移動前の名前のまま。読むときに実際の置き場へ解決する。
+const logicalName = (path: string) => dualRootDirs(path)[0];
+const read = (path: string) =>
+  readFileSync(resolveUniqueDualRootDoc(process.cwd(), logicalName(path)) ?? path);
 
 function rows(path: string, headers: string[], expected?: number) {
   const result = parseStrictMarkdownTable(read(path), {
@@ -21,23 +25,27 @@ function rows(path: string, headers: string[], expected?: number) {
 
 describe("tracked checked V-model authoring loader", () => {
   it("loads all six authored sources without silent row omission", () => {
-    const manifest = rows("docs/governance/vmodel-source-manifest.md", ["field", "value"]);
+    const manifest = rows("dev/docs/governance/vmodel-source-manifest.md", ["field", "value"]);
     expect(manifest.find((row) => row.field === "numbered_source_documents")?.value).toBe("109");
     expect(manifest.find((row) => row.field === "semantic_catalog_categories")?.value).toBe("21");
     expect(manifest.find((row) => row.field === "semantic_catalog_items")?.value).toBe("163");
 
     rows(
-      "docs/governance/vmodel-document-disposition-catalog.md",
+      "dev/docs/governance/vmodel-document-disposition-catalog.md",
       ["source_id", "source_title", "disposition", "target", "profile / 判断理由"],
       109,
     );
-    rows("docs/governance/vmodel-semantic-item-catalog.md", ["category_id", "category_name"], 21);
     rows(
-      "docs/governance/vmodel-semantic-item-catalog.md",
+      "dev/docs/governance/vmodel-semantic-item-catalog.md",
+      ["category_id", "category_name"],
+      21,
+    );
+    rows(
+      "dev/docs/governance/vmodel-semantic-item-catalog.md",
       ["item_id", "item_name", "category_id", "source_status", "source_ref", "source_file"],
       163,
     );
-    const sourceTargets = rows("docs/governance/vmodel-source-target-edges.md", [
+    const sourceTargets = rows("dev/docs/governance/vmodel-source-target-edges.md", [
       "edge_id",
       "source_id",
       "disposition",
@@ -46,7 +54,7 @@ describe("tracked checked V-model authoring loader", () => {
     ]);
     expect(sourceTargets.length).toBeGreaterThanOrEqual(109);
     rows(
-      "docs/governance/vmodel-item-target-ledger.md",
+      "dev/docs/governance/vmodel-item-target-ledger.md",
       [
         "edge_id",
         "item_id",
@@ -63,7 +71,7 @@ describe("tracked checked V-model authoring loader", () => {
       163,
     );
     rows(
-      "docs/governance/vmodel-document-scale-profiles.md",
+      "dev/docs/governance/vmodel-document-scale-profiles.md",
       [
         "profile_id",
         "profile_axis",
@@ -75,7 +83,7 @@ describe("tracked checked V-model authoring loader", () => {
       ],
       8,
     );
-    const decisions = rows("docs/governance/vmodel-document-scale-profiles.md", [
+    const decisions = rows("dev/docs/governance/vmodel-document-scale-profiles.md", [
       "profile_id",
       "doc_type_id",
       "decision",
@@ -89,12 +97,12 @@ describe("tracked checked V-model authoring loader", () => {
 
   it("constructs the tracked 109/21/163 catalog without deriving item targets", () => {
     const authoringPaths = [
-      "docs/governance/vmodel-source-manifest.md",
-      "docs/governance/vmodel-document-disposition-catalog.md",
-      "docs/governance/vmodel-semantic-item-catalog.md",
-      "docs/governance/vmodel-source-target-edges.md",
-      "docs/governance/vmodel-item-target-ledger.md",
-    ];
+      "dev/docs/governance/vmodel-source-manifest.md",
+      "dev/docs/governance/vmodel-document-disposition-catalog.md",
+      "dev/docs/governance/vmodel-semantic-item-catalog.md",
+      "dev/docs/governance/vmodel-source-target-edges.md",
+      "dev/docs/governance/vmodel-item-target-ledger.md",
+    ].map(logicalName);
     const bundle = Object.fromEntries(authoringPaths.map((path) => [path, read(path)]));
     const receipts = authoringPaths.map((path) => ({
       path,

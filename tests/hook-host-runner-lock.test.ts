@@ -1,8 +1,8 @@
 /**
  * issue #2106: hook の時間切れの後に `.git/index.lock` が残らないことを、実行器の経路で立証する
  * (FR-085 / AC-101 (b))。
- * 契約: docs/design/harness/L6-function-design/human-free-acceptance.md §6、§9
- * test-design: docs/test-design/harness/L7-human-free-acceptance-test-design.md の
+ * 契約: dev/docs/design/harness/L6-function-design/human-free-acceptance.md §6、§9
+ * test-design: dev/docs/test-design/harness/L7-unit/L7-human-free-acceptance-test-design.md の
  * CANDIDATE-U-HFACC-014 と、CANDIDATE-U-HFACC-016 の「どちらも lock が残らない」の部分。
  *
  * fixture は #1909 の `interruptWorkGuardStatus` と同じ手法を使う。入れ子の submodule の fsmonitor が、

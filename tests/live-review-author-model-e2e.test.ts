@@ -19,9 +19,10 @@ import { issueReviewRequest } from "../src/feedback/review-attestation.ts";
 import { reviewIdentityDigest } from "../src/feedback/review-identity.ts";
 import type { ClaudeReviewInboxEntry } from "../src/runtime/claude-memory-wake.ts";
 import { ensureTrackedProjectIdentity } from "./support/project-identity-fixture.ts";
+import { withReviewHome } from "./support/review-home-fixture.ts";
 
-// 契約: docs/design/harness/L6-function-design/live-review-author-model.md (Issue #2480)
-// oracle: docs/test-design/harness/L7-live-review-author-model-test-design.md (CANDIDATE-U-RVAUM-007, 008)
+// 契約: dev/docs/design/harness/L6-function-design/live-review-author-model.md (Issue #2480)
+// oracle: dev/docs/test-design/harness/L7-unit/L7-live-review-author-model-test-design.md (CANDIDATE-U-RVAUM-007, 008)
 
 const head = "d".repeat(40);
 const roots: string[] = [];
@@ -91,7 +92,7 @@ process.stdin.on("end", () => {
     const match = prompt.match(new RegExp("^" + key + ":\\s*(.*)$", "m"));
     return key + ": " + (match ? match[1].trim() : "");
   }).join("\n");
-  fs.writeFileSync(process.env.UT_TDD_REVIEW_VERDICT_FILE, fields + "\nVERDICT: PASS\n", "utf8");
+  fs.writeFileSync(process.env.UT_TDD_REVIEW_VERDICT_FILE, fields + "\nATTACK: fixture counter-example attempt\nVERDICT: PASS\n", "utf8");
   process.stdout.write("VERDICT: PASS\n");
 });
 `,
@@ -126,7 +127,7 @@ describe("live review author model end to end (CANDIDATE-U-RVAUM-007/008)", () =
     process.env.UT_TDD_CLAUDE_BIN = stub;
     try {
       const result = consumeLiveReview({
-        repoRoot: root,
+        repoRoot: withReviewHome(root),
         envelope,
         ports: {
           providerAvailable: () => true,

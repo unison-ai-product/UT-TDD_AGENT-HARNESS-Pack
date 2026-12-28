@@ -3,6 +3,7 @@
  * 純粋関数だけを置く。fs / network / 時計 / 乱数を読まない (L7 CANDIDATE-U-RMNEXT-020)。
  */
 
+import type { DraftReadiness } from "./draft-readiness.ts";
 import type { Roadmap, Stage } from "./schema.ts";
 
 /** `--lane` の固定の集合 (FR-081 の `Stage.lane` と同じ列挙、L6 §7)。 */
@@ -22,6 +23,9 @@ export interface IssueSnapshot {
   subIssueTotal: number;
   blockedBy: { number: number; state: "OPEN" | "CLOSED" }[];
   blockedByComplete: boolean;
+  /** AC-046 対象 (forward ラベルまたは upstream_design 節)。対象のときだけ載せる。 */
+  isAc046Target?: boolean;
+  draftReadiness?: DraftReadiness;
 }
 export interface PrSnapshot {
   number: number;
@@ -102,6 +106,7 @@ export const STALLS_UNAVAILABLE_LINE = "stalls: unavailable (GitHub を読めな
 export const ENTRY_COMMAND_TIMEOUT_MS = 10_000;
 export const ENTRY_TOTAL_BUDGET_MS = 30_000;
 
+export const DRAFT_EVIDENCE_REASON = "draft-evidence";
 const PRIORITY_LABEL = /^priority:P([0-3])$/;
 const LANE_LABEL = /^lane:(control|claude|codex)$/;
 const REF_LINE = /^\s*(closes|fixes|resolves|refs)\b[:\s]*((#\d+[\s,]*)+)$/i;
@@ -154,6 +159,12 @@ function excludeReason(
   if ("lane" in lane && lane.lane !== input.lane) return "other-lane";
   // AC-046 (b) / UTV4-FR-035: AI が起草した draft は、人間が draft ラベルを外すまで着手できない。
   if (issue.labels.includes("draft")) return "draft";
+  // AC-046 (e): draft が外れていても、起草元・確定設計・異 family PASS の根拠が ready でなければ着手できない。
+  if (
+    (issue.isAc046Target === true || issue.labels.includes("forward")) &&
+    issue.draftReadiness?.state !== "ready"
+  )
+    return DRAFT_EVIDENCE_REASON;
   if (!issue.blockedByComplete || issue.blockedBy.some((b) => b.state === "OPEN"))
     return "dependency-unresolved";
   const entry = input.entryStatus[stage as string] ?? "unknown";
@@ -318,6 +329,8 @@ export function renderRoadmapNext(
     for (const o of result.orphans) stderr.push(`warning: orphan #${o.number} ${o.reason}`);
     const kind = result.unplannedFail && !result.source.stale ? "fail" : "warning";
     for (const n of result.unplannedPrs) stderr.push(`${kind}: unplanned-pr #${n}`);
+    for (const e of result.excluded)
+      if (e.reason === DRAFT_EVIDENCE_REASON) stderr.push(`warning: draft-evidence #${e.number}`);
     if (result.stalls === null) stderr.push(STALLS_UNAVAILABLE_LINE);
     else stderr.push(...result.stalls);
   }
@@ -339,10 +352,10 @@ export function exitCodeOf(result: RoadmapNextResult): 0 | 1 | 2 | 3 {
   return 0;
 }
 
-/** 工程の入口の評価 (L6 §4.1)。直接の依存だけを見る。 */
+/** 工程の入口の評価 (L6 §4.1)。着手条件の直接の先行工程 (`start_after ?? depends_on`) だけを見る。 */
 export function evaluateStageEntry(stage: Stage, deps: EntryDeps): EntryStatus {
   const results: EntryStatus[] = [];
-  for (const id of stage.depends_on) {
+  for (const id of stage.start_after ?? stage.depends_on) {
     const dep = deps.stageById(id);
     const state = dep === undefined ? "unknown" : deps.parentIssueState(dep.parent_issue);
     results.push(state === "CLOSED" ? "met" : state === "OPEN" ? "unmet" : "unknown");

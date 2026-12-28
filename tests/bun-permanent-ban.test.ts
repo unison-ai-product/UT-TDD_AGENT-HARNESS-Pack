@@ -545,7 +545,7 @@ describe("Q0 Node-only Bun qualification", () => {
       root: process.cwd(),
     });
     const packTemplate = readFileSync(
-      join(fixtureRoot, "docs", "templates", "github", "common", "pack-harness-check.yml"),
+      join(fixtureRoot, "product/parts/templates/github/common/pack-harness-check.yml"),
       "utf8",
     ).replace("node .ut-tdd/bin/ut-tdd.mjs", "bun run .ut-tdd/bin/ut-tdd.mjs");
     expect(
@@ -553,7 +553,7 @@ describe("Q0 Node-only Bun qualification", () => {
         ...base,
         workflows: [
           {
-            file: "docs/templates/github/common/pack-harness-check.yml",
+            file: "product/parts/templates/github/common/pack-harness-check.yml",
             content: packTemplate,
             profile: "pack",
             role: "pack_template",

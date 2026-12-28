@@ -35,6 +35,7 @@ import {
   reviewVerdictPath,
 } from "../src/feedback/review-verdict-custody.ts";
 import { openPrFacts } from "./fixtures/merge-ports.ts";
+import { okAttestation } from "./support/review-attestation-namespaces.ts";
 import { ports } from "./support/review-merge-gate-fixture.ts";
 
 const head = "a".repeat(40);
@@ -59,14 +60,13 @@ function request(): ReviewAttestationRequest {
 function attestation(overrides: Partial<ReviewAttestation> = {}): ReviewAttestation {
   return {
     provider: "claude",
-    role: "blind-reviewer",
     model: "claude-opus-5-5",
     pr: 328,
     head,
     reviewRevision: request().reviewRevision,
     startedAt: "2026-08-19T00:00:00.000Z",
     completedAt: "2026-08-19T00:01:00.000Z",
-    exitCode: 0,
+    ...okAttestation(),
     attempt: 1,
     invocationNonce: request().invocationNonce,
     ...overrides,
@@ -732,14 +732,13 @@ function fixture() {
   );
   const attestation: ReviewAttestation = {
     provider: "claude",
-    role: "blind-reviewer",
     model: "claude-opus-5-5",
     pr: request.pr,
     head: request.exactHead,
     reviewRevision: request.reviewRevision,
     startedAt: request.requestedAt,
     completedAt: "2026-10-09T01:01:00.000Z",
-    exitCode: 0,
+    ...okAttestation(),
     attempt: attempt.attempt,
     invocationNonce: request.invocationNonce,
   };

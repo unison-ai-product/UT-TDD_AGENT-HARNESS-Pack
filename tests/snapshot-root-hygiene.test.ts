@@ -1,7 +1,7 @@
 /**
  * 共有の os.tmpdir() を数えるテストの衛生 (issue #1665 の Red)。
- * 契約: docs/design/harness/L6-function-design/snapshot-runner-lock.md §10、
- * oracle: docs/test-design/harness/L7-snapshot-runner-lock-test-design.md §3.4。
+ * 契約: dev/docs/design/harness/L6-function-design/snapshot-runner-lock.md §10、
+ * oracle: dev/docs/test-design/harness/L7-unit/L7-snapshot-runner-lock-test-design.md §3.4。
  */
 import { describe, expect, it } from "vitest";
 import { greenOracle } from "./support/red-pair.ts";

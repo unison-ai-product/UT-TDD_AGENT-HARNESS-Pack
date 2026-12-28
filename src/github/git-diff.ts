@@ -1,9 +1,10 @@
 import {
+  type GitCommandPort,
   SystemGitCommandPort as SystemCommandGitPort,
   type SystemCommandOptions,
 } from "../git/system-command.ts";
 
-export type { SystemCommandOptions } from "../git/system-command.ts";
+export type { GitCommandPort, SystemCommandOptions } from "../git/system-command.ts";
 
 export type GitDiffAdapterErrorCode =
   | "git-command-failed"
@@ -17,6 +18,8 @@ export type GitDiffAdapterErrorCode =
 export class GitDiffAdapterError extends Error {
   readonly code: GitDiffAdapterErrorCode;
   readonly path?: string;
+  /** git が返した終了 status。子 process 失敗の時だけ入る。 */
+  exitStatus?: number;
 
   constructor(code: GitDiffAdapterErrorCode, message: string, path?: string) {
     super(message);
@@ -32,17 +35,19 @@ export type GitChange =
   | { kind: "deleted"; path: string }
   | { kind: "renamed"; from: string; path: string };
 
-export interface GitCommandPort {
-  run(args: readonly string[]): Uint8Array;
-}
-
 export class SystemGitCommandPort extends SystemCommandGitPort implements GitCommandPort {
   override run(args: readonly string[], options: SystemCommandOptions = {}): Uint8Array {
     try {
       return super.run(args, options);
     } catch (error) {
       const detail = error instanceof Error ? error.message : String(error);
-      throw new GitDiffAdapterError("git-command-failed", `git command failed: ${detail}`);
+      const status = (error as { status?: unknown }).status;
+      const failure = new GitDiffAdapterError(
+        "git-command-failed",
+        `git command failed: ${detail}`,
+      );
+      if (typeof status === "number") failure.exitStatus = status;
+      throw failure;
     }
   }
 }

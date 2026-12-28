@@ -7,8 +7,7 @@ applies_to:
     - L5
     - L6
     - L7
-    - L8
-    - L11
+    - L9
     - L12
     - L13
     - L14
@@ -29,9 +28,9 @@ decision_points:
   - when: "Wiring a new projection into `ut-tdd doctor`"
     choose: "fail-close when the projection row is missing or empty"
     over: "treating an absent row as \"not yet applicable\" and passing silently"
-    because: "silent pass-on-absence is exactly the absence-blindness failure mode this skill's L8 checklist exists to prevent"
+    because: "silent pass-on-absence is exactly the absence-blindness failure mode this skill's L9 checklist exists to prevent"
   - when: "Adding a new agent call path (Claude/Codex/team invocation)"
-    choose: "route it through `ut-tdd claude` / `ut-tdd codex` / `ut-tdd team run`"
+    choose: "route it through `ut-tdd claude` / `ut-tdd codex`"
     over: "spawning the provider CLI/API directly from new code"
     because: "only the wrappers capture lifecycle and cost evidence into `model_runs`; a raw spawn is invisible to cost/token telemetry (FR-L1-38)"
   - when: "A capture point could plausibly include prompt text, response text, or credentials"
@@ -67,14 +66,15 @@ Never write to it directly; never treat it as the source of design truth (that
 lives in `docs/design/`). Use it to inspect design trace coverage, whether
 a gate ran (`gate_runs`), model/cost per run (`model_runs`), and skill adoption
 (`skill_evaluations`). Rebuild with `ut-tdd db rebuild`; inspect with
-`ut-tdd metrics skill`, `ut-tdd telemetry scan`, and `ut-tdd find <query>`.
+`ut-tdd db status`, `ut-tdd telemetry scan`, `ut-tdd feedback list`, and
+`ut-tdd find <query>`.
 
 ## Adding a new projection (L5→L7)
 
 1. Design the table at L5 in the feature design doc — name, columns, types, and
    the question it answers.
 2. Write L6 test design for the projection: seed input state → run projection →
-   assert rows (`tests/projection-writer.test.ts` is the pattern).
+   assert rows (`dev/tests/projection-writer.test.ts` is the pattern).
 3. Implement in `src/state-db/projection-writer.ts`.
 4. Wire it into `ut-tdd doctor` so a missing/empty projection is a fail-close
    condition, not a silent gap (`db-projection-coverage` / `-ingestion`).
@@ -84,8 +84,7 @@ a gate ran (`gate_runs`), model/cost per run (`model_runs`), and skill adoption
 Token and cost telemetry is exposed by `ut-tdd telemetry` and projected into
 `model_runs`. When adding an agent call path:
 
-- [ ] Route the call through `ut-tdd claude` / `ut-tdd codex` / `ut-tdd team
-      run`, not a raw provider spawn — only the wrappers capture lifecycle and
+- [ ] Route the call through `ut-tdd claude` / `ut-tdd codex`, not a raw provider spawn — only the wrappers capture lifecycle and
       cost evidence.
 - [ ] Record the run metadata (runtime, model, role, drive, subject, timings)
       in `model_runs`.
@@ -107,7 +106,7 @@ verbatim prompt/response text. If a capture point could include these, add a
 redaction step before the `projection-writer.ts` insert and a unit test
 asserting the field is absent.
 
-## L8 integration test for an observability gate
+## L9 integration test for an observability gate
 
 - [ ] Projection writes the correct row given valid input state.
 - [ ] Doctor gate passes when the row is present.

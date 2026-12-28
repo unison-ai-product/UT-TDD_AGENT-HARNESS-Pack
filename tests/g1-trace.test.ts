@@ -42,9 +42,9 @@ import {
 import { removeTestTree } from "./support/temp-tree.ts";
 
 const REQUIRED_DOCS = [
-  ["business", "docs/design/harness/L1-requirements/business-requirements.md"],
-  ["functional", "docs/design/harness/L1-requirements/functional-requirements.md"],
-  ["screen", "docs/design/harness/L1-requirements/screen-requirements.md"],
+  ["business", "dev/docs/design/harness/L1-requirements/business-requirements.md"],
+  ["functional", "dev/docs/design/harness/L1-requirements/functional-requirements.md"],
+  ["screen", "dev/docs/design/harness/L1-requirements/screen-requirements.md"],
 ] as const;
 const temporaryRoots: string[] = [];
 
@@ -241,7 +241,7 @@ describe("G1-trace coverage (business/screen/functional)", () => {
   });
 
   const incompletePlan = [
-    "related_l1_screen: docs/design/harness/L1-requirements/screen-requirements.md",
+    "related_l1_screen: dev/docs/design/harness/L1-requirements/screen-requirements.md",
     "PLAN-L1-02-functional-requirements",
     "PLAN-L1-03-screen-requirements",
   ].join("\n");
@@ -279,7 +279,7 @@ describe("G1-trace coverage (business/screen/functional)", () => {
 
   it("U-CTRACE-001: valid trace is equivalent with no, complete, or incomplete PLAN", () => {
     const completePlan = [
-      "related_l1_screen: docs/design/harness/L1-requirements/screen-requirements.md",
+      "related_l1_screen: dev/docs/design/harness/L1-requirements/screen-requirements.md",
       "PLAN-L1-01-business-requirements",
       "PLAN-L1-02-functional-requirements",
       "PLAN-L1-03-screen-requirements",

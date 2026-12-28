@@ -22,7 +22,7 @@ const input = {
   checkedAt: "2026-11-19T10:00:00.000Z",
   sessionId: "gate-publish-boundary-fixture",
 } as const;
-const childPath = join(process.cwd(), "tests/support/gate-publish-child.mjs");
+const childPath = join(process.cwd(), "dev/tests/support/gate-publish-child.mjs");
 const deadline = 20_000;
 
 function directory(root: string) {

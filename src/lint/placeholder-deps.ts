@@ -1,6 +1,7 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, relative } from "node:path";
-import { fmValue, normalizePath } from "./shared.ts";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { listVModelDocPaths, resolveVModelRoots } from "../shared/design-root.ts";
+import { fmValue } from "./shared.ts";
 
 export interface PlaceholderDepsDoc {
   path: string;
@@ -33,31 +34,15 @@ const KNOWN_LAYERS = new Set(
 /** 型① = 設計層待ち (spec back-fill)。これ以外で waiting_layer=L7 が型② (impl-state)。 */
 const DESIGN_WAIT_LAYERS = new Set(["L1", "L2", "L3", "L4", "L5", "L6"]);
 
-function walkMarkdown(root: string, repoRoot: string): PlaceholderDepsDoc[] {
-  if (!existsSync(root)) return [];
-  const docs: PlaceholderDepsDoc[] = [];
-  for (const entry of readdirSync(root, { withFileTypes: true })) {
-    const full = join(root, entry.name);
-    if (entry.isDirectory()) {
-      docs.push(...walkMarkdown(full, repoRoot));
-      continue;
-    }
-    if (!entry.name.endsWith(".md")) continue;
-    const text = readFileSync(full, "utf8");
-    docs.push({
-      path: normalizePath(relative(repoRoot, full)),
-      status: fmValue(text, "status") ?? "",
-      text,
-    });
-  }
-  return docs;
-}
-
 export function loadPlaceholderDepsDocs(root = process.cwd()): PlaceholderDepsDoc[] {
-  return [
-    ...walkMarkdown(join(root, "docs", "design", "harness"), root),
-    ...walkMarkdown(join(root, "docs", "test-design", "harness"), root),
-  ].sort((a, b) => a.path.localeCompare(b.path));
+  const roots = resolveVModelRoots(root);
+  return [roots.designRoot, roots.testDesignRoot]
+    .flatMap((base) => listVModelDocPaths(root, base))
+    .map((path) => {
+      const text = readFileSync(join(root, path), "utf8");
+      return { path, status: fmValue(text, "status") ?? "", text };
+    })
+    .sort((a, b) => a.path.localeCompare(b.path));
 }
 
 /**

@@ -68,7 +68,9 @@ describe("proposal document coverage lint", () => {
   it("detects routing docs that omit classified pattern markers", () => {
     const root = mkdtempSync(join(tmpdir(), "ut-tdd-doccov-"));
     try {
-      mkdirSync(join(root, "docs", "design", "harness", "L3-functional"), { recursive: true });
+      mkdirSync(join(root, "dev", "docs", "design", "harness", "L3-functional"), {
+        recursive: true,
+      });
       mkdirSync(join(root, "docs", "test-design", "harness"), { recursive: true });
 
       const result = analyzeProposalDocumentCoverage({

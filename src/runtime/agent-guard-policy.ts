@@ -2,7 +2,7 @@
  * Closed set of subagent_type values the Agent tool may use (issue #1002).
  * Matching is exact (case-sensitive; only surrounding whitespace is trimmed).
  * Specialization is passed as skills / decision packs / design excerpts, not by type name.
- * Adding a type requires revising docs/design/harness/L6-function-design/agent-guard-delegation-boundary.md.
+ * Adding a type requires revising dev/docs/design/harness/L6-function-design/agent-guard-delegation-boundary.md.
  */
 export const GENERIC_SUBAGENT_TYPES: ReadonlySet<string> = new Set([
   "general-purpose",
@@ -28,13 +28,13 @@ export const CODEX_WORKSPACE_WRITE_ROLES: ReadonlySet<string> = new Set([
  * Claude model family catalog for guard normalization (PLAN-L7-414).
  * Kept as a runtime-layer literal because the module-boundary rule forbids
  * runtime -> team imports; equality with MODEL_IDS.claude (the SSoT in
- * src/team/model-policy.ts) is enforced by tests/model-id-ssot-drift.test.ts.
+ * src/team/model-policy.ts) is enforced by dev/tests/model-id-ssot-drift.test.ts.
  */
 export const CLAUDE_MODEL_FAMILY_CATALOG = {
-  haiku: "claude-haiku-5-5",
-  sonnet: "claude-sonnet-5-5",
-  opus: "claude-opus-5-5",
-  fable: "claude-fable-5-2",
+  haiku: "haiku",
+  sonnet: "sonnet",
+  opus: "opus",
+  fable: "fable",
 } as const;
 
 export const AGENT_GUARD_BYPASS_HINT =

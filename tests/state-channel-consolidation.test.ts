@@ -1,6 +1,6 @@
 /**
  * Issue #1062 Red oracles. Candidate IDs and expected behavior are frozen in
- * docs/test-design/harness/L7-state-channel-consolidation-test-design.md.
+ * dev/docs/test-design/harness/L7-unit/L7-state-channel-consolidation-test-design.md.
  * Unimplemented candidate oracles are intentionally `it.fails` until the
  * later promotion and Green PRs; 004/005 remain ordinary tests because the
  * current CLI already satisfies those acceptance cases.
@@ -28,7 +28,7 @@ import type { DoctorDeps } from "../src/doctor/runtime-state.ts";
 import { loadCanonicalLiveReviewRequest } from "../src/feedback/live-review-projection.ts";
 import { scanPostMergeBackstop } from "../src/feedback/post-merge-backstop.ts";
 import { issueReviewRequest } from "../src/feedback/review-attestation.ts";
-import { canonicalize, computeReviewRevision } from "../src/feedback/review-custody-canonical.ts";
+import * as reviewCustody from "../src/feedback/review-custody-canonical.ts";
 import {
   issueCustodyReceipt,
   type RunnerEnvironment,
@@ -205,7 +205,7 @@ function freezeTargetSnapshot(
   const rows = entries
     .map((entry) => {
       const content = readFileSync(join(root, entry.source_path));
-      const canonical = canonicalize({
+      const canonical = reviewCustody.canonicalize({
         content_sha256: createHash("sha256").update(content).digest("hex"),
         memory_id: entry.memory_id,
       });
@@ -219,7 +219,7 @@ function freezeTargetSnapshot(
   mkdirSync(join(root, ".ut-tdd", "archive", "memory-episodes"), { recursive: true });
   mkdirSync(join(root, "docs", "migration"), { recursive: true });
   writeFileSync(snapshotPath, snapshotBytes, "utf8");
-  const evidence = canonicalize({
+  const evidence = reviewCustody.canonicalize({
     schema: "ut-tdd.state-channel-target-snapshot/v1",
     sha256: createHash("sha256").update(snapshotBytes, "utf8").digest("hex"),
     count: rows.length,
@@ -260,7 +260,7 @@ function rewriteTargetSnapshotRows(
   const lines = [...rows]
     .sort((left, right) => left.memory_id.localeCompare(right.memory_id))
     .map((row) => {
-      const encoded = canonicalize(row);
+      const encoded = reviewCustody.canonicalize(row);
       if (!encoded.ok) throw new Error("snapshot fixture row must canonicalize");
       return encoded.value;
     });
@@ -497,7 +497,7 @@ describe("Issue #1062: review custody no longer depends on memory", () => {
     const changed = { ...base, exactHead: "b".repeat(40) };
     const derive = (value: typeof base) => {
       const identity = (buildIdentity as (input: typeof base) => Record<string, unknown>)(value);
-      const canonical = canonicalize(identity);
+      const canonical = reviewCustody.canonicalize(identity);
       expect(canonical.ok).toBe(true);
       return canonical.ok ? createHash("sha256").update(canonical.value).digest("hex") : "";
     };
@@ -514,7 +514,7 @@ describe("Issue #1062: review custody no longer depends on memory", () => {
       exactHead: head,
       authorFamily: "codex" as const,
     };
-    const revision = computeReviewRevision(legacyIdentity);
+    const revision = reviewCustody.computeReviewRevision(legacyIdentity);
     expect(revision).toEqual({
       ok: true,
       value: "rv1-b915b3989d72d66eb7d17c388beab9eabec19743ffa4d0186e6dea0f9c96c9e9",
@@ -2541,7 +2541,7 @@ describe("Issue #1062: migration is frozen, verifiable, and atomic", () => {
   defineWriterExistsCase("U-STCHAN-026 evidence without snapshot", (root) => {
     const evidencePath = join(root, "docs", "migration", "state-channel-target-snapshot.json");
     mkdirSync(join(root, "docs", "migration"), { recursive: true });
-    const evidence = canonicalize({
+    const evidence = reviewCustody.canonicalize({
       schema: "ut-tdd.state-channel-target-snapshot/v1",
       sha256: createHash("sha256").update("", "utf8").digest("hex"),
       count: 0,

@@ -58,11 +58,11 @@ function candidatePlanRetirement011Inputs(
     },
     { fileName: "issue-zero.md", owner: "issue: 0" },
   ].filter((doc) => selectedDocs.includes(doc.fileName));
-  const pairArtifact = "docs/test-design/harness/L7-unit-test-design.md";
+  const pairArtifact = "dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md";
 
   return {
     l6Docs: docs.map((doc) => ({
-      path: `docs/design/harness/L6-function-design/${doc.fileName}`,
+      path: `dev/docs/design/harness/L6-function-design/${doc.fileName}`,
       text: l6FixtureText({
         ...doc,
         pairArtifact,
@@ -113,7 +113,7 @@ describe("L6 completion readiness", () => {
     const result = analyzeL6Completion(candidatePlanRetirement011Inputs([], ["issue-zero.md"]));
 
     expect(result.missingDocIssues).toEqual([
-      "docs/design/harness/L6-function-design/issue-zero.md",
+      "dev/docs/design/harness/L6-function-design/issue-zero.md",
     ]);
   });
 
@@ -121,7 +121,7 @@ describe("L6 completion readiness", () => {
     const result = analyzeL6Completion(candidatePlanRetirement011Inputs([], ["plan-only.md"]));
 
     expect(result.missingDocIssues).toEqual([
-      "docs/design/harness/L6-function-design/plan-only.md",
+      "dev/docs/design/harness/L6-function-design/plan-only.md",
     ]);
   });
 

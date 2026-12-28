@@ -21,8 +21,8 @@ import { headSnapshotRoot } from "./support/workspace-roots.ts";
 
 /**
  * Issue #1037 の Red: doctor の pre-flight 用 profile `source-preflight`。
- * 契約: docs/design/harness/L6-function-design/doctor-source-preflight-profile.md
- * oracle: docs/test-design/harness/L7-doctor-source-preflight-profile-test-design.md (§4、§6)
+ * 契約: dev/docs/design/harness/L6-function-design/doctor-source-preflight-profile.md
+ * oracle: dev/docs/test-design/harness/L7-unit/L7-doctor-source-preflight-profile-test-design.md (§4、§6)
  *
  * 区分 A (001) は it.fails、区分 B は前提 (登録) を it.skipIf で包み、区分 C (006 / 007 / 010) は
  * HEAD でも緑の guard である (010 は HEAD の toolchain 値 `claude-version-floor` 込みの literal)。前提は oracle の assertion の外に置く (test 設計 §4)。
@@ -194,7 +194,7 @@ describe("doctor source-preflight profile (issue #1037 Red)", () => {
       const root = copyHeadSnapshot("violation");
       const docPath = join(
         root,
-        "docs/design/harness/L6-function-design/doctor-source-preflight-profile.md",
+        "dev/docs/design/harness/L6-function-design/doctor-source-preflight-profile.md",
       );
       const text = readFileSync(docPath, "utf8");
       chmodSync(docPath, 0o666); // 複製は detached HEAD の読み取り専用属性を引き継ぐ

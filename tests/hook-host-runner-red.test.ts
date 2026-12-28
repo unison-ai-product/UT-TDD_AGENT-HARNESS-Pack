@@ -1,7 +1,7 @@
 /**
  * issue #2067 Red: hook を登録どおりの timeout で起動する決定的な実行器 (FR-085 / AC-101 (b))。
- * 契約: docs/design/harness/L6-function-design/human-free-acceptance.md §6、§9
- * test-design: docs/test-design/harness/L7-human-free-acceptance-test-design.md の
+ * 契約: dev/docs/design/harness/L6-function-design/human-free-acceptance.md §6、§9
+ * test-design: dev/docs/test-design/harness/L7-unit/L7-human-free-acceptance-test-design.md の
  * CANDIDATE-U-HFACC-013、015、016、018 (settings の bytes の部分)。
  *
  * 実装 (Green) の PR で `it.fails` を `it` に戻す。実装が無い間は、各 oracle の最初の assertion
@@ -36,8 +36,7 @@ type Runner = {
 };
 
 const MODULE_PATH = "src/acceptance/hook-host-runner.ts";
-const MODULE_SPEC = ["..", "src", "acceptance", "hook-host-runner.ts"].join("/");
-const loadModule = () => import(/* @vite-ignore */ MODULE_SPEC);
+const loadModule = () => import("../src/acceptance/hook-host-runner.ts");
 const fixtures: HookFixture[] = [];
 
 afterEach(() => {
@@ -111,7 +110,7 @@ describe("Issue #2067 Red: hook の timeout の実行器 (AC-101 (b))", () => {
   });
 
   // 凍結 L7 の 016 の「どちらも lock が残らない」は、実 work-guard と git status を起動する 014 と同じ
-  // fixture で tests/hook-host-runner-lock.test.ts が検査する (#2106)。
+  // fixture で dev/tests/hook-host-runner-lock.test.ts が検査する (#2106)。
   it("CANDIDATE-U-HFACC-016: 判定は onFailure から導く", async () => {
     const blocking = fixtureRepo({ timeout: 2, onFailure: "block" });
     const open = fixtureRepo({ timeout: 2 });

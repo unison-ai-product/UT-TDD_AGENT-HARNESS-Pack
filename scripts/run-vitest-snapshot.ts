@@ -8,6 +8,7 @@ import {
   existsSync,
   lstatSync,
   mkdirSync,
+  readFileSync,
   readdirSync,
   readlinkSync,
   realpathSync,
@@ -15,7 +16,7 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { performance } from "node:perf_hooks";
-import { dirname, join, relative, win32 } from "node:path";
+import { dirname, join, relative, resolve, win32 } from "node:path";
 import { resolveDefaultBranchRef } from "../src/git/default-branch.ts";
 import {
   acquireSnapshotLock,
@@ -216,20 +217,149 @@ export function injectDefaultBranchRef(
   run("git", ["symbolic-ref", "refs/remotes/origin/HEAD", target], snapshotRoot);
 }
 
+/**
+ * 一時 directory の削除の再試行。Node は i 回目の前に i * retryDelay 待つので、上限は約 11 秒。
+ * 50ms (約 3 秒) では、directory を cwd に持つ process の終了が遅い場合に間に合わない (#2868)。
+ * 成功する削除は待たない。上限を超えたら従来どおり失敗させる。
+ */
+const SNAPSHOT_REMOVE_OPTIONS = {
+  recursive: true,
+  force: true,
+  maxRetries: 10,
+  retryDelay: 200,
+} as const;
+
 export function removeSnapshot(snapshotRoot: string, remove = rmSync): void {
   const failures: unknown[] = [];
   try {
-    remove(snapshotRoot, {
-      recursive: true,
-      force: true,
-      maxRetries: 10,
-      retryDelay: 50,
-    });
+    remove(snapshotRoot, SNAPSHOT_REMOVE_OPTIONS);
   } catch (error) {
     failures.push(error);
   }
   if (failures.length > 0)
     throw new AggregateError(failures, "vitest snapshot cleanup failed");
+}
+
+type ProcessListRunner = (
+  command: string,
+  args: string[],
+  options: { encoding: "utf8"; timeout: number; maxBuffer: number; windowsHide: true },
+) => { status: number | null; stdout: string | null };
+
+export interface HolderScope {
+  runnerPid: number;
+  runnerStartedAt: number;
+  roots: string[];
+  /** log に出してよい repo 相対 path。command line からはこの一覧にある文字列だけを出す。 */
+  knownPaths: string[];
+}
+
+interface ProcessRow {
+  ProcessId: number;
+  ParentProcessId: number;
+  Name: string | null;
+  Started: string | null;
+  Command: string | null;
+}
+
+/** runner の子孫か。途中の親が終了していれば、runner より後に起動した孤児も含める。 */
+function startedByThisRun(
+  row: ProcessRow,
+  table: Map<number, ProcessRow>,
+  scope: HolderScope,
+): boolean {
+  let current = row;
+  for (const seen = new Set<number>(); !seen.has(current.ProcessId); ) {
+    seen.add(current.ProcessId);
+    if (current.ParentProcessId === scope.runnerPid) return true;
+    const parent = table.get(current.ParentProcessId);
+    if (!parent) return Date.parse(current.Started ?? "") >= scope.runnerStartedAt;
+    current = parent;
+  }
+  return false;
+}
+
+/** 生の command line は返さない。固定の項目と、照合できた既知の path だけを組み立てる。 */
+function holderLine(row: ProcessRow, underSnapshot: boolean, knownPaths: string[]): string {
+  const command = ` ${(row.Command ?? "").replaceAll("\\", "/").replaceAll('"', " ")} `;
+  const script = knownPaths.find(
+    (path) => command.includes(`/${path} `) || command.includes(` ${path} `),
+  );
+  const started = /^[\d\-T:.+Z]+$/.test(row.Started ?? "") ? row.Started : "unknown";
+  return (
+    `pid=${Number(row.ProcessId)} ppid=${Number(row.ParentProcessId)} started=${started} ` +
+    `under-snapshot=${underSnapshot} script=${script ?? "unknown"}`
+  );
+}
+
+/**
+ * cleanup の失敗時に、directory を掴んでいる可能性のある node process を log に残す (#2868)。
+ * 診断だけで process は止めない。引数は secret や個人の path を含みうるので出さない。
+ */
+export function describeNodeProcesses(
+  scope: HolderScope,
+  platform: NodeJS.Platform = process.platform,
+  list: ProcessListRunner = spawnSync,
+): string[] {
+  if (platform !== "win32") return [];
+  const script =
+    "Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId, Name, " +
+    "@{n='Started';e={if ($_.CreationDate) { $_.CreationDate.ToUniversalTime().ToString('o') }}}, " +
+    "@{n='Command';e={if ($_.Name -eq 'node.exe') { $_.CommandLine }}} | ConvertTo-Json -Compress";
+  try {
+    const result = list("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
+      encoding: "utf8",
+      timeout: 15_000,
+      maxBuffer: 16 * 1024 * 1024,
+      windowsHide: true,
+    });
+    if (result.status !== 0) throw new Error("process query failed");
+    const rows = JSON.parse(result.stdout ?? "") as ProcessRow[];
+    const table = new Map(rows.map((row) => [row.ProcessId, row]));
+    // 8.3 形式の path でも照合できるよう、実行ごとに一意な directory 名で比べる。
+    const rootNames = scope.roots.map((root) => win32.basename(root));
+    const lines: string[] = [];
+    let unrelated = 0;
+    for (const row of rows) {
+      if (row.Name !== "node.exe" || row.ProcessId === scope.runnerPid) continue;
+      const underSnapshot = rootNames.some((name) => row.Command?.includes(name));
+      if (underSnapshot || startedByThisRun(row, table, scope))
+        lines.push(holderLine(row, underSnapshot, scope.knownPaths));
+      else unrelated += 1;
+    }
+    return [...lines, `unrelated-node-processes=${unrelated}`];
+  } catch {
+    return ["node process list is unavailable"];
+  }
+}
+
+/** 診断が失敗しても、元の cleanup の error をそのまま投げる。 */
+export function rethrowWithHolders(
+  cleanupError: unknown,
+  describe: () => string[],
+  write = (line: string): void => {
+    process.stderr.write(`snapshot-cleanup-holder ${line}\n`);
+  },
+): never {
+  try {
+    for (const line of describe()) write(line);
+  } catch {
+    // 診断の失敗は、元の error を置き換えない。
+  }
+  throw cleanupError;
+}
+
+/** repo の script・source・test の相対 path。移動の前後どちらの配置も見る。 */
+function knownRepoPaths(repoRoot: string): string[] {
+  return ["", "dev"].flatMap((base) =>
+    ["scripts", "src", "tests"].flatMap((dir) => {
+      const root = join(repoRoot, base, dir);
+      if (!existsSync(root)) return [];
+      return readdirSync(root, { recursive: true, encoding: "utf8" })
+        .filter((file) => /\.(?:ts|mjs|js)$/.test(file))
+        .map((file) => `${dir}/${file.replaceAll("\\", "/")}`);
+    }),
+  );
 }
 
 export function createSnapshot(
@@ -341,10 +471,50 @@ export type SnapshotRunnerArgs =
   | { kind: "unknown-option"; args: readonly string[]; token: string; message: string }
   | { kind: "run"; args: readonly string[] };
 
+function unknownSnapshotOption(
+  args: readonly string[],
+  token: string,
+  optionName = token.startsWith("--") ? token.split("=")[0] : token,
+): SnapshotRunnerArgs {
+  return {
+    kind: "unknown-option",
+    args,
+    token: optionName,
+    message:
+      `Unknown snapshot runner option ${JSON.stringify(token)}. ` +
+      `Allowed options: ${SNAPSHOT_ALLOWED_OPTIONS}. ` +
+      "To pass other Vitest arguments, use -- as a standalone token before them.",
+  };
+}
+
 export function parseSnapshotRunnerArgs(args: readonly string[]): SnapshotRunnerArgs {
   assertBatchVitestArgs(args);
   const separatorIndex = args.indexOf("--");
   const wrapperArgs = separatorIndex < 0 ? args : args.slice(0, separatorIndex);
+
+  for (let index = 0; index < wrapperArgs.length; index += 1) {
+    const token = wrapperArgs[index];
+    if (!token) continue;
+    if (SNAPSHOT_VALUE_OPTIONS.includes(token as (typeof SNAPSHOT_VALUE_OPTIONS)[number])) {
+      const value = wrapperArgs[index + 1];
+      if (value && (/^(--config(?:=|$)|-c(?:=|$))/.test(value) || /^-+no-config$/.test(value))) {
+        if (value === "-c" && (!wrapperArgs[index + 2] || wrapperArgs[index + 2]?.startsWith("-"))) {
+          index += 1;
+          continue;
+        }
+        return unknownSnapshotOption(args, value);
+      }
+      index += 1;
+      continue;
+    }
+    const configSpelling =
+      token === "--config" || token.startsWith("--config=") || token.startsWith("-c=") || token === "-c";
+    const noConfigSpelling = /^-+no-config$/.test(token ?? "");
+    if (noConfigSpelling) {
+      return unknownSnapshotOption(args, token);
+    }
+    if (configSpelling) return unknownSnapshotOption(args, token);
+  }
 
   for (let index = 0; index < wrapperArgs.length; index += 1) {
     const token = wrapperArgs[index];
@@ -364,21 +534,13 @@ export function parseSnapshotRunnerArgs(args: readonly string[]): SnapshotRunner
     }
 
     const optionName = token.startsWith("--") ? token.split("=")[0] : token;
-    return {
-      kind: "unknown-option",
-      args,
-      token: optionName,
-      message:
-        `Unknown snapshot runner option ${JSON.stringify(token)}. ` +
-        `Allowed options: ${SNAPSHOT_ALLOWED_OPTIONS}. ` +
-        "To pass other Vitest arguments, use -- as a standalone token before them.",
-    };
+    return unknownSnapshotOption(args, token, optionName);
   }
 
   if (separatorIndex >= 0) {
     const misplacedPath = args
       .slice(separatorIndex + 1)
-      .find((token) => token.startsWith("tests/") || token.endsWith(".test.ts"));
+      .find((token) => token.startsWith("dev/tests/") || token.endsWith(".test.ts"));
     if (misplacedPath) {
       return {
         kind: "unknown-option",
@@ -395,7 +557,7 @@ export function parseSnapshotRunnerArgs(args: readonly string[]): SnapshotRunner
 }
 
 const SNAPSHOT_RUNNER_USAGE =
-  `Usage: node scripts/run-vitest-snapshot.ts [options] [test paths] [-- <Vitest arguments>]\n` +
+  `Usage: node dev/scripts/run-vitest-snapshot.ts [options] [test paths] [-- <Vitest arguments>]\n` +
   `Options: ${SNAPSHOT_ALLOWED_OPTIONS}, --help, -h\n`;
 
 export function assertNotRoot(getuid = process.getuid): void {
@@ -586,7 +748,7 @@ export function runSnapshotStages(
       snapshotContentFingerprint(referenceRoot),
     );
     measureSnapshotStage("vitest", () =>
-      run(node, [join("node_modules", "vitest", "vitest.mjs"), "run", ...args], snapshotRoot, {
+      run(node, buildSnapshotVitestArgs(snapshotRoot, args), snapshotRoot, {
         ...stageEnv,
         INIT_CWD: snapshotRoot,
         UT_TDD_TEST_EXECUTION_ROOT: snapshotRoot,
@@ -599,12 +761,32 @@ export function runSnapshotStages(
   } catch (error) {
     primaryError = error;
   }
-  finishSnapshotRun(roots, primaryError, sealedReferenceFingerprint);
+  finishSnapshotRun({ ...roots, repoRoot }, primaryError, sealedReferenceFingerprint);
+}
+
+/** Pick exactly one snapshot config; duplicate paths must have identical bytes. */
+export function resolveSnapshotVitestConfig(snapshotRoot: string): string {
+  const root = resolve(snapshotRoot);
+  const oldConfig = join(root, "vitest.config.ts");
+  const newConfig = join(root, "dev", "vitest.config.ts");
+  const oldExists = existsSync(oldConfig);
+  const newExists = existsSync(newConfig);
+  if (!oldExists && !newExists) throw new Error("snapshot Vitest config is missing");
+  if (oldExists && newExists && !readFileSync(oldConfig).equals(readFileSync(newConfig))) {
+    throw new Error("snapshot Vitest configs conflict");
+  }
+  return oldExists ? oldConfig : newConfig;
+}
+
+export function buildSnapshotVitestArgs(snapshotRoot: string, args: readonly string[]): string[] {
+  assertBatchVitestArgs(args);
+  const config = resolveSnapshotVitestConfig(snapshotRoot);
+  return [join("node_modules", "vitest", "vitest.mjs"), "run", "--config", config, ...args];
 }
 
 /** reference の照合と後片付け。どちらかが失敗すれば最初の失敗に重ねて投げる。 */
 function finishSnapshotRun(
-  { snapshotRoot, referenceRoot, cacheRoot }: SnapshotWorkRoots,
+  { snapshotRoot, referenceRoot, cacheRoot, repoRoot }: SnapshotWorkRoots & { repoRoot: string },
   error: unknown,
   sealedReferenceFingerprint: string | undefined,
 ): void {
@@ -620,24 +802,29 @@ function finishSnapshotRun(
         : verifyError;
     }
   }
-  measureSnapshotStage("cleanup", () =>
-    finishSnapshotCleanup(primaryError, [
-      () => unsealReference(referenceRoot),
-      () => removeSnapshot(referenceRoot),
-      () => removeSnapshot(snapshotRoot),
-      () =>
-        rmSync(cacheRoot, {
-          recursive: true,
-          force: true,
-          maxRetries: 10,
-          retryDelay: 50,
-        }),
-    ]),
-  );
+  try {
+    measureSnapshotStage("cleanup", () =>
+      finishSnapshotCleanup(primaryError, [
+        () => unsealReference(referenceRoot),
+        () => removeSnapshot(referenceRoot),
+        () => removeSnapshot(snapshotRoot),
+        () => rmSync(cacheRoot, SNAPSHOT_REMOVE_OPTIONS),
+      ]),
+    );
+  } catch (cleanupError) {
+    rethrowWithHolders(cleanupError, () =>
+      describeNodeProcesses({
+        runnerPid: process.pid,
+        runnerStartedAt: Date.now() - process.uptime() * 1000,
+        roots: [snapshotRoot, referenceRoot, cacheRoot],
+        knownPaths: knownRepoPaths(repoRoot),
+      }),
+    );
+  }
   if (primaryError) throw primaryError;
 }
 
-// ---- 同時実行の排他 (issue #1665、docs/design/harness/L6-function-design/snapshot-runner-lock.md) ----
+// ---- 同時実行の排他 (issue #1665、dev/docs/design/harness/L6-function-design/snapshot-runner-lock.md) ----
 
 export function defaultSnapshotRunnerMainDeps(): SnapshotRunnerMainDeps {
   const write = (line: string) => process.stderr.write(`${line}\n`);

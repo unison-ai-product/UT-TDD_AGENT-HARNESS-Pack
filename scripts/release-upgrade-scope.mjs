@@ -1,5 +1,5 @@
 // release-upgrade の前段 job: PR の変更が Pack に入らない文書だけなら版上げを省く (#2321)。
-// 契約: docs/design/harness/L6-function-design/release-harness-development.md §5.3
+// 契約: dev/docs/design/harness/L6-function-design/release-harness-development.md §5.3
 // 判定本体は src/shared/change-lane.ts の releaseUpgradeScope。diff を解けなければ run=true (fail-close)。
 import "../src/runtime/windows-hide.ts";
 import { execFileSync } from "node:child_process";

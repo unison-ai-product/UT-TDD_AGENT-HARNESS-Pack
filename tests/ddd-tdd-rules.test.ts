@@ -8,7 +8,16 @@ import {
   dddTddRulesMessages,
   loadDddTddInputs,
 } from "../src/lint/ddd-tdd-rules.ts";
+import { logicalName } from "../src/shared/logical-scan.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
+
+const RULE_IDS = [
+  "domain-boundary",
+  "invariant-test-trace",
+  "test-oracle-strength",
+  "integration-gwt",
+  "unit-oracle-substance",
+];
 
 function createDddTddSplitL7Fixture(): string {
   const root = mkdtempSync(join(tmpdir(), "ddd-tdd-split-l7-"));
@@ -42,10 +51,11 @@ function createDddTddSplitL7Fixture(): string {
   return root;
 }
 
+// 検査は論理名で要求を引く (本番の loader も論理名で返す)。
 function baseInputs(overrides: Partial<DddTddInputs> = {}): DddTddInputs {
   return {
     policy: {
-      path: "docs/governance/ddd-tdd-rules.md",
+      path: "dev/docs/governance/ddd-tdd-rules.md",
       text: `
 - id: domain-boundary
 - id: invariant-test-trace
@@ -54,39 +64,33 @@ function baseInputs(overrides: Partial<DddTddInputs> = {}): DddTddInputs {
 - id: unit-oracle-substance
 - id: DDD-INV-001; oracle: U-DDDTDD-002
 `,
-      ruleIds: [
-        "domain-boundary",
-        "invariant-test-trace",
-        "test-oracle-strength",
-        "integration-gwt",
-        "unit-oracle-substance",
-      ],
+      ruleIds: RULE_IDS,
     },
     workflowDocs: [
       {
-        path: "docs/governance/ddd-tdd-rules.md",
+        path: logicalName("dev/docs/governance/ddd-tdd-rules.md"),
         exists: true,
         text: "Workflow Placement\nForward L6\nAdd-feature\nL7 Red\n",
       },
       {
-        path: "docs/process/forward/L00-L06-design-phase.md",
+        path: logicalName("dev/docs/process/forward/L00-L06-design-phase.md"),
         exists: true,
-        text: "DDD-TDD-WORKFLOW docs/governance/ddd-tdd-rules.md",
+        text: "DDD-TDD-WORKFLOW dev/docs/governance/ddd-tdd-rules.md",
       },
       {
-        path: "docs/process/modes/add-feature.md",
+        path: logicalName("dev/docs/process/modes/add-feature.md"),
         exists: true,
-        text: "DDD-TDD-WORKFLOW docs/governance/ddd-tdd-rules.md add-design add-impl",
+        text: "DDD-TDD-WORKFLOW dev/docs/governance/ddd-tdd-rules.md add-design add-impl",
       },
       {
-        path: "docs/process/modes/README.md",
+        path: logicalName("dev/docs/process/modes/README.md"),
         exists: true,
-        text: "DDD-TDD-WORKFLOW docs/governance/ddd-tdd-rules.md",
+        text: "DDD-TDD-WORKFLOW dev/docs/governance/ddd-tdd-rules.md",
       },
     ],
     docs: [
       {
-        path: "tests/strong.test.ts",
+        path: "dev/tests/strong.test.ts",
         scope: "test",
         text: 'import { it, expect } from "vitest";\nit("checks value", () => { expect(1).toBe(1); });',
       },
@@ -101,7 +105,7 @@ function baseInputs(overrides: Partial<DddTddInputs> = {}): DddTddInputs {
 function oracleStrengthMessages(text: string): string[] {
   const result = analyzeDddTddRules(
     baseInputs({
-      docs: [{ path: "tests/oracle-helper-fixture.test.ts", scope: "test", text }],
+      docs: [{ path: "dev/tests/oracle-helper-fixture.test.ts", scope: "test", text }],
     }),
   );
   return result.violations
@@ -118,7 +122,7 @@ describe("U-DDDTDD DDD/TDD strictness lint", () => {
     const result = analyzeDddTddRules(
       baseInputs({
         policy: {
-          path: "docs/governance/ddd-tdd-rules.md",
+          path: "dev/docs/governance/ddd-tdd-rules.md",
           text: "- id: domain-boundary\n- id: unknown-rule\n",
           ruleIds: ["domain-boundary", "unknown-rule"],
         },
@@ -145,7 +149,7 @@ describe("U-DDDTDD DDD/TDD strictness lint", () => {
             text: 'import { detectMode } from "../runtime/detect";\nexport const x = detectMode;',
           },
           {
-            path: "tests/strong.test.ts",
+            path: "dev/tests/strong.test.ts",
             scope: "test",
             text: 'import { it, expect } from "vitest";\nit("checks value", () => { expect(1).toBe(1); });',
           },
@@ -201,12 +205,12 @@ describe("U-DDDTDD DDD/TDD strictness lint", () => {
       baseInputs({
         docs: [
           {
-            path: "tests/no-oracle.test.ts",
+            path: "dev/tests/no-oracle.test.ts",
             scope: "test",
             text: 'import { it } from "vitest";\nit("does work", () => { const x = 1 + 1; });',
           },
           {
-            path: "tests/weak-oracle.test.ts",
+            path: "dev/tests/weak-oracle.test.ts",
             scope: "test",
             text: 'import { it, expect } from "vitest";\nit("truthy only", () => { expect(1).toBeTruthy(); });',
           },
@@ -221,25 +225,19 @@ describe("U-DDDTDD DDD/TDD strictness lint", () => {
     const result = analyzeDddTddRules(
       baseInputs({
         policy: {
-          path: "docs/governance/ddd-tdd-rules.md",
+          path: "dev/docs/governance/ddd-tdd-rules.md",
           text: `- id: domain-boundary
 - id: invariant-test-trace
 - id: test-oracle-strength
 - id: integration-gwt
 - id: unit-oracle-substance
-- tests/weak-oracle.test.ts:2 test-oracle-strength
+- dev/tests/weak-oracle.test.ts:2 test-oracle-strength
 `,
-          ruleIds: [
-            "domain-boundary",
-            "invariant-test-trace",
-            "test-oracle-strength",
-            "integration-gwt",
-            "unit-oracle-substance",
-          ],
+          ruleIds: RULE_IDS,
         },
         docs: [
           {
-            path: "tests/weak-oracle.test.ts",
+            path: "dev/tests/weak-oracle.test.ts",
             scope: "test",
             text: 'import { it, expect } from "vitest";\nit("truthy only", () => { expect(1).toBeTruthy(); });',
           },
@@ -250,7 +248,7 @@ describe("U-DDDTDD DDD/TDD strictness lint", () => {
     expect(result.baselineDebt).toBe(1);
   });
 
-  it("detects L8 integration cases without Given/When/Then", () => {
+  it("detects L9 integration cases without Given/When/Then", () => {
     const result = analyzeDddTddRules(
       baseInputs({
         l8Text: "| IT-ID | Given | When | Then |\n| IT-DDD-01 | Given fixture | | Then result |",

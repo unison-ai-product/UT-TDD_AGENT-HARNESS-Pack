@@ -12,6 +12,7 @@ import {
   resolveCanonicalTarget,
   type TargetKind,
 } from "../../src/disposition/domain/target-resolver.ts";
+import { dualRootDirs, resolveUniqueDualRootDoc } from "../../src/shared/dual-root-docs.ts";
 import { openHarnessDb } from "../../src/state-db/index.ts";
 import { migrate } from "../../src/state-db/migration.ts";
 import { projectVmodelAuthoring } from "../../src/state-db/vmodel-projections.ts";
@@ -20,16 +21,16 @@ import { removeTestTree } from "../support/temp-tree.ts";
 import { headSnapshotRoot } from "../support/workspace-roots.ts";
 
 const issueOnlyCatalogPaths = [
-  "docs/governance/vmodel-source-manifest.md",
-  "docs/governance/vmodel-document-disposition-catalog.md",
-  "docs/governance/vmodel-semantic-item-catalog.md",
-  "docs/governance/vmodel-source-target-edges.md",
-  "docs/governance/vmodel-item-target-ledger.md",
+  "dev/docs/governance/vmodel-source-manifest.md",
+  "dev/docs/governance/vmodel-document-disposition-catalog.md",
+  "dev/docs/governance/vmodel-semantic-item-catalog.md",
+  "dev/docs/governance/vmodel-source-target-edges.md",
+  "dev/docs/governance/vmodel-item-target-ledger.md",
 ] as const;
 
 const projectionSupportPaths = [
-  "docs/governance/vmodel-document-scale-profiles.md",
-  "docs/governance/vmodel-document-catalog.md",
+  "dev/docs/governance/vmodel-document-scale-profiles.md",
+  "dev/docs/governance/vmodel-document-catalog.md",
 ] as const;
 
 const issueOnlyTargetHeaders = [
@@ -47,6 +48,12 @@ const issueOnlyTargetHeaders = [
 ] as const;
 
 let issueOnlyFixtureRoot: string;
+
+/** 正本の論理名 (loader が引く key)。再編の前後で変わらない。 */
+const logicalName = (path: string) => dualRootDirs(path)[0];
+/** 論理名の正本の、fixture の中での実際の置き場。 */
+const placedIn = (root: string, path: string) =>
+  resolveUniqueDualRootDoc(root, logicalName(path)) ?? path;
 
 heavyBeforeAll(["db", 120000], () => {
   issueOnlyFixtureRoot = createIssueOnlyFixture();
@@ -89,18 +96,29 @@ describe("U-DISPPTR-001 issue-only projection", () => {
 
   it("precondition: tracked source targets exist and resolve in the fixture", () => {
     const targets = parseStrictMarkdownTable(
-      readFileSync(join(issueOnlyFixtureRoot, "docs/governance/vmodel-source-target-edges.md")),
+      readFileSync(
+        join(
+          issueOnlyFixtureRoot,
+          placedIn(issueOnlyFixtureRoot, "dev/docs/governance/vmodel-source-target-edges.md"),
+        ),
+      ),
       {
-        subjectId: "docs/governance/vmodel-source-target-edges.md",
+        subjectId: "dev/docs/governance/vmodel-source-target-edges.md",
         expectedHeaders: ["edge_id", "source_id", "disposition", "target_type", "target_ref"],
       },
     );
     const dispositions = parseStrictMarkdownTable(
       readFileSync(
-        join(issueOnlyFixtureRoot, "docs/governance/vmodel-document-disposition-catalog.md"),
+        join(
+          issueOnlyFixtureRoot,
+          placedIn(
+            issueOnlyFixtureRoot,
+            "dev/docs/governance/vmodel-document-disposition-catalog.md",
+          ),
+        ),
       ),
       {
-        subjectId: "docs/governance/vmodel-document-disposition-catalog.md",
+        subjectId: "dev/docs/governance/vmodel-document-disposition-catalog.md",
         expectedHeaders: [
           "source_id",
           "source_title",
@@ -140,15 +158,19 @@ describe("U-DISPPTR-001 issue-only projection", () => {
   });
 
   it("loads the issue-only item-target ledger without a plan_id header", () => {
+    const placedPaths = issueOnlyCatalogPaths.map((path) => placedIn(issueOnlyFixtureRoot, path));
     const bundle = Object.fromEntries(
-      issueOnlyCatalogPaths.map((catalogPath) => [
-        catalogPath,
-        readFileSync(join(issueOnlyFixtureRoot, catalogPath)),
+      issueOnlyCatalogPaths.map((path, index) => [
+        logicalName(path),
+        readFileSync(join(issueOnlyFixtureRoot, placedPaths[index] as string)),
       ]),
     );
-    const receipts = new GitAuthoringProvenance(issueOnlyFixtureRoot).receipts(
-      issueOnlyCatalogPaths,
-    );
+    const receipts = new GitAuthoringProvenance(issueOnlyFixtureRoot)
+      .receipts(placedPaths)
+      .map((receipt, index) => ({
+        ...receipt,
+        path: logicalName(issueOnlyCatalogPaths[index] as string),
+      }));
     let loadFailure: unknown;
     let loaded: ReturnType<typeof loadTrackedCatalogInput> | undefined;
     try {
@@ -201,7 +223,10 @@ describe("U-DISPPTR-001 issue-only projection", () => {
 });
 
 function authoredIssueOnlyTargetRows(rootDirectory: string) {
-  const ledgerRelativePath = "docs/governance/vmodel-item-target-ledger.md";
+  const ledgerRelativePath = placedIn(
+    rootDirectory,
+    "dev/docs/governance/vmodel-item-target-ledger.md",
+  );
   const parsed = parseStrictMarkdownTable(
     new TextEncoder().encode(readFileSync(join(rootDirectory, ledgerRelativePath), "utf8")),
     { subjectId: ledgerRelativePath, expectedHeaders: issueOnlyTargetHeaders, expectedRows: 163 },
@@ -226,25 +251,40 @@ function createIssueOnlyFixture(): string {
   const snapshotRoot = headSnapshotRoot();
   const fixtureRoot = mkdtempSync(join(tmpdir(), "ut-1375-issue-only-projection-"));
   try {
-    const plansRoot = join(snapshotRoot, "docs", "plans");
-    cpSync(join(snapshotRoot, "docs"), join(fixtureRoot, "docs"), {
-      recursive: true,
-      filter: (source) => source !== plansRoot && !source.startsWith(`${plansRoot}${sep}`),
-    });
+    // 文書は旧配置 (docs/) と移動後 (dev/docs/) に分かれ得るので、実在する root を両方写す。
+    // 移動後の templates は product/parts/templates にあり、正本の target として参照される。
+    const docRoots = [...dualRootDirs("docs"), "product/parts/templates"].filter((dir) =>
+      existsSync(join(snapshotRoot, dir)),
+    );
+    for (const dir of docRoots) {
+      const plansRoot = join(snapshotRoot, dir, "plans");
+      cpSync(join(snapshotRoot, dir), join(fixtureRoot, dir), {
+        recursive: true,
+        filter: (source) => source !== plansRoot && !source.startsWith(`${plansRoot}${sep}`),
+      });
+    }
     const makeDirectoriesWritable = (directory: string): void => {
       chmodSync(directory, 0o755);
       for (const entry of readdirSync(directory, { withFileTypes: true })) {
         if (entry.isDirectory()) makeDirectoriesWritable(join(directory, entry.name));
       }
     };
-    makeDirectoriesWritable(join(fixtureRoot, "docs"));
-    const issueOnlyLedgerFile = join(fixtureRoot, "docs/governance/vmodel-item-target-ledger.md");
+    for (const dir of docRoots) makeDirectoriesWritable(join(fixtureRoot, dir));
+    // 本体の印。これが無いと、移動後の配置の fixture は導入先として扱われ、dev/docs を読まない。
+    cpSync(join(snapshotRoot, "package.json"), join(fixtureRoot, "package.json"));
+    const issueOnlyLedgerFile = join(
+      fixtureRoot,
+      placedIn(fixtureRoot, "dev/docs/governance/vmodel-item-target-ledger.md"),
+    );
     const originalLedger = readFileSync(issueOnlyLedgerFile, "utf8");
     if (!/\|\s*判断理由\s*\|\s*issue\s*\|/.test(originalLedger)) {
       throw new Error("issue-only fixture requires the issue header");
     }
     execFileSync("git", ["init", "--quiet"], { cwd: fixtureRoot, stdio: "ignore" });
-    execFileSync("git", ["add", "--", "docs"], { cwd: fixtureRoot, stdio: "ignore" });
+    execFileSync("git", ["add", "--", "package.json", ...docRoots], {
+      cwd: fixtureRoot,
+      stdio: "ignore",
+    });
     execFileSync(
       "git",
       [

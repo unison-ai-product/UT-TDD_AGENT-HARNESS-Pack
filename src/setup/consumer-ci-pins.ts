@@ -1,7 +1,9 @@
 import { join } from "node:path";
+import { gt, valid } from "semver";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
+import type { SetupDeps } from "./index.ts";
 
-const WORKFLOW_PATH = join(".github", "workflows", "harness-check.yml");
+export const CONSUMER_CI_WORKFLOW_PATH = join(".github", "workflows", "harness-check.yml");
 const PIN_KEYS = ["UT_TDD_CONSUMER_RUNTIME_VERSION", "UT_TDD_CONSUMER_RUNTIME_DIGEST"] as const;
 
 function mapping(value: unknown): Record<string, unknown> | null {
@@ -16,7 +18,7 @@ export function preserveConsumerCiPins(
   existing: string | null,
   rendered: string,
 ): string {
-  if (path !== WORKFLOW_PATH || existing === null) return rendered;
+  if (path !== CONSUMER_CI_WORKFLOW_PATH || existing === null) return rendered;
   try {
     const current = mapping(parseYaml(existing));
     const output = mapping(parseYaml(rendered));
@@ -36,4 +38,34 @@ export function preserveConsumerCiPins(
     // An invalid old workflow cannot provide trustworthy pins; regenerate defaults.
     return rendered;
   }
+}
+
+export interface ConsumerCiPins {
+  readonly version: string;
+  readonly digest: string;
+}
+
+/**
+ * 導入した Release の版と digest を、生成 CI の env に書く (値だけを替え、ほかの行は触らない)。
+ * 既にある CI がより新しい版を指しているときは、巻き戻さずに残す。戻り値は書いた path。
+ */
+export function updateConsumerCiPins(
+  deps: Pick<SetupDeps, "repoRoot" | "readText" | "writeText">,
+  pins: ConsumerCiPins,
+  newWorkflow = false,
+): string[] {
+  const path = join(deps.repoRoot, CONSUMER_CI_WORKFLOW_PATH);
+  const existing = deps.readText(path);
+  if (existing === null) return [];
+  const pinLine = (key: string) => new RegExp(`^(\\s*${key}:[ \\t]*)(["']?)([^"'\\s#]+)\\2`, "m");
+  const [versionLine, digestLine] = PIN_KEYS.map(pinLine);
+  const current = versionLine.exec(existing)?.[3];
+  if (!current || !valid(current) || !digestLine.test(existing)) return [];
+  if (!newWorkflow && gt(current, pins.version)) return [];
+  const next = existing
+    .replace(versionLine, (_line, head: string) => `${head}${pins.version}`)
+    .replace(digestLine, (_line, head: string) => `${head}${pins.digest}`);
+  if (next === existing) return [];
+  deps.writeText(path, next);
+  return [CONSUMER_CI_WORKFLOW_PATH];
 }

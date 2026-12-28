@@ -1,6 +1,7 @@
 import { CODEX_WORKSPACE_WRITE_ROLES } from "../runtime/agent-guard-policy.ts";
 import { READ_ONLY_DELEGATION_ROLES } from "../runtime/review-guard.ts";
 import { modelOverrideSchema, reasoningEffortSchema } from "../schema/team.ts";
+import { modelTierKey } from "./canonical-model-id.ts";
 import {
   isReviewFloorModel,
   MODEL_EFFORT_LADDER,
@@ -81,7 +82,7 @@ function reviewLaneForRole(role: string): ReviewLane {
 }
 
 function ladderBaseEffort(model: string, fallback: string): string {
-  return MODEL_EFFORT_LADDER[model]?.base ?? fallback;
+  return MODEL_EFFORT_LADDER[modelTierKey(model)]?.base ?? fallback;
 }
 
 export function resolveDelegationRouting(input: DelegationRoutingInput): DelegationRouting {
@@ -120,8 +121,7 @@ export function resolveDelegationRouting(input: DelegationRoutingInput): Delegat
     const model = input.model ?? REVIEW_LANE_MODELS[lane][input.provider];
     // REVIEW_LANE_MODELS は常に ladder に載るが、明示 --model が ladder 外
     // (例: 新モデル ID) の場合のみこの fallback に到達する。
-    const fallbackEffort = input.provider === "codex" ? "middle" : "high";
-    const effort = input.effort ?? ladderBaseEffort(model, fallbackEffort);
+    const effort = input.effort ?? ladderBaseEffort(model, "middle");
     return {
       ok: true,
       model,

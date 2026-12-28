@@ -8,7 +8,7 @@ applies_to:
     - L3
     - L5
     - L6
-    - L8
+    - L9
   drive_models:
     - Forward
     - Add-feature
@@ -19,7 +19,7 @@ decision_points:
     choose: "add the ambiguous term to the L0 glossary and rewrite the section to reference it"
     over: "leaving the prose as-is and relying on shared team understanding"
     because: "the spec must let a test author derive assertions without asking a clarifying question; unresolved ambiguity at spec time becomes a design gap discovered only at test-authoring or later."
-  - when: "An L8 GWT integration test block has no corresponding line in the L5 spec's Outputs/Postconditions section."
+  - when: "An L9 GWT integration test block has no corresponding line in the L5 spec's Outputs/Postconditions section."
     choose: "treat it as a design gap and route it back to the L5 spec, not accept it as a valid test"
     over: "keeping the test since it exercises real behaviour"
     because: "the file states a GWT block with no L5 line reference is a design gap, not a test — accepting it breaks the spec-to-test traceability the skill exists to enforce."
@@ -47,7 +47,7 @@ Specification-driven development: the design document at each V-model layer is
 the contract that test design (at the paired layer) is written against. This
 skill enforces FR-L1-50 (strict TDD/DDD: spec exists and is readable before
 tests; tests exist and are Green before implementation merges) and the GWT
-integration test discipline at L8.
+integration test discipline at L9.
 
 ## When to load this skill
 
@@ -57,19 +57,19 @@ integration test discipline at L8.
   readable.
 - Discovery or Scrum S2 PoC needs a lightweight spec that a test can be
   written against before coding begins.
-- An L8 integration test scenario is being designed and the L5 spec needs a
+- An L9 integration test scenario is being designed and the L5 spec needs a
   GWT section.
 
 ## Spec-first contract: layers and pairing
 
 Every implementation unit must trace to a spec at L5 (detailed design) or
-above, and to a test design at L6 (unit) or L8 (integration):
+above, and to a test design at L6 (unit) or L9 (integration):
 
 ```
-L3 functional spec  <-->  L9 system-test design
-L5 detailed design  <-->  L6 unit-test design
-L5 detailed design  <-->  L8 integration-test design (GWT)
-L6 unit-test design --> L7 implementation (tests must be Red-first)
+L3 functional spec  <-->  L12 acceptance-test design
+L4 basic design     <-->  L10 system-test design
+L5 detailed design  <-->  L9 integration-test design (GWT)
+L6 function design + unit-test design  <-->  L7 unit tests and code (Red-first)
 ```
 
 A change cannot cross pair-freeze until the paired design doc and test design
@@ -91,9 +91,9 @@ asking a clarifying question. Required sections:
 Avoid prose descriptions of behaviour that could be interpreted two ways. If
 a word is ambiguous, add it to the L0 glossary (`docs/design/L0-glossary.md`).
 
-## GWT integration tests at L8
+## GWT integration tests at L9
 
-Given-When-Then format for L8 integration scenarios:
+Given-When-Then format for L9 integration scenarios:
 
 - **Given**: the state of `.ut-tdd/`, `harness.db`, and input fixtures.
 - **When**: the `ut-tdd` command or function under test is invoked with
@@ -110,7 +110,7 @@ design gap, not a test.
 - [ ] L5 spec exists at `docs/design/L5-<module>.md` with all five sections.
 - [ ] L6 unit-test design exists at `docs/test-design/L6-<module>.md` with at
   least one test case per L5 output/error condition.
-- [ ] L8 integration-test design exists (if the change touches inter-module
+- [ ] L9 integration-test design exists (if the change touches inter-module
   boundaries) with GWT blocks referencing L5 postconditions.
 - [ ] The prerequisite Issue and design links resolve.
 - [ ] `ut-tdd doctor` exits 0 (no orphaned design doc, no broken pair).

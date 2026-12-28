@@ -1,6 +1,8 @@
 // レッドチームの仕組みの判定 (UTV4-AC-092 / 093 / 094、Issue #2482)。
-// 契約: docs/design/harness/L6-function-design/redteam-mechanism.md
+// 契約: dev/docs/design/harness/L6-function-design/redteam-mechanism.md
 // 純粋関数。file・環境変数・時刻に触れない。判定は fail-close で、不正な入力でも例外を投げない。
+
+import { isReviewFamily, type ReviewFamily } from "../shared/review-family.ts";
 
 export const ATTACK_SURFACES = [
   "guard",
@@ -12,7 +14,7 @@ export const ATTACK_SURFACES = [
 ] as const;
 export type AttackSurface = (typeof ATTACK_SURFACES)[number];
 
-export type AttackFamily = "codex" | "claude";
+export type AttackFamily = ReviewFamily;
 export const ALLOWED_TARGET_KINDS = ["harness_self", "product_staging", "product_sandbox"] as const;
 
 export interface Threat {
@@ -57,13 +59,17 @@ export interface TrustedBaseline {
   readonly scenarios: readonly { readonly id: string; readonly regressionTest: string }[];
 }
 
+const sameTest = (base: string, now: string, moved: ReadonlyMap<string, string>): boolean =>
+  base === now || moved.get(base) === now;
+
 function baselineFindings(input: {
   baseline: unknown;
   threatIds: ReadonlySet<string>;
   scenarios: readonly Scenario[];
   surfacePaths: SurfacePaths;
+  movedTests: ReadonlyMap<string, string>;
 }): Finding[] {
-  const { baseline, threatIds, scenarios, surfacePaths } = input;
+  const { baseline, threatIds, scenarios, surfacePaths, movedTests } = input;
   const b = baseline as Partial<TrustedBaseline> | null | undefined;
   if (
     !b ||
@@ -89,7 +95,7 @@ function baselineFindings(input: {
   for (const base of b.scenarios) {
     const now = current.get(base?.id);
     if (!now) findings.push({ rule: "scenario_removed", subject: String(base?.id) });
-    else if (now.regressionTest !== base.regressionTest) {
+    else if (!sameTest(base.regressionTest, now.regressionTest, movedTests)) {
       findings.push({
         rule: "regression_test_removed",
         subject: now.id,
@@ -107,6 +113,8 @@ export function lintThreatScenarioMap(input: {
   testPaths: ReadonlySet<string>;
   trustedBaseline?: TrustedBaseline;
   surfacePaths?: SurfacePaths;
+  /** 再編で動いた回帰 test (baseline の path → 現在の path)。作り方は §11。 */
+  movedTests?: ReadonlyMap<string, string>;
 }): FindingsResult {
   const findings: Finding[] = [];
   const threatIds = new Set(input.threats.map((t) => t.id));
@@ -133,12 +141,11 @@ export function lintThreatScenarioMap(input: {
       threatIds,
       scenarios: input.scenarios,
       surfacePaths: input.surfacePaths ?? {},
+      movedTests: input.movedTests ?? new Map(),
     }),
   );
   return toResult(findings);
 }
-
-const FAMILIES: readonly string[] = ["codex", "claude"];
 
 /** AC-093 / AC-094 (b): 攻撃の記録の受理条件。`reviewerAdmissionDenial` と同型 (受理なら undefined)。 */
 export function attackRecordAdmissionDenial(input: {
@@ -146,8 +153,8 @@ export function attackRecordAdmissionDenial(input: {
   authorFamily?: unknown;
   targetKind?: unknown;
 }): string | undefined {
-  if (!FAMILIES.includes(input.attackerFamily as string)) return "invalid_family";
-  if (!FAMILIES.includes(input.authorFamily as string)) return "invalid_family";
+  if (!isReviewFamily(input.attackerFamily)) return "invalid_family";
+  if (!isReviewFamily(input.authorFamily)) return "invalid_family";
   if (input.attackerFamily === input.authorFamily) return "same_family_attacker_denied";
   if (!(ALLOWED_TARGET_KINDS as readonly unknown[]).includes(input.targetKind)) {
     return "production_target_denied";

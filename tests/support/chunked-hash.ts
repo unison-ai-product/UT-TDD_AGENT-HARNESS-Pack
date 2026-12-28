@@ -2,8 +2,8 @@
  * 固定チャンク read によるファイル sha256 hash (PLAN-L7-457)。
  *
  * `readFileSync` 丸読みは Bun で 2GiB 超のファイルに対し `ERR_FS_FILE_TOO_LARGE` を投げ、
- * workspace fence (`tests/support/git-workspace-fingerprint.ts`) と snapshot runner
- * (`scripts/run-vitest-snapshot.ts`) の両方でローカル検証を全停止させる (issue #118)。
+ * workspace fence (`dev/tests/support/git-workspace-fingerprint.ts`) と snapshot runner
+ * (`dev/scripts/run-vitest-snapshot.ts`) の両方でローカル検証を全停止させる (issue #118)。
  * `openSync`/`readSync` ループへ置換し、メモリ使用をチャンク長で有界にする。
  *
  * 意味論不変: 同一ファイルに対し従来の `createHash("sha256").update(readFileSync(path))` と

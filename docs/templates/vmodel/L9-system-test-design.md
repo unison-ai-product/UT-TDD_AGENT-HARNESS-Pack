@@ -8,12 +8,12 @@ source_entries:
     sha256: "sha256:300ca690a68951d116b7d6f0d8c98a16798fa14f5591e28b9c30844feb336205"
   - zip_entry: "vmodel-docgen-clean/templates/102_セキュリティテスト計画・脆弱性診断書.yaml"
     sha256: "sha256:d435d1ba5eb4e211af6df2eaca352424f04bf4b1ec81b5ffb1b8bfa7a4070d82"
-disposition_target: "docs/test-design/harness/L9-system-test-design.md"
-pair_artifact: docs/test-design/harness/L7-release-consumer-dev-start-test-design.md
+disposition_target: "dev/docs/test-design/harness/L10-system/L10-system-test-design.md"
+pair_artifact: dev/docs/test-design/harness/L7-unit/L7-release-consumer-dev-start-test-design.md
 issue: <Issue 番号>
 ---
 
-# DOC-L9-SYSTEM-TEST-DESIGN: 総合テスト設計書 / セキュリティテスト計画・脆弱性診断書
+# DOC-L9-SYSTEM-TEST-DESIGN: システムテスト設計書 / セキュリティテスト計画・脆弱性診断書
 
 本テンプレートは `Vモデル設計ドキュメント_checked.zip` (PO 承認、issue #676) の該当 source document を、変換規則（対応 Issue #676）で Markdown 化したものである。項目名・説明文は zip の日本語をそのまま使い、意味は書き換えていない。zip で空欄・空表の箇所には、記入欄の placeholder のみを置き、記入例の内容は機械生成しない。 <!-- 説明用の表記例: <記入>、<本文を記入>、<項目を記入> -->
 
@@ -50,7 +50,7 @@ issue: <Issue 番号>
 
 #### 第3章 テストケース一覧
 
-> ※ ID体系: 総合テスト設計。トレース元列で設計工程まで追跡可能。
+> ※ ID体系: システムテスト設計。トレース元列で設計工程まで追跡可能。
 
 | テストID | 分類 | テスト項目 | 検証内容/手順 | 期待結果 | トレース元 |
 |---|---|---|---|---|---|

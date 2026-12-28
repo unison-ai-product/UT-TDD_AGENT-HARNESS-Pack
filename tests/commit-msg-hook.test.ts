@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-const hooksDir = join(process.cwd(), "scripts", "git-hooks");
+const hooksDir = join(process.cwd(), "dev/scripts", "git-hooks");
 const hook = join(hooksDir, "commit-msg");
 
 function runHook(message: string): { status: number | null; stderr: string } {
@@ -19,7 +19,7 @@ function runHook(message: string): { status: number | null; stderr: string } {
   }
 }
 
-describe("CANDIDATE-U-AUTOFIX-031 scripts/git-hooks/commit-msg (Conventional Commits + git 既定 message)", () => {
+describe("CANDIDATE-U-AUTOFIX-031 dev/scripts/git-hooks/commit-msg (Conventional Commits + git 既定 message)", () => {
   it.each([
     "feat: add thing\n",
     "fix(auth): handle token\n",

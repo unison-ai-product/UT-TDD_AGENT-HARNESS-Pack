@@ -12,7 +12,7 @@ import { checkPlacementAt, loadPlacementFiles } from "../src/lint/record-placeme
 
 const head = "a".repeat(40);
 const receipt = ".ut-tdd/review/receipts";
-const design = "docs/design/harness/L6-function-design/x.md";
+const design = "dev/docs/design/harness/L6-function-design/x.md";
 
 function rules(path: string, text: string): string[] {
   return checkRecordPlacement([{ path, text }]).map((finding) => finding.rule);

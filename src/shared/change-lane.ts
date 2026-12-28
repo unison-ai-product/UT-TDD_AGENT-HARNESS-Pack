@@ -10,7 +10,7 @@ export interface ChangeLaneClassification {
  * doc-safe とみなす非正本の参照 prose prefix (allowlist の SSoT)。
  *
  * `.github/workflows/harness-check.yml` の header コメントはこの配列を転記しており、
- * `tests/change-lane.test.ts` が header を parse して集合一致を検査する
+ * `dev/tests/change-lane.test.ts` が header を parse して集合一致を検査する
  * (コメントが実装より広い allowlist を記述する drift の再発防止、2026-07-28)。
  */
 export const DOC_LANE_PREFIXES = [
@@ -83,7 +83,8 @@ export interface ReleaseUpgradeScope {
 }
 
 function isReleaseUpgradeSkippablePath(path: string): boolean {
-  const normalized = normalizeChangedPath(path);
+  // allowlist は論理名 (旧配置) で持ち、再編後の `dev/docs/` は同じ tree として照合する (#2868)。
+  const normalized = normalizeChangedPath(path).replace(/^dev\/(?=docs\/)/, "");
   return (
     RELEASE_UPGRADE_SKIP_PREFIXES.some((prefix) => normalized.startsWith(prefix)) &&
     /\.md$/i.test(normalized)

@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { executeAdapterPlanForCli } from "../src/cli/delegation.ts";
@@ -15,6 +15,7 @@ import {
   resolveCodexNativeCommand,
 } from "../src/runtime/adapter.ts";
 import { findOnPath, type PathFs } from "../src/runtime/path-lookup.ts";
+import { repoRootFrom } from "./support/repo-layout.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
 // issue #1694 (L7 provider-command-resolution-test-design.md CANDIDATE-U-PCMDRES-001〜014)。
@@ -353,10 +354,9 @@ describe.skipIf(process.platform !== "win32")(
         ComSpec: process.env.ComSpec ?? join(systemRoot, "System32", "cmd.exe"),
       };
       // 実行中の test file の位置から adapter を辿る (process.cwd() や repo root の関数を使わない)。
-      const testPath = expect.getState().testPath ?? "";
-      const adapterUrl = pathToFileURL(
-        join(dirname(testPath), "..", "src", "runtime", "adapter.ts"),
-      ).href;
+      const testPath = expect.getState().testPath;
+      const repoRoot = repoRootFrom(testPath, "dev/tests/provider-command-resolution.test.ts");
+      const adapterUrl = pathToFileURL(join(repoRoot, "src", "runtime", "adapter.ts")).href;
       const code = `import(${JSON.stringify(adapterUrl)}).then((m) => { process.stdout.write(JSON.stringify(m.isProviderCommandSpawnable("claude", { env: JSON.parse(process.env.PCR_ENV) }))); });`;
       const child = spawnSync(process.execPath, ["-e", code], {
         cwd: decoyDir,

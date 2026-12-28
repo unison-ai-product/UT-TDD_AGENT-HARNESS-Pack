@@ -1,6 +1,5 @@
 import * as ts from "typescript";
 import { afterAll, describe, expect, it } from "vitest";
-import { loadIfPresent } from "./support/human-free-acceptance-fixtures.ts";
 import {
   cleanupFakeGh,
   commandOnly,
@@ -23,9 +22,7 @@ import {
 } from "./support/roadmap-next-red-fixture.ts";
 import {
   api,
-  INPUTS_PATH,
   lines,
-  loadInputs,
   NEXT_PATH,
   readIfPresent,
   run,
@@ -324,7 +321,7 @@ describe("issue #2111 Red: roadmap next 黒箱 (実 CLI、fake の gh は常に�
   const cliRoadmap = () => commandOnly(defaultRoadmap());
 
   // #2125 で取得の層 (next-inputs.ts) を実装し、it に戻した。cache の再生 ((1)(2)(4)〜(8)) は
-  // tests/roadmap-next-inputs.test.ts。(9) の正本の欠陥は 030 と同じ経路で通る。
+  // dev/tests/roadmap-next-inputs.test.ts。(9) の正本の欠陥は 030 と同じ経路で通る。
   it("CANDIDATE-U-RMNEXT-005 (AC-098 e): GitHub unreachable without a usable cache is unavailable (not an empty result), exit 0", () => {
     const base = roadmapJson(cliRoadmap());
     for (const cache of [undefined, "not json"]) {
@@ -426,26 +423,4 @@ describe("issue #2111 Red: roadmap next 黒箱 (実 CLI、fake の gh は常に�
   });
 });
 
-describe("issue #2111 Red: 取得の層・実ポート・session 配線 (入口名は Green で決まる)", () => {
-  async function pendingAdapter(): Promise<never> {
-    const inputs = await loadIfPresent<Record<string, unknown>>(INPUTS_PATH, loadInputs);
-    expect(Object.keys(inputs).length).toBeGreaterThan(0);
-    throw new Error(
-      "取得の層の入口名と fake gh の注入方法を L6 が定めていない。Green で入口が決まったらこの body を具体化する",
-    );
-  }
-
-  // 005 (cache の再生)・024・028・031 と 029 の実 command は #2125 で Green にした
-  // (tests/roadmap-next-inputs.test.ts)。下の 2 件は理由つきで Red のまま残す。
-
-  // 026: session start の配線は、FR-005 の実 port (027) が Green になるまで繋がない (#2125 の advisor 合意)。
-  // 未接続の start 検査は全件 unknown で、session の開始に毎回 `ready なし` を出すことになるため。
-  it.fails("CANDIDATE-U-RMNEXT-026: session start continues when roadmap next exits 1 / 2 or exceeds 10 seconds", async () => {
-    await pendingAdapter();
-  });
-  // 027: FR-005 (二重着手の検査) の実装が src に無い。取得の層は startCheck を port で受け、既定は全件
-  // unknown (L6 §10 Q2、fail-close)。FR-005 の実装 Issue で実 port を繋いだときに body を具体化する。
-  it.fails("CANDIDATE-U-RMNEXT-027: real FR-005 / FR-081 ports feed startStatus and members", async () => {
-    await pendingAdapter();
-  });
-});
+// 026 は dev/tests/roadmap-next-session-start.test.ts、027 は dev/tests/roadmap-next-start-status.test.ts で Green (#2097)。

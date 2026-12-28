@@ -12,166 +12,173 @@ export interface RepositoryReadContract {
 // 単一modeの定型read (isolated_fixture / head_snapshot) は性質検査が導出するため登録しない。
 const repositoryReadContracts: Record<string, RepositoryReadContract> = {};
 
-repositoryReadContracts["tests/impl-plan-trace.test.ts"] = {
-  mode_calls: { head_snapshot: 1, isolated_fixture: 1 },
+repositoryReadContracts["dev/tests/impl-plan-trace.test.ts"] = {
+  // #2876: 写した設計文書の存在確認は解決した design root で行うため、静的 path の isolated read は無い。
+  mode_calls: { head_snapshot: 1 },
   reason:
     "the immutable HEAD supplies the real trace input and copied design bytes for the isolated mutation fixture",
 };
 
-repositoryReadContracts["tests/doc-split-integration.test.ts"] = {
-  mode_calls: { head_snapshot: 1, isolated_fixture: 4 },
+repositoryReadContracts["dev/tests/doc-split-integration.test.ts"] = {
+  // #2868: 実 repo の baseline は placed() が返す実在の path で読むため、静的 path の isolated read は 1 件になる。
+  // 読む先は execution snapshot のまま、書き込みは temporary repository だけで変わらない。
+  mode_calls: { head_snapshot: 1, isolated_fixture: 1 },
   reason:
     "doc-split candidate 020/021 inspect the execution snapshot baseline and use temporary repositories for append and CLI state checks",
 };
 
-repositoryReadContracts["tests/code-size-integration.test.ts"] = {
-  mode_calls: { head_snapshot: 1, isolated_fixture: 5 },
+repositoryReadContracts["dev/tests/code-size-integration.test.ts"] = {
+  // #2868: 実 repo の baseline は placed() が返す実在の path で読むため、静的 path の isolated read は 1 件になる。
+  // 読む先は execution snapshot のまま、書き込みは temporary repository だけで変わらない。
+  mode_calls: { head_snapshot: 1, isolated_fixture: 1 },
   reason:
     "code-size candidate 016/017 inspect the execution snapshot baseline and use temporary repositories for append and CLI state checks",
 };
 
-repositoryReadContracts["tests/privacy-scan-integration.test.ts"] = {
+repositoryReadContracts["dev/tests/privacy-scan-integration.test.ts"] = {
   mode_calls: { isolated_fixture: 5 },
   reason:
     "privacy-scan candidate 015/016 inspect the execution snapshot and its workflows and use temporary repositories for CLI and distribution checks",
 };
 
-repositoryReadContracts["tests/restructure-upgrade-acceptance.test.ts"] = {
+repositoryReadContracts["dev/tests/restructure-upgrade-acceptance.test.ts"] = {
   mode_calls: { head_snapshot: 1 },
   reason:
     "restructure upgrade acceptance (#2421) reads the execution snapshot script only; the upgrade and rollback runs use temporary consumer roots",
 };
 
-repositoryReadContracts["tests/privacy-scan-distribution.test.ts"] = {
+repositoryReadContracts["dev/tests/restructure-codemod-report-aggregation-red.test.ts"] = {
+  mode_calls: { head_snapshot: 1 },
+  reason:
+    "Issue #2237 report aggregation reads the codemod entrypoint from the detached HEAD snapshot and runs it only in isolated Git fixtures",
+};
+
+repositoryReadContracts["dev/tests/privacy-scan-distribution.test.ts"] = {
   mode_calls: { isolated_fixture: 1 },
   reason:
     "privacy-scan candidate 014/018 copy the clean Pack artifact set of the execution snapshot into temporary roots",
 };
 
-repositoryReadContracts["tests/design-root.test.ts"] = {
+repositoryReadContracts["dev/tests/design-root.test.ts"] = {
   mode: "head_snapshot",
-  calls: 1,
-  reason: "missing consumer roots preserve the immutable HEAD gate definition fallback bytes",
+  calls: 3,
+  reason:
+    "missing consumer roots preserve the immutable HEAD gate definition fallback bytes; V-model roots and catalog rows resolve in HEAD (CANDIDATE-U-VROOT-004/009)",
 };
 
-repositoryReadContracts["tests/disposition/projection.test.ts"] = {
+repositoryReadContracts["dev/tests/disposition/projection.test.ts"] = {
   mode_calls: { head_snapshot: 1 },
   reason:
     "disposition projection reads canonical authoring docs from immutable HEAD and uses isolated Git fixtures",
 };
 
 // PLAN-L7-461: doctor envelope の consumer は detached HEAD snapshot の観測面を検証する。
-repositoryReadContracts["tests/support/doctor-envelope.ts"] = {
+repositoryReadContracts["dev/tests/support/doctor-envelope.ts"] = {
   mode: "head_snapshot",
   calls: 1,
   reason: "doctor envelope consumer compares the CI measurement against the detached HEAD surface",
 };
-repositoryReadContracts["tests/doctor-result-file.test.ts"] = {
+repositoryReadContracts["dev/tests/doctor-result-file.test.ts"] = {
   mode: "head_snapshot",
   calls: 4,
   reason:
     "doctor envelope oracles build fixtures and measured writer inputs from the detached HEAD observation surface",
 };
-repositoryReadContracts["tests/windows-ci-single-snapshot.test.ts"] = {
+repositoryReadContracts["dev/tests/windows-ci-single-snapshot.test.ts"] = {
   mode_calls: { isolated_fixture: 2 },
   reason:
     "workflow oracle reads package.json scripts and .github/workflows/harness-check.yml from the writable execution fixture",
 };
 
-repositoryReadContracts["tests/doctor.test.ts"] = {
+repositoryReadContracts["dev/tests/doctor.test.ts"] = {
   mode_calls: { head_snapshot: 18, isolated_fixture: 7 },
   reason: "doctor aggregate test exercises both detached HEAD and execution fixture",
 };
 
-repositoryReadContracts["tests/resource-kernel-pair-mapping.test.ts"] = {
+repositoryReadContracts["dev/tests/resource-kernel-pair-mapping.test.ts"] = {
   mode_calls: { head_snapshot: 1 },
   reason:
     "Resource Kernel pair mapping reads immutable L5/L8 source docs from headSnapshotRoot; planless fixture access uses the shared workspace-roots wrapper",
 };
-repositoryReadContracts["tests/resource-kernel-fixture-manifest.test.ts"] = {
+repositoryReadContracts["dev/tests/resource-kernel-fixture-manifest.test.ts"] = {
   mode_calls: { head_snapshot: 1 },
   reason:
     "Resource Kernel fixture manifest reads immutable source docs from headSnapshotRoot; planless fixture access uses the shared workspace-roots wrapper",
 };
 
-repositoryReadContracts["tests/workspace-roots.test.ts"] = {
+repositoryReadContracts["dev/tests/workspace-roots.test.ts"] = {
   mode_calls: { isolated_fixture: 1 },
   reason: "root capability test exercises the writable execution fixture",
 };
-repositoryReadContracts["tests/claude-wake-generation-upgrade.test.ts"] = {
+repositoryReadContracts["dev/tests/claude-wake-generation-upgrade.test.ts"] = {
   mode_calls: { isolated_fixture: 2 },
   reason: "rolling-upgrade oracles read immutable captures from the detached execution fixture",
 };
-repositoryReadContracts["tests/setup-bun-readiness.test.ts"] = {
+repositoryReadContracts["dev/tests/setup-bun-readiness.test.ts"] = {
   mode_calls: { isolated_fixture: 1 },
   reason:
     "Pack readiness runs against a copied clean-consumer fixture rather than the source worktree",
 };
-repositoryReadContracts["tests/bun-final-retirement.test.ts"] = {
-  mode_calls: { isolated_fixture: 4 },
-  reason:
-    "final-retirement admission tests read the exact execution HEAD and construct isolated receipt fixtures",
-};
-repositoryReadContracts["tests/support/workspace-roots.ts"] = {
+repositoryReadContracts["dev/tests/support/workspace-roots.ts"] = {
   mode_calls: { head_snapshot: 1, isolated_fixture: 1 },
   reason: "root capability implementation validates both provenance modes",
 };
-repositoryReadContracts["tests/support/restructure-independent-check-red-helpers.ts"] = {
+repositoryReadContracts["dev/tests/support/restructure-independent-check-red-helpers.ts"] = {
   mode_calls: { head_snapshot: 1 },
   reason:
     "Candidate Red loads checker source from immutable HEAD while the child reads Git objects from its isolated fixture cwd",
 };
-repositoryReadContracts["tests/support/pack-consumer-runtime.ts"] = {
+repositoryReadContracts["dev/tests/support/pack-consumer-runtime.ts"] = {
   mode_calls: { head_snapshot: 1, isolated_fixture: 1 },
   reason:
     "clean Pack/provider parity fixture materializes and seals inputs only from the detached execution snapshot before deleting the Pack checkout",
 };
-repositoryReadContracts["tests/pack-consumer-runtime-release.test.ts"] = {
+repositoryReadContracts["dev/tests/pack-consumer-runtime-release.test.ts"] = {
   mode: "isolated_fixture",
   calls: 1,
   reason:
     "clean Pack producer fixture copies tracked assets into a temporary Git repository and installer CLI runs only from the detached execution snapshot",
 };
-repositoryReadContracts["tests/release-consumer-vmodel-template.test.ts"] = {
+repositoryReadContracts["dev/tests/release-consumer-vmodel-template.test.ts"] = {
   mode: "isolated_fixture",
   calls: 1,
   reason:
     "consumer template bundle oracle compares emitted bytes to the source template assets while the CLI writes only into a temporary consumer root",
 };
-repositoryReadContracts["tests/design-protection.test.ts"] = {
+repositoryReadContracts["dev/tests/design-protection.test.ts"] = {
   mode: "isolated_fixture",
   calls: 1,
   reason:
     "design-protection unit oracles resolve subject and CLI paths from the writable execution snapshot",
 };
-repositoryReadContracts["tests/design-protection-repository-contract.test.ts"] = {
+repositoryReadContracts["dev/tests/design-protection-repository-contract.test.ts"] = {
   mode: "isolated_fixture",
   calls: 1,
   reason:
     "design-protection repository-contract oracles resolve subject and repository paths from the writable execution snapshot",
 };
-repositoryReadContracts["tests/design-protection-restructure-041-red.test.ts"] = {
+repositoryReadContracts["dev/tests/design-protection-restructure-041-red.test.ts"] = {
   mode_calls: { head_snapshot: 1 },
   reason: "restructure pin oracle compares the detached HEAD L6 pin table and production literal",
 };
-repositoryReadContracts["tests/upstream-schedule-reader.test.ts"] = {
+repositoryReadContracts["dev/tests/upstream-schedule-reader.test.ts"] = {
   mode: "head_snapshot",
   calls: 1,
   reason:
     "upstream-schedule reader oracles seed isolated filesystem fixtures from the immutable L3 topic",
 };
-repositoryReadContracts["tests/state-channel-consolidation.test.ts"] = {
+repositoryReadContracts["dev/tests/state-channel-consolidation.test.ts"] = {
   mode_calls: { isolated_fixture: 1 },
   reason:
     "state-channel migration oracles read the exact execution snapshot and write only to isolated repositories",
 };
-repositoryReadContracts["tests/windows-hide-default.test.ts"] = {
+repositoryReadContracts["dev/tests/windows-hide-default.test.ts"] = {
   mode_calls: { isolated_fixture: 1 },
   reason:
     "windows-hide doctor and Pack checks inspect the writable execution snapshot and isolated fixture roots",
 };
 
-repositoryReadContracts["tests/bun-debt-registry.test.ts"] = {
+repositoryReadContracts["dev/tests/bun-debt-registry.test.ts"] = {
   mode_calls: { head_snapshot: 1 },
   reason:
     "the bun debt registry oracle reads the real allowlist from the HEAD snapshot and builds the single bundle in the inherited execution root that carries node_modules",
@@ -294,8 +301,9 @@ export const MUTATION_TARGET_ARGS: Readonly<Record<string, readonly number[]>> =
   writeFile: [0],
   writeFileSync: [0],
 };
+// #2237: 移動後の新配置 (dev/・product/) も repository read として数える。
 const REPOSITORY_PATH =
-  /^(?:\.?(?:\/|\\))?(?:\.claude|\.codex|\.github|\.ut-tdd|docs|scripts|skills|src|tests)(?:\/|\\)|^(?:AGENTS\.md|CLAUDE\.md|package\.json|tsconfig\.json|vitest\.config\.ts)$/;
+  /^(?:\.?(?:\/|\\))?(?:\.claude|\.codex|\.github|\.ut-tdd|dev|docs|product|scripts|skills|src|tests)(?:\/|\\)|^(?:AGENTS\.md|CLAUDE\.md|package\.json|tsconfig\.json|vitest\.config\.ts)$/;
 
 export function staticPath(
   node: ts.Expression,

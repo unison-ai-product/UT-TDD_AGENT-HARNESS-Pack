@@ -1,13 +1,13 @@
 export type HookGitCommandAccess = "read" | "write";
 
 const catalogFiles = new Set([
-  "docs/governance/vmodel-document-catalog.md",
-  "docs/governance/vmodel-document-disposition-catalog.md",
-  "docs/governance/vmodel-document-scale-profiles.md",
-  "docs/governance/vmodel-item-target-ledger.md",
-  "docs/governance/vmodel-semantic-item-catalog.md",
-  "docs/governance/vmodel-source-manifest.md",
-  "docs/governance/vmodel-source-target-edges.md",
+  "dev/docs/governance/vmodel-document-catalog.md",
+  "dev/docs/governance/vmodel-document-disposition-catalog.md",
+  "dev/docs/governance/vmodel-document-scale-profiles.md",
+  "dev/docs/governance/vmodel-item-target-ledger.md",
+  "dev/docs/governance/vmodel-semantic-item-catalog.md",
+  "dev/docs/governance/vmodel-source-manifest.md",
+  "dev/docs/governance/vmodel-source-target-edges.md",
 ]);
 const objectId = /^[0-9a-f]{40}$/;
 

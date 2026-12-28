@@ -2,7 +2,6 @@ import {
   closeSync,
   existsSync,
   fsyncSync,
-  lstatSync,
   mkdirSync,
   openSync,
   readdirSync,
@@ -14,11 +13,15 @@ import {
 } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import {
+  GATE_RUN_EVIDENCE_ROOT,
+  GATE_RUN_EVIDENCE_SCHEMA_ID,
+} from "../gate/run-evidence-envelope.ts";
+import {
   type DirectoryFsyncDeps,
   fsyncDirectory as fsyncRuntimeDirectory,
   fsyncRenamedFile as fsyncRuntimeRenamedFile,
 } from "../shared/fs.ts";
-import { ConsumerRecordSchemaIncompatibilityError } from "./record-schema-install-error.ts";
+import { RECORD_ROOT_RULES, type RecordRootRule } from "./record-root-rules.ts";
 import {
   type Backup,
   type Finding,
@@ -30,8 +33,18 @@ import {
   validateSchemaRegistry,
 } from "./schema-compat.ts";
 
-export const RECORD_ROOTS: readonly string[] = [];
-export const RECORD_SCHEMA_REGISTRY: SchemaRegistry = { registry_revision: 1, families: [] };
+export const RECORD_ROOTS: readonly string[] = [GATE_RUN_EVIDENCE_ROOT];
+export const RECORD_SCHEMA_REGISTRY: SchemaRegistry = {
+  registry_revision: 1,
+  families: [
+    {
+      schema_id: GATE_RUN_EVIDENCE_SCHEMA_ID,
+      readable_versions: [1],
+      writable_version: 1,
+      migration_ref: null,
+    },
+  ],
+};
 
 export interface RecordSchemaConfig {
   readonly registry: SchemaRegistry;
@@ -110,10 +123,10 @@ export function nodeSnapshotPublishFs(
   };
 }
 
-const compareCodePoints = (left: string, right: string): number =>
+export const compareCodePoints = (left: string, right: string): number =>
   left < right ? -1 : left > right ? 1 : 0;
 
-function errorCode(error: unknown): string | undefined {
+export function errorCode(error: unknown): string | undefined {
   return (error as NodeJS.ErrnoException | undefined)?.code;
 }
 
@@ -161,7 +174,12 @@ export function collectRecordInventory(
   const records: Inventory["records"] = [];
   const visitedRoots = [...new Set(input.roots)].sort(compareCodePoints);
 
-  const walkEntry = (absolutePath: string, relativePath: string, isRoot = false): void => {
+  const walkEntry = (
+    absolutePath: string,
+    relativePath: string,
+    where: { rule: RecordRootRule | undefined; isRoot: boolean; isDirectChild: boolean },
+  ): void => {
+    const { rule, isRoot, isDirectChild } = where;
     const kind = fs.lstat(absolutePath);
     if (kind === null) return;
     if (kind === "directory") {
@@ -170,11 +188,23 @@ export function collectRecordInventory(
           allRecordPaths.push(`${relativePath}/${name}`);
           continue;
         }
-        walkEntry(join(absolutePath, name), `${relativePath}/${name}`);
+        walkEntry(join(absolutePath, name), `${relativePath}/${name}`, {
+          rule,
+          isRoot: false,
+          isDirectChild: isRoot,
+        });
       }
       return;
     }
 
+    if (
+      isDirectChild &&
+      kind === "file" &&
+      rule?.transient_prefix !== undefined &&
+      !relativePath.endsWith(".json") &&
+      relativePath.slice(relativePath.lastIndexOf("/") + 1).startsWith(rule.transient_prefix)
+    )
+      return;
     allRecordPaths.push(relativePath);
     if (isRoot) return;
     if (kind !== "file" || !relativePath.endsWith(".json")) return;
@@ -208,7 +238,11 @@ export function collectRecordInventory(
       allRecordPaths.push(root);
       continue;
     }
-    walkEntry(absolutePath, root, true);
+    walkEntry(absolutePath, root, {
+      rule: RECORD_ROOT_RULES[root],
+      isRoot: true,
+      isDirectChild: false,
+    });
   }
 
   allRecordPaths.sort(compareCodePoints);
@@ -435,85 +469,4 @@ export function runRollbackRecordSchemaGate(
   const built = buildRollbackGateInput(input);
   if ("findings" in built) return { allow: false, findings: built.findings };
   return startRollback(built, gate);
-}
-
-export function createRecordSchemaInstallHooks(input: {
-  readonly config?: RecordSchemaConfig;
-  readonly runtimeRoot: string;
-  readonly consumerRoot: string;
-  readonly operationId: string;
-  readonly platform: NodeJS.Platform;
-  readonly priorGeneration: () => string | undefined;
-  readonly fault?: (barrier: string) => void;
-}): RecordSchemaInstallHooks {
-  const config = input.config ?? { registry: RECORD_SCHEMA_REGISTRY, roots: RECORD_ROOTS };
-  const fs = nodeSnapshotPublishFs(input.platform);
-  let published: ReturnType<typeof publishRecordSchemaSnapshot> | undefined;
-  return {
-    checkRecordSchema: () => {
-      input.fault?.("checkRecordSchema");
-      const generationId = input.priorGeneration();
-      const activeSnapshot = generationId
-        ? readRecordSchemaSnapshot({ runtimeRoot: input.runtimeRoot, generationId }, fs)
-        : { kind: "absent" as const };
-      const barriers = { count: 0 };
-      const decision = checkRecordSchemaBeforeSwitch(
-        {
-          executingRegistry: config.registry,
-          executingRoots: config.roots,
-          activeSnapshot,
-          consumerRoot: input.consumerRoot,
-          runtimeRoot: input.runtimeRoot,
-        },
-        { fs: nodeInventoryFs(), gate: { proceed: () => (barriers.count += 1) } },
-      );
-      if (!decision.allowStart || barriers.count !== 1)
-        throw new ConsumerRecordSchemaIncompatibilityError(decision.findings);
-    },
-    publishRecordSchemaSnapshot: (bundle) => {
-      const snapshot: RecordSchemaSnapshot = {
-        schema: "ut-tdd.record-schema-snapshot.v1",
-        generation_id: bundle.identity.generation_id,
-        registry: config.registry,
-        record_roots: [...new Set(config.roots)].sort(compareCodePoints),
-      };
-      try {
-        published = publishRecordSchemaSnapshot(
-          { runtimeRoot: input.runtimeRoot, snapshot, operationId: input.operationId },
-          fs,
-        );
-      } catch (error) {
-        if (error instanceof Error && error.message === "record-schema-snapshot-invalid")
-          throw new ConsumerRecordSchemaIncompatibilityError([
-            { rule: "record-schema-snapshot-invalid", subject: "record-schema" },
-          ]);
-        throw error;
-      }
-      input.fault?.("publishRecordSchemaSnapshot");
-    },
-    cleanupPublishedRecordSchemaSnapshot: () => {
-      if (!published) return;
-      removePublishedRecordSchemaSnapshot(published, fs);
-      published = undefined;
-    },
-  };
-}
-
-export function nodeInventoryFs(): InventoryFs {
-  return {
-    lstat(path) {
-      try {
-        const stat = lstatSync(path);
-        if (stat.isSymbolicLink()) return "symlink";
-        if (stat.isDirectory()) return "directory";
-        if (stat.isFile()) return "file";
-        return "other";
-      } catch (error) {
-        if (errorCode(error) === "ENOENT") return null;
-        throw error;
-      }
-    },
-    readdir: (path) => readdirSync(path),
-    readFile: (path) => readFileSync(path, "utf8"),
-  };
 }

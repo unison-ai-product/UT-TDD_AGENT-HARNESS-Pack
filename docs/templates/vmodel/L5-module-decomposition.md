@@ -8,8 +8,8 @@ source_entries:
     sha256: "sha256:04402cc075ad4cd0cdd789d4bed9ccc51e09e4ef86cd2f41b1b7ac8f5b2a5c60"
   - zip_entry: "vmodel-docgen-clean/templates/31_共通部品・クラス設計書.yaml"
     sha256: "sha256:3f52003aeed99d94ce41102b7d9d7d482826d72a05664db494c395f0b98e6abd"
-disposition_target: "docs/design/harness/L5-detailed-design/module-decomposition.md"
-pair_artifact: docs/test-design/harness/L7-release-consumer-dev-start-test-design.md
+disposition_target: "dev/docs/design/harness/L5-detailed-design/module-decomposition.md"
+pair_artifact: dev/docs/test-design/harness/L7-unit/L7-release-consumer-dev-start-test-design.md
 issue: <Issue 番号>
 ---
 

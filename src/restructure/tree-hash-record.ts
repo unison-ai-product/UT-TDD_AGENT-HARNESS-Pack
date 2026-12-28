@@ -169,7 +169,14 @@ function recordOutcome(input: {
       stableJson({ os: e.os, autocrlf: e.autocrlf, git: e.git, node: e.node }),
     ),
   );
+  const trustedInputs = input.result.inputs;
+  const hasTrustedBaseline =
+    /^[0-9a-f]{40}$/.test(trustedInputs.trusted_base ?? "") &&
+    /^[0-9a-f]{40}$/.test(trustedInputs.effective_tree ?? "") &&
+    Array.isArray(trustedInputs.overlaid_paths) &&
+    trustedInputs.overlaid_paths.every((path) => typeof path === "string");
   const complete =
+    hasTrustedBaseline &&
     uniqueEnvironments.size >= 2 &&
     Object.values(independent).every((status) => status === "pass") &&
     Object.values(rp).every((status) => status === "pass") &&

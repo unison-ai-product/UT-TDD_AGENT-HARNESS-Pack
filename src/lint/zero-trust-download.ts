@@ -1,6 +1,6 @@
 /**
  * ゼロトラストダウンロード原則の静的 lint (issue #1741) — Red 段の stub。
- * 契約: docs/design/harness/L6-function-design/zero-trust-download-lint.md
+ * 契約: dev/docs/design/harness/L6-function-design/zero-trust-download-lint.md
  * 実装は Green PR。Finding / 結果を返す関数は throw、スカラー・parse は oracle を通さない定数を返す。
  */
 

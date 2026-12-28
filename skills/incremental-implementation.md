@@ -41,14 +41,14 @@ decision_points:
 
 # incremental implementation
 
-L7 implementation quality baseline for UT-TDD: type safety, naming discipline,
+Quality baseline for code written at L7 in UT-TDD: type safety, naming discipline,
 function design, and descent obligation. Covers the period from pair-freeze to
 trace-freeze on an Issue. Does not replace the TDD cycle order (see
 test-driven-development skill) — these rules apply *within* each Red-Green step.
 
 ## When to load this skill
 
-- Starting L7 implementation after pair-freeze (L5/L6 design docs exist,
+- Starting to implement at L7 after pair-freeze (L5/L6 design docs exist,
   the applicable `ut-tdd doctor` checks pass).
 - A code review (`ut-tdd review --uncommitted`) flags a type, naming, or
   design quality issue.

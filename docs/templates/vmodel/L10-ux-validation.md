@@ -6,8 +6,8 @@ source_id: [ZIP-DOC-051]
 source_entries:
   - zip_entry: "vmodel-docgen-clean/templates/51_画面検証(UIテスト)設計.yaml"
     sha256: "sha256:789c73f98274d53462a98ba2c3b35c69b63030e230ddb0340b67fa9136aee729"
-disposition_target: "docs/test-design/harness/L10-ux-validation-test-design.md"
-pair_artifact: docs/test-design/harness/L7-release-consumer-dev-start-test-design.md
+disposition_target: "dev/docs/test-design/harness/L11-ux/L11-ux-validation-test-design.md"
+pair_artifact: dev/docs/test-design/harness/L7-unit/L7-release-consumer-dev-start-test-design.md
 issue: <Issue 番号>
 ---
 

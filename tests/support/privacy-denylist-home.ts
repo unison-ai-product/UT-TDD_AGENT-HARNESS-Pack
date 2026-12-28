@@ -5,7 +5,7 @@ import { afterAll, beforeAll, onTestFinished, vi } from "vitest";
 import { removeTestTree } from "./temp-tree.ts";
 
 // Issue #1391: `distribution package` / `sync-pack` require `<home>/.ut-tdd/privacy-denylist.txt`
-// outside the source repo. tests/ ship in the Pack, so the synthetic word is joined at runtime
+// outside the source repo. dev/tests/ ship in the Pack, so the synthetic word is joined at runtime
 // (L7 privacy-scan §2) and never matches a real Pack artifact. No helper reads the real home.
 const SYNTHETIC_DENYLIST_TERM = ["example", "fixture", "denylist", "term"].join("-");
 

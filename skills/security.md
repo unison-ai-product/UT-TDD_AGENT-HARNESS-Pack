@@ -9,8 +9,8 @@ applies_to:
     - L5
     - L6
     - L7
-    - L8
-    - L10
+    - L9
+    - L11
     - L12
     - L14
   drive_models:
@@ -58,7 +58,7 @@ adjacent state.
 
 - A PLAN modifies `.claude/settings.json` (agent allowlist or hook configuration).
 - A new `ut-tdd` command or MCP endpoint is added.
-- The pre-push secret scan (`scripts/git-hooks/pre-push` → `src/lint/secret-scan.ts`) exits non-zero.
+- The pre-push secret scan (`dev/scripts/git-hooks/pre-push` → `src/lint/secret-scan.ts`) exits non-zero.
 - A Recovery or Incident PLAN requires proof that the exploit path is closed.
 - An Add-feature PLAN touches authentication, authorization, session state, or
   external API assumptions.
@@ -98,7 +98,7 @@ five rules is still enforced after the change.
 ## Secret and credential hygiene
 
 The actual secret scan runs in the `pre-push` git hook
-(`scripts/git-hooks/pre-push`), which inspects each pushed commit's blobs via
+(`dev/scripts/git-hooks/pre-push`), which inspects each pushed commit's blobs via
 `src/lint/secret-scan.ts` (`analyzeSecretScan`). `ut-tdd guardrail` is **not** a
 scanner — it is the guardrail decision ledger (`ut-tdd guardrail status` lists
 recorded guardrail decisions from harness.db).

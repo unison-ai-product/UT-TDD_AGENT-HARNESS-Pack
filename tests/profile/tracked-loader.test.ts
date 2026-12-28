@@ -6,14 +6,18 @@ import {
   loadTrackedDocumentProfileCatalog,
   type ProfileAuthoringBundle,
 } from "../../src/profile/adapters/tracked-profile-loader.ts";
+import { dualRootDirs, resolveUniqueDualRootDoc } from "../../src/shared/dual-root-docs.ts";
 
-const profilePath = "docs/governance/vmodel-document-scale-profiles.md";
-const catalogPath = "docs/governance/vmodel-document-catalog.md";
+// loader の key は論理名、読む file は旧・新の実在する 1 つにする。
+const profilePath = dualRootDirs("dev/docs/governance/vmodel-document-scale-profiles.md")[0];
+const catalogPath = dualRootDirs("dev/docs/governance/vmodel-document-catalog.md")[0];
+const readPlaced = (path: string): Buffer =>
+  readFileSync(resolveUniqueDualRootDoc(process.cwd(), path) ?? path);
 
 function trackedBundle(): ProfileAuthoringBundle {
   return {
-    [profilePath]: readFileSync(profilePath),
-    [catalogPath]: readFileSync(catalogPath),
+    [profilePath]: readPlaced(profilePath),
+    [catalogPath]: readPlaced(catalogPath),
   };
 }
 

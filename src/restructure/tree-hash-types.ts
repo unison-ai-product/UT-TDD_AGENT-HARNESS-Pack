@@ -4,6 +4,10 @@ export type CheckStatus = "pass" | "fail" | "not_run";
 export type Verdict = "success" | "partial" | "failure";
 export type FailureClass =
   | "input_missing"
+  | "trusted_base_invalid"
+  | "effective_tree_mismatch"
+  | "bookkeeping_invalid"
+  | "digest_mismatch"
   | "base_not_ancestor_of_head"
   | "object_format_unsupported"
   | "table_invalid"
@@ -45,6 +49,9 @@ export interface VerificationResult {
     codemod_commit: string;
     exact_head: string;
     object_format: string;
+    trusted_base?: string;
+    effective_tree?: string;
+    overlaid_paths?: string[];
   };
   expected_tree: string;
   actual_tree: string;
@@ -90,6 +97,11 @@ export interface TreeHashInput extends Record<string, unknown> {
   codemodCommit: string;
   exactHead: string;
   moveTable: TableInput;
+  trustedBase?: string;
+  trustedExpectedTree?: (input: {
+    repoDir: string;
+    trustedBase: string;
+  }) => TrustedExpectedTreeBuild;
   testCodemodPort?: TestCodemodPort;
   workRoot?: string;
   beforeStatusCheck?: string;
@@ -98,3 +110,22 @@ export interface TreeHashInput extends Record<string, unknown> {
   independentChecks?: Record<string, CheckStatus>;
   rpChecks?: Record<string, CheckStatus>;
 }
+
+export interface TrustedExpectedTreeSuccess {
+  ok: true;
+  trustedBase: string;
+  t0Commit: string;
+  effectiveTreeOid: string;
+  overlaidPaths: readonly string[];
+  treeOid: string;
+  report: Record<string, unknown>;
+  treeEntries: ReadonlyMap<string, unknown>;
+  effectiveTreeEntries: ReadonlyMap<string, unknown>;
+}
+
+export interface TrustedExpectedTreeFailure {
+  ok: false;
+  reasons: Array<{ code: string; path?: string; detail?: string }>;
+}
+
+export type TrustedExpectedTreeBuild = TrustedExpectedTreeSuccess | TrustedExpectedTreeFailure;

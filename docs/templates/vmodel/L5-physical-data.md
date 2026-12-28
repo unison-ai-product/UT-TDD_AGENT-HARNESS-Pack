@@ -8,8 +8,8 @@ source_entries:
     sha256: "sha256:7e07a8b439fff3e0c8ec5b3d702f346fb36927470d494770aaab73be19cf5574"
   - zip_entry: "vmodel-docgen-clean/templates/39_イベント・メッセージスキーマ設計書.yaml"
     sha256: "sha256:0f7f8a839f461614dcb0ac6c093bd936444171bbcdeb5ad751b00c9c48ec5f3c"
-disposition_target: "docs/design/harness/L5-detailed-design/physical-data.md"
-pair_artifact: docs/test-design/harness/L7-release-consumer-dev-start-test-design.md
+disposition_target: "dev/docs/design/harness/L5-detailed-design/physical-data.md"
+pair_artifact: dev/docs/test-design/harness/L7-unit/L7-release-consumer-dev-start-test-design.md
 issue: <Issue 番号>
 ---
 

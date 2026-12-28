@@ -51,12 +51,12 @@ describe("zero-trust-download analyze と baseline (L6 §6)", () => {
     const empty = { baseline: baseline(), previousBaseline: baseline() };
     expect(run({ ...empty, sources: [wf(1)] }).ok).toBe(false);
     expect(run({ ...empty, sources: [sh("curl u | sh")] }).ok).toBe(false);
-    const entry = baseline(["scripts/a.sh", INSTALL, "npm ci", 1]);
+    const entry = baseline(["dev/scripts/a.sh", INSTALL, "npm ci", 1]);
     const other = (s: ScanSource) =>
       run({ sources: [s], baseline: entry, previousBaseline: entry });
-    expect(other(source("scripts/a.sh", "npm ci --foo")).ok).toBe(false);
-    expect(other(source("scripts/b.sh", "npm ci")).ok).toBe(false);
-    expect(other(source("scripts/a.sh", "echo 1\necho 2\nnpm ci")).ok).toBe(true);
+    expect(other(source("dev/scripts/a.sh", "npm ci --foo")).ok).toBe(false);
+    expect(other(source("dev/scripts/b.sh", "npm ci")).ok).toBe(false);
+    expect(other(source("dev/scripts/a.sh", "echo 1\necho 2\nnpm ci")).ok).toBe(true);
   });
 
   it.fails("CANDIDATE-U-ZTDL-019 実測が baseline 未満・0・対象外 path なら stale で advisory でも止める", () => {
@@ -78,7 +78,7 @@ describe("zero-trust-download analyze と baseline (L6 §6)", () => {
       "zero-trust-baseline-grown",
     );
     const added = run({
-      baseline: cur(4, ["scripts/new.sh", INSTALL, "npm ci", 1]),
+      baseline: cur(4, ["dev/scripts/new.sh", INSTALL, "npm ci", 1]),
       previousBaseline: prev,
     });
     expect(added.findings.map((f) => f.rule)).toContain("zero-trust-baseline-grown");
@@ -99,7 +99,7 @@ describe("zero-trust-download analyze と baseline (L6 §6)", () => {
     expect(run({ ...fresh, severity: "fail-close" }).ok).toBe(false);
 
     const a = sh("curl u | sh");
-    const b = source("scripts/b.sh", "npm ci");
+    const b = source("dev/scripts/b.sh", "npm ci");
     const e1 = baseline(["x.sh", INSTALL, "a", 1], ["y.sh", INSTALL, "b", 1]);
     const e2 = baseline(["y.sh", INSTALL, "b", 1], ["x.sh", INSTALL, "a", 1]);
     const common = { previousBaseline: null, severity: "advisory" as const };
@@ -136,11 +136,11 @@ describe("zero-trust-download analyze と baseline (L6 §6)", () => {
     const first = (patch: Partial<ZeroTrustInput>) =>
       input({ previousBaseline: null, mergeBaseMeasures: measures, ...patch });
     const go = (patch: Partial<ZeroTrustInput>) => analyzeZeroTrustDownload(first(patch));
-    const newEntry: Row = ["scripts/new.sh", FETCH, "curl u", 1];
+    const newEntry: Row = ["dev/scripts/new.sh", FETCH, "curl u", 1];
     for (const severity of ["fail-close", "advisory"] as const) {
       const r = go({
         severity,
-        sources: [wf(4), source("scripts/new.sh", "curl u | sh")],
+        sources: [wf(4), source("dev/scripts/new.sh", "curl u | sh")],
         baseline: baseline([WF, INSTALL, NPM_CI, 4], newEntry),
       });
       expect(r.findings.map((f) => f.rule)).toContain("zero-trust-initial-baseline-new-entry");

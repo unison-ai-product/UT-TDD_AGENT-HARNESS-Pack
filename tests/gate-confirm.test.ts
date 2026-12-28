@@ -8,7 +8,7 @@ import {
 } from "../src/lint/gate-confirm.ts";
 
 const doc = (over: Partial<ConfirmDoc>): ConfirmDoc => ({
-  file: "docs/design/harness/L5-detailed-design/x.md",
+  file: "dev/docs/design/harness/L5-detailed-design/x.md",
   layer: "L5",
   status: "confirmed",
   kind: "design",
@@ -71,7 +71,7 @@ describe("gate-confirm lint (IMP-079)", () => {
     });
     expect(r.violations).toEqual([
       {
-        file: "docs/design/harness/L5-detailed-design/x.md",
+        file: "dev/docs/design/harness/L5-detailed-design/x.md",
         layer: "L5",
         gate: "G5",
         gateStatus: "park",

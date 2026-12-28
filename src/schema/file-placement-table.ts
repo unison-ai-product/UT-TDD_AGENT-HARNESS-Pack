@@ -229,6 +229,7 @@ export const TARGET_PLACEMENT_ROWS: readonly TargetPlacementRow[] = Object.freez
   pathRow({ id: "TPR-043", cls: "dev", target: "dev/records/", source: null }),
   pathRow({ id: "TPR-044", cls: "dev", target: "dev/release/", source: null }),
   pathRow({ id: "TPR-045", cls: "dev", target: "dev/README.md", source: null }),
+  pathRow({ id: "TPR-079", cls: "dev", target: "dev/docs/process/", source: "docs/process/" }),
   pathRow({ id: "TPR-050", cls: "tool-root", target: "package.json", source: "package.json" }),
   pathRow({
     id: "TPR-051",
@@ -240,6 +241,7 @@ export const TARGET_PLACEMENT_ROWS: readonly TargetPlacementRow[] = Object.freez
   pathRow({ id: "TPR-053", cls: "tool-root", target: ".gitignore", source: ".gitignore" }),
   pathRow({ id: "TPR-054", cls: "tool-root", target: ".gitattributes", source: ".gitattributes" }),
   pathRow({ id: "TPR-055", cls: "tool-root", target: ".editorconfig", source: ".editorconfig" }),
+  pathRow({ id: "TPR-056", cls: "tool-root", target: "SECURITY.md", source: "SECURITY.md" }),
   ...[0, 1, 2, 3, 4, 5, 6].map((n) =>
     layerRow({
       id: `TPR-06${n}`,
@@ -336,7 +338,6 @@ export const TRANSITIONAL_PLACEMENT_ROWS: readonly TransitionalPlacementRow[] = 
     reason: "O-07",
   }),
   trn({ id: "TRN-015", path: "docs/design/harness/L10-ux/", reason: "O-08" }),
-  trn({ id: "TRN-016", path: "docs/process/", reason: "O-09" }),
   trn({ id: "TRN-017", path: "docs/memory/", reason: "O-10" }),
   trn({ id: "TRN-018", path: "docs/handover/", reason: "O-10" }),
   trn({ id: "TRN-019", path: "docs/migration/", reason: "O-10" }),
@@ -353,4 +354,5 @@ export const TRANSITIONAL_PLACEMENT_ROWS: readonly TransitionalPlacementRow[] = 
   trn({ id: "TRN-030", path: ".node-version", reason: "O-12: TPR-014 は本番に入れない" }),
   trn({ id: "TRN-031", path: ".jscpd.json", reason: "O-13" }),
   trn({ id: "TRN-032", path: "ut-tdd.project.json", reason: "O-13" }),
+  trn({ id: "TRN-033", path: "ut-tdd.product.json", reason: "O-13" }),
 ]);

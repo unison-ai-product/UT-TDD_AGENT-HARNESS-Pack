@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,6 +15,7 @@ import {
   evaluateStaticGate,
   readCoverageSummary,
 } from "../src/gate/static.ts";
+import { logicalName } from "../src/shared/logical-scan.ts";
 import type { PairDoc } from "../src/vmodel/lint.ts";
 import { createTraceGateFixture, G1_G3_REQUIRED_DOC_CASES } from "./support/g1-g3-trace-fixture.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
@@ -106,7 +108,7 @@ const HARNESS_GATE_BASELINE = [
     gate: "G8",
     ok: true,
     messages: [
-      "g8-integration-workflow - OK (it_cases=137, manifests=2, selected_it=14, mandatory_it=14)",
+      "g8-integration-workflow - OK (it_cases=136, manifests=2, selected_it=14, mandatory_it=14)",
     ],
   },
   {
@@ -235,6 +237,25 @@ const doc = (
 ): PairDoc => ({ path, layer, pairArtifact, status });
 
 describe("static gates", () => {
+  it("rejects hMoveCheck outside G8/G9/G10", () => {
+    const moveTablePath =
+      "docs/governance/candidates/v4-roadmap/migration/issue2234-move-table-production-r2.json";
+    const moveTableBytes = readFileSync(moveTablePath);
+    const result = evaluateStaticGate({
+      gate: "G2",
+      hMoveCheck: {
+        t0Commit: "a".repeat(40),
+        moveTableDigest: `sha256:${createHash("sha256").update(moveTableBytes).digest("hex")}`,
+        hMoveTreeDigest: "c".repeat(40),
+        contractPath: "dev/docs/process/vmodel-contract.yaml",
+        sourceBytes: new TextEncoder().encode("schema_version: 1\n"),
+      },
+      hMoveContext: { repoRoot: process.cwd(), moveTablePath, moveTableBytes },
+    });
+    expect(result.passed).toBe(false);
+    expect(result.messages.join("\n")).toContain("hMoveCheck is only valid for G8, G9, or G10");
+  });
+
   it("wires G1 to deterministic pair + trace lint", () => {
     const result = evaluateStaticGate({ gate: "G1", repoRoot: process.cwd() });
     expect(result.applicable).toBe(true);
@@ -264,13 +285,13 @@ describe("static gates", () => {
         const result = evaluateStaticGate({ gate, repoRoot: root });
         const messages = result.messages.join("\n");
         expect(result.applicable).toBe(true);
-        expect(messages).toContain(gate.toLowerCase() + "-pair - OK");
+        expect(messages).toContain(`${gate.toLowerCase()}-pair - OK`);
         if (omitted === undefined) {
           expect(result.passed).toBe(true);
           expect(messages).toContain(traceMessage);
         } else {
           expect(result.passed).toBe(false);
-          expect(messages).toContain("required doc not created: " + missingPath);
+          expect(messages).toContain(`required doc not created: ${logicalName(missingPath)}`);
         }
       } finally {
         removeTestTree(root);
@@ -395,7 +416,7 @@ describe("static gates", () => {
 
   it("keeps gate command docs aligned with static gate implementation", () => {
     const functionDoc = readFileSync(
-      join(process.cwd(), "docs", "design", "harness", "L4-basic-design", "function.md"),
+      join(process.cwd(), "dev", "docs", "design", "harness", "L4-basic-design", "function.md"),
       "utf8",
     );
     const gateRow = functionDoc

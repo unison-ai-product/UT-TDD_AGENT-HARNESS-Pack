@@ -10,6 +10,10 @@ const DOLLAR = "$";
 const CANCEL_EXPR = `${DOLLAR}{{ github.ref != 'refs/heads/main' }}`;
 const GROUP_EXPR = `${DOLLAR}{{ github.workflow }}-${DOLLAR}{{ github.head_ref || github.ref }}`;
 const PR_EVENTS = ["pull_request", "pull_request_target"];
+// merge-hold.yml は status を書く job を PR ごとに直列化する (L6 merge-readiness-required-check §7、I12)。
+// 取り消すと同じ PR のラベルの event が落ちるので、workflow 単位の cancel 規則の代わりに
+// 下の専用の検査 (workflow 単位の定数 group、cancel-in-progress: false) を適用する。
+const SERIALIZED_STATUS_WRITERS = ["merge-hold.yml"];
 
 function listWorkflowFiles(): string[] {
   return execFileSync("git", ["ls-tree", "--name-only", "HEAD", "--", WORKFLOWS_PREFIX], {
@@ -69,8 +73,10 @@ describe("CI workflow concurrency (superseded run の取り消し)", () => {
   });
 
   const files = listWorkflowFiles();
-  const prTriggered = files.filter((f) =>
-    isPrTriggered((parseYaml(readWorkflow(f)) as Workflow).on),
+  const prTriggered = files.filter(
+    (f) =>
+      !SERIALIZED_STATUS_WRITERS.includes(f) &&
+      isPrTriggered((parseYaml(readWorkflow(f)) as Workflow).on),
   );
 
   it("pull_request で起動する workflow が少なくとも 1 件ある", () => {
@@ -80,5 +86,17 @@ describe("CI workflow concurrency (superseded run の取り消し)", () => {
   it.each(prTriggered)("%s は main を取り消さない concurrency を持つ", (file) => {
     const wf = parseYaml(readWorkflow(file)) as Workflow;
     expect(hasSafeConcurrency(wf)).toBe(true);
+  });
+});
+
+describe("状態を書く workflow の直列化 (merge-hold)", () => {
+  it.each(
+    SERIALIZED_STATUS_WRITERS,
+  )("%s は定数 group で cancel しない workflow 単位の concurrency を持つ", (file) => {
+    const wf = parseYaml(readWorkflow(file)) as Workflow & {
+      jobs: Record<string, { concurrency?: unknown }>;
+    };
+    expect(wf.concurrency).toEqual({ group: "merge-hold", "cancel-in-progress": false });
+    for (const job of Object.values(wf.jobs)) expect(job.concurrency).toBeUndefined();
   });
 });

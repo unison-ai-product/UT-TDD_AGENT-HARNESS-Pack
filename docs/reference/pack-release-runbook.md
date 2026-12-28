@@ -1,15 +1,14 @@
 # Pack 公開手順書 (運用者向け)
 
 新しい PC・新しい担当でも、同じ Pack を作って公開し、受入まで進めるための手順書です。
-設計の契約は `docs/design/harness/L6-function-design/pack-build-inputs.md` (ビルド入力) と
-`docs/design/harness/L6-function-design/privacy-scan.md` (denylist)、`pack-exec-mode.md` (実行 bit) にあります。
+設計の契約は `dev/docs/design/harness/L6-function-design/pack-build-inputs.md` (ビルド入力) と
+`dev/docs/design/harness/L6-function-design/privacy-scan.md` (denylist)、`pack-exec-mode.md` (実行 bit) にあります。
 
 **自動化の状態**: 各手順に印を付けています。
 
 - [自動] いまの main で実装済みのコマンドです。
 - [手動] 人が行う手順です。恒久的に人が行います。
-- [未自動 #1882] 本書の契約 (`pack-build-inputs.md`) が Green になるまで、人が補っている手順です。Green 後はコマンドが検査します。
-- [未自動] #1882 の範囲外で、人が行っている手順です。
+- [未自動] 人が行っている手順です。
 
 > 注意: 新しい PC で再現できることは必達条件です。本書だけで手順が足りなければ、手順書の不備として #1882 に報告してください。
 
@@ -57,35 +56,35 @@ denylist は、公開 repo に書けない語 (私有の repo 名、個人名、
 
 ## 3. Pack に反映する (`sync-pack`)
 
-[自動] artifact の copy と scan。[未自動 #1882] ビルド入力の copy と検査。
+[自動] artifact とビルド入力の copy と scan。
 
 ```bash
 node src/cli.ts distribution sync-pack --repo-dir <Pack の checkout> --tag <v0.2.0-canary.N> --prune-local --json
 ```
 
 - 成功は exit 0 です。JSON の `privacyScan` / `secretScan` の該当が 0 件であることを確かめます (一致した文字列は出ません)。
-- **ビルド入力** (`node-toolchain-provenance.json`、`tsconfig.node.json`、`vmodel-document-catalog.md`、`docs/templates/vmodel/*.md`) は、現在は `sync-pack` が扱いません。
-  `--prune-local` は、これらを消します (canary.8 の ENOENT の原因)。#1882 が Green になるまで、次を人が行います。
-  - 固定した SHA の tracked file から、ビルド入力を同じ相対 path で Pack の checkout に **bytes を変えずに**コピーする。
-  - 件数を、固定した SHA の `git ls-tree` の結果と照合する (canary.7 と canary.8 は 52 件)。
-  - 内容にも privacy-scan (denylist) を掛ける (Pack の checkout に対して別途実行する)。
-  Green 後は、`sync-pack` が copy し、足りなければ書き出しの前に理由コード付きで止まります。
-- 実行 bit は `pack-exec-mode.md` の契約どおり、`git add` の後に `git update-index --chmod=+x -- <path>` が必要です (`scripts/ut-tdd`、`scripts/git-hooks/pre-push`)。
-  `sync-pack` の出力 `nextCommands` を確認します (自動化は未実装の場合があります)。
+- **ビルド入力** (`node-toolchain-provenance.json`、`tsconfig.node.json`、`vmodel-document-catalog.md`、`docs/templates/vmodel/*.md`) も `sync-pack` が copy します。足りなければ、書き出しの前に理由コード付きで止まります。JSON の `pack.buildInputs` が `ok: true` で、件数が §4.1 の一覧と同じことを確かめます (0.3.0-canary.1 の予行では 52 件)。
+- 実行 bit は `pack-exec-mode.md` の契約どおり、`git add` の後に `git update-index --chmod=+x -- <path>` が必要です。
+  対象は、source の clone で `git ls-tree -r HEAD | grep '^100755'` と打つと出る file のうち、`dev/` で始まるものです。`scripts/git-hooks/` で始まるものは source の互換の入口なので、数えません。
+  Pack の checkout で打つので、path は Pack での名前 (先頭の `dev/` を外した名前) です。0.3.0-canary.1 では次の 3 件です。`nextCommands` にはまだ出ないので、手で打ちます。
+  ```bash
+  git update-index --chmod=+x -- scripts/ut-tdd scripts/git-hooks/pre-push scripts/git-hooks/commit-msg
+  ```
 
 ## 4. Pack の PR (C1 / C2)
 
 [手動] `sync-pack` は `git add` / `commit` / `push` を実行しません。
 
-1. Pack で作業 branch を切り、`sync-pack` の `nextCommands` の `git add` を実行して、**C1** を作ります。
+1. Pack で作業 branch を切り、`sync-pack` の JSON の `pack.nextCommands` から `git ... add` と `git ... rm` の行だけを実行して、**C1** を作ります。
+   末尾の `commit` (`Source-Commit` が付かない) と `push origin main` (PR を通らずに Pack の `main` を書き換える) は実行しません。
    commit message の末尾に、固定した source の SHA を `Source-Commit: <40 桁の SHA>` の trailer として書きます。
 2. **C2** は、C1 の上に `release/` だけを変える commit です (`release/manifest.yaml`、release の control manifest)。
    `package` は、C2 が `release/` の外を変えていると `consumer_runtime_release_diff_outside_release` で止まります。
-   C2 は、#1885 のサブコマンドで作ります (契約は `docs/design/harness/L6-function-design/pack-c2-manifest.md`)。Pack の checkout を cwd にして、次の 1 行を実行し、`release/manifest.yaml` だけを commit します。
+   C2 は、#1885 のサブコマンドで作ります (契約は `dev/docs/design/harness/L6-function-design/pack-c2-manifest.md`)。Pack の checkout を cwd にして、次の 1 行を実行し、`release/manifest.yaml` だけを commit します。
    ```bash
    node <source の clone の絶対 path>/src/cli.ts distribution c2-manifest --c1 <C1 の SHA> --tag <v0.2.0-canary.N> --previous <Pack main の SHA> --json
    ```
-   **#1885 が merge するまで、この手順は手順書だけでは再現できません。その間は公開しません。** tar の inventory を手で書かないでください。
+   tar の inventory を手で書かないでください。
 3. Pack に PR を出し、Pack の CI を green にします。Draft の間は公開しません。
 4. 公開に使う tag は C2 に付けます。tag は書き換えません (取り消せないため)。
 
@@ -111,7 +110,7 @@ echo "$SRC" | grep -Eq '^[0-9a-f]{40}$' || { echo "STOP: Source-Commit が読め
 git -C "$SRC_DIR" cat-file -e "$SRC^{commit}" || { echo "STOP: source commit が無い"; exit 1; }
 [ "$SRC" = "$(git -C "$SRC_DIR" rev-parse HEAD)" ] || { echo "STOP: source の HEAD が Source-Commit と違う"; exit 1; }
 
-# 3. ビルド入力の path の一覧を作る (Pack 側も source 側も同じ相対 path。pack-build-inputs.md §5)
+# 3. ビルド入力の「Pack での名前」と「source での path」の対応を作る (Pack は旧名を保つため、source の配置によって 2 つの path が違う。pack-build-inputs.md §5.2)
 node --input-type=module -e '
 import { execFileSync } from "node:child_process";
 import { pathToFileURL } from "node:url";
@@ -120,17 +119,17 @@ const { selectPackBuildInputs } = await import(pathToFileURL(dir + "/src/setup/p
 const tree = execFileSync("git", ["-C", dir, "ls-tree", "-r", "--name-only", sha], { encoding: "utf8" }).split("\n").filter(Boolean);
 const s = selectPackBuildInputs(tree);
 if (!s.ok) { console.error(JSON.stringify(s.reasons)); process.exit(1); }
-console.log(s.paths.join("\n"));
+console.log(s.mappings.map((m) => m.c1Name + "\t" + m.sourcePath).join("\n"));
 ' "$SRC_DIR" "$SRC" > "$WORK/build-inputs.txt" || { echo "STOP: 一覧が作れない"; exit 1; }
 wc -l < "$WORK/build-inputs.txt"   # 件数を控える
 
-# 4. path ごとに、C1 の blob の OID と source commit の blob の OID を比べ、全行を記録する
-while IFS= read -r p; do
-  p=${p%$'\r'}
+# 4. 対応ごとに、C1 の blob の OID と source commit の blob の OID を比べ、全行を記録する
+while IFS=$'\t' read -r p src_path; do
+  src_path=${src_path%$'\r'}
   c1_oid=$(git -C "$PACK_DIR" rev-parse "$C1:$p" 2>/dev/null) || c1_oid=MISSING
-  src_oid=$(git -C "$SRC_DIR" rev-parse "$SRC:$p" 2>/dev/null) || src_oid=MISSING
+  src_oid=$(git -C "$SRC_DIR" rev-parse "$SRC:$src_path" 2>/dev/null) || src_oid=MISSING
   if [ "$c1_oid" = MISSING ] || [ "$c1_oid" != "$src_oid" ]; then s=MISMATCH; else s=ok; fi
-  echo "$s $p $c1_oid $src_oid"
+  echo "$s $p $src_path $c1_oid $src_oid"
 done < "$WORK/build-inputs.txt" > "$WORK/build-input-oids.txt"
 if grep -q '^MISMATCH' "$WORK/build-input-oids.txt"; then echo "STOP"; grep '^MISMATCH' "$WORK/build-input-oids.txt"; else echo "OK"; fi
 ```
@@ -143,7 +142,7 @@ if grep -q '^MISMATCH' "$WORK/build-input-oids.txt"; then echo "STOP"; grep '^MI
 - `Source-Commit` の trailer が無い、または 40 桁でない。
 - `Source-Commit` の commit が source の checkout に無い、または source の HEAD と違う。
 - 一覧が作れない (`pack_build_input_*` の理由コードが出る)。
-- C1 に無い path が 1 件でもある (`MISSING`)。
+- C1 または source に無い path が 1 件でもある (`MISSING`)。
 - OID が 1 件でも一致しない (`MISMATCH`)。
 
 止めたときは、C1 を作り直します (ビルド入力を直接書き換えず、`sync-pack` の出力をそのまま `git add` します)。原因が分からなければ #1897 に報告します。
@@ -151,13 +150,13 @@ if grep -q '^MISMATCH' "$WORK/build-input-oids.txt"; then echo "STOP"; grep '^MI
 **証跡**: 次を公開 Issue のコメントに残します (件数は §7 の release note にも書きます)。
 - `Source-Commit` の SHA と C1 の SHA。
 - 一覧の件数。
-- path ごとの 2 つの OID の組 (`build-input-oids.txt` の全行) と、最後に `OK` と出たこと。
+- 対応ごとの 2 つの path と 2 つの OID の組 (`build-input-oids.txt` の全行) と、最後に `OK` と出たこと。
 
 この手順は、コマンドによる検査が入るまでの暫定です。入ったら本節の「[未自動 #1897]」を取り除き、コマンドの使い方に置き換えます。
 
 ## 5. asset を作る (`package`)
 
-[自動] 5 asset の生成。[未自動 #1882] ビルド入力の欠落の検査 (Green 後は理由コードで止まります)。
+[自動] 5 asset の生成と、ビルド入力の欠落の検査 (理由コードで止まります)。
 
 Pack の checkout を clean にし、**空の出力先**を指定します。依存は source の clone にだけ入っているので、**cwd を Pack の checkout に置き、source の CLI を絶対 path で呼びます** (Pack の checkout には `node_modules` がありません)。
 
@@ -182,9 +181,17 @@ node <source の clone の絶対 path>/src/cli.ts distribution package --tag <v0
    - [未自動] path に依らない byte 同一は保証しません。別 Issue で扱います。
 4. 結果 (SHA と 5 つの sha256) を、公開 Issue のコメントに残します。
 
+**過去の版を再現するときは、その版の `Source-Commit` の checkout にある CLI を使います。** 配布する file の一覧は版ごとに変わるため、今の main の CLI では `invalid_distribution_plan` や digest の不一致になります。公開物の破損を示すものではありません。
+
 ## 7. 公開する (prerelease)
 
-[手動] 公開は PO の承認後です (取り消せません)。
+[手動] 公開は PO の承認後です (取り消せません)。**次の順番を変えません** (#2428)。
+
+1. Pack PR を **merge commit** で合流します (squash / rebase は C2 を `main` に残さないので不可)。承認済みの C2 を head に固定します。
+   `gh pr merge <Pack PR 番号> --repo <Pack repo> --merge --match-head-commit <C2 の SHA>`
+2. C2 に付けた tag を push します。`git push origin <tag>`
+3. `pack-merge-gate` (下の 0) が exit 0 で終わることを確かめます。
+4. Release を作ります (下の 1)。
 
 ```bash
 node src/cli.ts distribution release-plan --tag <v0.2.0-canary.N> --json   # 手順の確認だけ。実行はしない
@@ -215,5 +222,4 @@ canary.10 以降の版へは、本書の標準手順として **main root でそ
 
 ## 10. 手順の更新
 
-#1882 が Green になったら、§3 と §5 の「[未自動 #1882]」を取り除き、手作業の手順を削除します。
 再現の実測 (新しい clone と空の作業 directory で、本書だけを見て asset を作り、sha256 が独立検証と一致すること) の結果を #1882 に記録するまで、本書は draft です。

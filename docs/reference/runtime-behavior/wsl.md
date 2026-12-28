@@ -2,7 +2,7 @@
 
 ### (未確認) automount を無効にした distro では、VS Code Remote-WSL が `wslServer.sh: not found` で起動しない
 
-- 事実: Remote-WSL 拡張は、distro から Windows 側の `vscode-remote-wsl\...\vscode-server-stable-linux-x64.tar.gz` と `/scripts/wslServer.sh` を読む前提で動く。automount を無効にした専用 distro では、`Failed to translate` と `wslServer.sh: not found` で VS Code Server が起動しない。
+- 事実: Remote-WSL 拡張は、distro から Windows 側の `vscode-remote-wsl\...\vscode-server-stable-linux-x64.tar.gz` と、WSL 拡張機能のスクリプト置き場にある `wslServer.sh` を読む前提で動く。automount を無効にした専用 distro では、`Failed to translate` と `wslServer.sh: not found` で VS Code Server が起動しない。
 - 対象バージョン: Remote-WSL 拡張 v0.104.3
 - 確認日: 2026-10-07
 - 確認方法: 専用 distro `ut-canary5-at003-linux` (`/etc/wsl.conf` で automount / interop / appendWindowsPath を無効) への接続試行。 対象版と実行コマンドの両方が記録されていない (コード閲覧・観測・transcript のみ、または版が未確認) ため、項目全体を未確認として扱う。再現して記録するまで、実測の事実として扱わない。

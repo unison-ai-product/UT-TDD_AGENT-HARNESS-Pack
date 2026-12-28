@@ -8,7 +8,9 @@
  * の binding 入力にできない。ここは RFC 8785 (JSON Canonicalization Scheme) の
  * UTF-16 code unit 順 + SHA-256 lowerhex 全 64 桁に固定する。
  */
+
 import { createHash } from "node:crypto";
+import type { ReviewFamily } from "../shared/review-family.ts";
 
 /** canonicalize が受理する値。undefined / 非有限数 / 非安全整数は受理しない。 */
 export type CanonicalValue =
@@ -88,7 +90,7 @@ export interface ReviewRequestIdentity {
   readonly memoryId: string;
   readonly pr: number;
   readonly exactHead: string;
-  readonly authorFamily: "claude" | "codex";
+  readonly authorFamily: ReviewFamily;
 }
 
 export type ReviewRevisionOutcome =

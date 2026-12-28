@@ -159,7 +159,10 @@ describe("session-log event lifecycle (U-SLOG)", () => {
 
   it("U-SLOG-014: summarize は PowerShell を Bash と同様に verb 分類し、引数を残さない", () => {
     expect(
-      summarize({ tool_name: "PowerShell", tool_input: { command: "bun x vitest run tests/x" } }),
+      summarize({
+        tool_name: "PowerShell",
+        tool_input: { command: "bun x vitest run dev/tests/x" },
+      }),
     ).toBe("PowerShell (vitest)");
     expect(
       summarize({
@@ -219,7 +222,7 @@ describe("session-log event lifecycle (U-SLOG)", () => {
   // PLAN-RECOVERY-05 item 2: Bash の検証 verb を target に分類して残す (引数は残さない)。
   it("U-SLOG-007: summarize classifies Bash into a verb token; unclassified stays (bash)", () => {
     expect(
-      summarize({ tool_name: "Bash", tool_input: { command: "bun run vitest run tests/x" } }),
+      summarize({ tool_name: "Bash", tool_input: { command: "bun run vitest run dev/tests/x" } }),
     ).toBe("Bash (vitest)");
     expect(summarize({ tool_name: "Bash", tool_input: { command: "bun run typecheck" } })).toBe(
       "Bash (tsc)",
@@ -257,7 +260,7 @@ describe("session-log event lifecycle (U-SLOG)", () => {
       {
         session_id: "s1",
         tool_name: "Bash",
-        tool_input: { command: "bun run vitest run tests/secret.ts" },
+        tool_input: { command: "bun run vitest run dev/tests/secret.ts" },
       },
       deps,
     );

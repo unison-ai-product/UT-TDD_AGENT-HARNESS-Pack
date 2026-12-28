@@ -4,7 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { listTreeFiles, readBlobs } from "../src/restructure/git-tree.ts";
-import { candidatesForLine } from "../src/restructure/reference-candidates.ts";
+import {
+  candidatesForLine,
+  prepareCandidateFinder,
+} from "../src/restructure/reference-candidates.ts";
 import { scanReferences } from "../src/restructure/reference-scan.ts";
 
 import { headSnapshotRoot } from "./support/workspace-roots.ts";
@@ -51,7 +54,7 @@ function createFixtureRepo(): {
   git(repo, "init", "-q");
   git(repo, "config", "core.autocrlf", "false");
   const fixture = JSON.parse(
-    readFileSync(join(snapshotRoot, "tests/fixtures/restructure-path-impact.json"), "utf8"),
+    readFileSync(join(snapshotRoot, "dev/tests/fixtures/restructure-path-impact.json"), "utf8"),
   ) as {
     moves: { from: string; to: string; kind: "dir" }[];
     files: Record<string, string>;
@@ -87,7 +90,7 @@ describe("read-only Git tree path scanner", () => {
     const scan = scanReferences({ repo, baseCommit: commit, moves });
 
     expect(scan.base_commit).toBe(commit);
-    expect(scan.summary.path).toBe(8);
+    expect(scan.summary.path).toBe(9);
     expect(scan.summary.relative).toBe(2);
     expect(
       scan.hits.filter((hit) => hit.kind === "relative").map((hit) => hit.resolvedPath),
@@ -104,7 +107,7 @@ describe("read-only Git tree path scanner", () => {
       "docs/archive/old.md",
       "docs/archive/path-link",
     ]);
-    expect(scan.summary.excluded_pinned).toBe(1);
+    expect(scan.summary.excluded_pinned).toBe(0);
     expect(scan.summary.excluded_foreign_repo).toBe(1);
     expect(scan.summary.blocked_binary).toBe(2);
     expect(scan.summary.blocked_link).toBe(1);
@@ -120,20 +123,22 @@ describe("read-only Git tree path scanner", () => {
       ),
     ).toBe(false);
     const sameLine = scan.hits.filter((hit) => hit.file === "docs/reference.md" && hit.line === 2);
-    expect(sameLine.map((hit) => hit.kind)).toContain("excluded_pinned");
     expect(sameLine.map((hit) => hit.kind)).toContain("path");
+    expect(sameLine.filter((hit) => hit.kind === "path")).toHaveLength(2);
     const spans = scan.hits.map((hit) => `${hit.file}:${hit.offset}:${hit.end}`);
     expect(new Set(spans).size).toBe(spans.length);
     expect(
       scan.fileSummaries.find((file) => file.file === "docs/archive/old.bin")?.disposition,
     ).toBe("excluded");
 
+    const entriesByPath = new Map(listTreeFiles(repo, commit).map((entry) => [entry.path, entry]));
+    const blobsByOid = readBlobs(repo, [...entriesByPath.values()]);
     for (const hit of scan.hits) {
       expect(hit.end).toBeGreaterThan(hit.offset);
       if (hit.line > 0) {
-        const entry = listTreeFiles(repo, commit).find((candidate) => candidate.path === hit.file);
+        const entry = entriesByPath.get(hit.file);
         expect(entry).toBeDefined();
-        const content = readBlobs(repo, [entry as NonNullable<typeof entry>]).get(entry?.oid ?? "");
+        const content = entry ? blobsByOid.get(entry.oid) : undefined;
         expect(content?.subarray(hit.offset, hit.end).toString("utf8")).toBe(hit.text);
       }
     }
@@ -169,7 +174,7 @@ describe("read-only Git tree path scanner", () => {
     const result = spawnSync(
       process.execPath,
       [
-        join(snapshotRoot, "scripts/measure-path-impact.mjs"),
+        join(snapshotRoot, "dev/scripts/measure-path-impact.mjs"),
         "--metrics-only",
         "--base-commit",
         commit,
@@ -213,7 +218,7 @@ describe("read-only Git tree path scanner", () => {
     const result = spawnSync(
       process.execPath,
       [
-        join(snapshotRoot, "scripts/measure-path-impact.mjs"),
+        join(snapshotRoot, "dev/scripts/measure-path-impact.mjs"),
         "--base-commit",
         baseCommit,
         "--move-table",
@@ -251,8 +256,13 @@ describe("segment_split は区切りを持つ移動元だけに適用する (L6 
     to: "product/templates/prompts",
     kind: "dir" as const,
   };
+  const archivePlansMove = {
+    from: "docs/archive/plans",
+    to: "dev/docs/archive/plans",
+    kind: "dir" as const,
+  };
   const index = {
-    moves: [dirMove, deepMove],
+    moves: [dirMove, deepMove, archivePlansMove],
     files: new Set<string>(),
     dirs: new Set<string>(),
   };
@@ -275,5 +285,231 @@ describe("segment_split は区切りを持つ移動元だけに適用する (L6 
     ]) {
       expect(kinds(line)).toEqual(["segment_split"]);
     }
+  });
+
+  it("事前計算した finder は旧HEADの候補 oracle と一致し、旧APIとも同じ順序を保つ", () => {
+    const files = new Set(["docs/templates/prompts/index.md"]);
+    const dirs = new Set(["docs", "docs/templates", "docs/templates/prompts"]);
+    const prepared = prepareCandidateFinder(index.moves);
+    const lines = [
+      String.raw`"docs\/templates\/prompts"`,
+      String.raw`"docs\\templates\\prompts"`,
+      `join(repoRoot, "docs", "templates", "prompts")`,
+      `join(root, "docs", "archive", "plans")`,
+      "see docs/templates/prompts. and docs/templates/prompts",
+      "The contests text has no path segment hit.",
+      'join(repoRoot "docs" "templates" "prompts")',
+      '"docs/templates/prompts"',
+    ];
+
+    const project = (candidates: ReturnType<typeof candidatesForLine>) =>
+      candidates.map(({ start, end, move, kind, text }) => ({
+        start,
+        end,
+        move: move.from,
+        kind,
+        text,
+      }));
+    const legacyExpected = [
+      [
+        {
+          start: 1,
+          end: 25,
+          move: "docs/templates/prompts",
+          kind: "segment_split",
+          text: "docs\\/templates\\/prompts",
+        },
+      ],
+      [
+        {
+          start: 1,
+          end: 25,
+          move: "docs/templates/prompts",
+          kind: "segment_split",
+          text: "docs\\\\templates\\\\prompts",
+        },
+      ],
+      [
+        {
+          start: 15,
+          end: 45,
+          move: "docs/templates/prompts",
+          kind: "segment_split",
+          text: '"docs", "templates", "prompts"',
+        },
+      ],
+      [
+        {
+          start: 11,
+          end: 37,
+          move: "docs/archive/plans",
+          kind: "segment_split",
+          text: '"docs", "archive", "plans"',
+        },
+      ],
+      [
+        {
+          start: 4,
+          end: 26,
+          move: "docs/templates/prompts",
+          kind: "path",
+          text: "docs/templates/prompts",
+        },
+        {
+          start: 32,
+          end: 54,
+          move: "docs/templates/prompts",
+          kind: "path",
+          text: "docs/templates/prompts",
+        },
+      ],
+      [],
+      [
+        {
+          start: 34,
+          end: 41,
+          move: "docs/templates/prompts",
+          kind: "tail_generic",
+          text: "prompts",
+        },
+      ],
+      [
+        {
+          start: 1,
+          end: 23,
+          move: "docs/templates/prompts",
+          kind: "path",
+          text: "docs/templates/prompts",
+        },
+      ],
+    ];
+
+    expect(lines.map((line) => project(prepared(line, "README.md", { files, dirs })))).toEqual(
+      legacyExpected,
+    );
+    for (const line of lines) {
+      expect(prepared(line, "README.md", { files, dirs })).toEqual(
+        candidatesForLine(line, "README.md", { ...index, files, dirs }),
+      );
+    }
+    const repeatedLine = `join(repoRoot, "docs", "templates", "prompts")`;
+    expect(prepared(repeatedLine, "README.md", { files, dirs })).toEqual(
+      candidatesForLine(repeatedLine, "README.md", { ...index, files, dirs }),
+    );
+    expect(prepared(repeatedLine, "consumer.ts", { files, dirs })).toEqual(
+      candidatesForLine(repeatedLine, "consumer.ts", { ...index, files, dirs }),
+    );
+    const cachedSegment = prepared(repeatedLine, "README.md", { files, dirs }).find(
+      (candidate) => candidate.kind === "segment_split",
+    );
+    expect(cachedSegment).toBeDefined();
+    if (!cachedSegment) throw new Error("expected the cached segment candidate");
+    cachedSegment.start = 0;
+    expect(prepared(repeatedLine, "README.md", { files, dirs })).toEqual(
+      candidatesForLine(repeatedLine, "README.md", { ...index, files, dirs }),
+    );
+  });
+
+  it("basename が無い行では path/tail loop を省き、旧APIの無条件走査は保つ", () => {
+    const reads = [0, 0];
+    const names = ["src/item[1].ts", "src/example?.md"];
+    const moves = names.map((from, index) => ({
+      get from() {
+        reads[index] = (reads[index] ?? 0) + 1;
+        return from;
+      },
+      to: `dev/${from}`,
+      kind: "file" as const,
+    }));
+    const prepared = prepareCandidateFinder(moves);
+    const line = "The item1.ts example is not a matching basename.";
+
+    reads.fill(0);
+    expect(prepared(line, "README.md", { files: new Set(), dirs: new Set() })).toEqual([]);
+    expect(reads).toEqual([1, 1]);
+
+    reads.fill(0);
+    expect(
+      candidatesForLine(line, "README.md", {
+        moves,
+        files: new Set(),
+        dirs: new Set(),
+      }),
+    ).toEqual([]);
+    expect(reads.every((count) => count > 1)).toBe(true);
+  });
+
+  it("basename を含まない拡張子省略の relative 候補は事前判定後も残す", () => {
+    const moves = [
+      { from: "src/modules/guide.ts", to: "dev/modules/guide.ts", kind: "file" as const },
+    ];
+    const index = {
+      moves,
+      files: new Set(["src/modules/guide.ts"]),
+      dirs: new Set(["src", "src/modules"]),
+    };
+    const line = 'import guide from "./modules/guide";';
+    const prepared = prepareCandidateFinder(moves);
+    const candidates = prepared(line, "src/consumer.ts", index);
+
+    expect(candidates).toEqual(candidatesForLine(line, "src/consumer.ts", index));
+    expect(candidates.map((candidate) => candidate.kind)).toEqual(["relative"]);
+    expect(line.includes("guide.ts")).toBe(false);
+  });
+
+  it("複数の正規表現チャンクでも後半 basename の候補を拾う", () => {
+    const moves = Array.from({ length: 64 }, (_, index) => {
+      const from = `src/${String(index).padStart(2, "0")}-${"segment".repeat(12)}.md`;
+      return { from, to: `dev/${from}`, kind: "file" as const };
+    });
+    const last = moves.at(-1);
+    if (!last) throw new Error("expected a basename fixture");
+    const basename = last.from.slice(last.from.lastIndexOf("/") + 1);
+    const prepared = prepareCandidateFinder(moves);
+
+    expect(prepared(basename, "README.md", { files: new Set(), dirs: new Set() })).toEqual([
+      {
+        start: 0,
+        end: basename.length,
+        move: last,
+        kind: "tail_distinctive",
+        text: basename,
+      },
+    ]);
+  });
+});
+
+describe("same-repository URL refs are pinned only at full SHA length (L6 §5 / L7 085, 089)", () => {
+  const move = {
+    from: "docs/templates/prompts",
+    to: "product/templates/prompts",
+    kind: "dir" as const,
+  };
+  const index = { moves: [move], files: new Set<string>(), dirs: new Set<string>() };
+  const url = (ref: string) =>
+    [
+      "https://github.com/unison-ai-product/UT-TDD_AGENT-HARNESS/blob",
+      ref,
+      "docs/templates/prompts/quickstart.md",
+    ].join("/");
+  const kinds = (line: string) =>
+    candidatesForLine(line, "README.md", index).map((hit) => hit.kind);
+
+  it.each(["main", "v1", "abc1234"])("treats mutable ref %s as a path occurrence", (ref) => {
+    expect(kinds(url(ref))).toEqual(["path"]);
+  });
+
+  it("treats a 40-character non-hex ref as mutable", () => {
+    expect(kinds(url("z".repeat(40)))).toEqual(["path"]);
+  });
+
+  it("excludes exactly a 40-hex SHA and keeps an adjacent bare occurrence", () => {
+    const line = `${url("0123456789abcdef0123456789abcdef01234567")}; docs/templates/prompts/quickstart.md`;
+    expect(kinds(line)).toEqual(["excluded_pinned", "path"]);
+  });
+
+  it("keeps a foreign repository excluded regardless of ref", () => {
+    const line = "https://github.com/example/other/blob/main/docs/templates/prompts/quickstart.md";
+    expect(kinds(line)).toEqual(["excluded_foreign_repo"]);
   });
 });

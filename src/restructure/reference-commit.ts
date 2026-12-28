@@ -1,6 +1,7 @@
-import { mkdtempSync, rmdirSync, rmSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { mkdtempSync, realpathSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { isAbsolute, join, relative } from "node:path";
 import { SystemGitCommandPort } from "../git/system-command.ts";
 
 export interface GitTreeEntry {
@@ -23,6 +24,14 @@ export type WriteGitTreeCommitResult =
 
 export type WriteGitBlobResult =
   | { ok: true; oid: string }
+  | { ok: false; reason: "git_object_write_failed" };
+export interface WriteGitBlobsInput {
+  repo: string;
+  blobs: readonly Buffer[];
+  tempRoot?: string;
+}
+export type WriteGitBlobsResult =
+  | { ok: true; oids: readonly string[] }
   | { ok: false; reason: "git_object_write_failed" };
 
 const OID = /^[0-9a-f]{40}$/;
@@ -68,6 +77,57 @@ function indexInfo(entries: readonly GitTreeEntry[], remove: boolean): Buffer {
 
 function uniqueEntries(entries: readonly GitTreeEntry[]): boolean {
   return new Set(entries.map((entry) => entry.path)).size === entries.length;
+}
+
+function within(parent: string, child: string): boolean {
+  const rel = relative(parent, child);
+  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+}
+
+function gitBlobOid(bytes: Buffer): string {
+  return createHash("sha1")
+    .update(Buffer.from(`blob ${bytes.length}\0`, "utf8"))
+    .update(bytes)
+    .digest("hex");
+}
+
+/** Store exact source bytes in one bounded hash-object process, preserving input/OID order. */
+export function writeGitBlobs(input: WriteGitBlobsInput): WriteGitBlobsResult {
+  if (input.blobs.length === 0) return { ok: true, oids: [] };
+  let directory: string | undefined;
+  try {
+    const repoRoot = realpathSync(input.repo);
+    directory = mkdtempSync(join(input.tempRoot ?? tmpdir(), "ut-tdd-reference-blobs-"));
+    const canonicalDirectory = realpathSync(directory);
+    if (within(repoRoot, canonicalDirectory) || /[\r\n]/.test(canonicalDirectory)) {
+      return { ok: false, reason: "git_object_write_failed" };
+    }
+    const paths = input.blobs.map((bytes, index) => {
+      const filePath = join(directory as string, String(index).padStart(8, "0"));
+      writeFileSync(filePath, bytes);
+      return filePath;
+    });
+    const stdin = Buffer.from(`${paths.join("\n")}\n`, "utf8");
+    const output = Buffer.from(
+      new SystemGitCommandPort(repoRoot).run(
+        ["-c", "core.splitIndex=false", "hash-object", "-w", "--no-filters", "--stdin-paths"],
+        { input: stdin, timeout: 120_000 },
+      ),
+    ).toString("ascii");
+    if (!output.endsWith("\n")) return { ok: false, reason: "git_object_write_failed" };
+    const oids = output.slice(0, -1).split(/\r?\n/);
+    if (oids.length !== input.blobs.length || !oids.every((oid) => OID.test(oid))) {
+      return { ok: false, reason: "git_object_write_failed" };
+    }
+    if (oids.some((oid, index) => oid !== gitBlobOid(input.blobs[index]))) {
+      return { ok: false, reason: "git_object_write_failed" };
+    }
+    return { ok: true, oids };
+  } catch {
+    return { ok: false, reason: "git_object_write_failed" };
+  } finally {
+    if (directory) rmSync(directory, { recursive: true, force: true });
+  }
 }
 
 /** Build an exact tree and one parented commit using a disposable Git index. */

@@ -1,6 +1,6 @@
-import { readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { readRegularFileSync } from "../shared/fs.ts";
+import { listLogicalRootFiles } from "../shared/logical-roots.ts";
 
 const ORACLE_ID = /(?<![A-Z0-9-])(?:U|IT|ST|P|M)-[A-Z0-9]+(?:-[A-Z0-9]+)*-[0-9]{2,3}(?![A-Z0-9-])/g;
 const TEST_CALLS = new Set(["describe", "it", "test"]);
@@ -213,27 +213,11 @@ function collectCitationSites(
   modifiers: ReadonlySet<string>,
 ): StaticTestLabelSite[] {
   const sites: StaticTestLabelSite[] = [];
-  const walk = (dir: string): void => {
-    let entries: string[];
-    try {
-      entries = readdirSync(dir);
-    } catch {
-      return;
-    }
-    for (const entry of entries) {
-      const full = join(dir, entry);
-      const file = entry.endsWith(".ts") ? readRegularFileSync(full) : undefined;
-      if (file?.kind === "file") {
-        const relativePath = full.slice(repoRoot.length + 1).replaceAll("\\", "/");
-        sites.push(
-          ...scanTestLabels(file.bytes.toString("utf8"), relativePath, { idPattern, modifiers }),
-        );
-      } else if (statSync(full).isDirectory()) {
-        walk(full);
-      }
-    }
-  };
-  walk(join(repoRoot, "tests"));
+  for (const path of listLogicalRootFiles(repoRoot, "tests", /\.ts$/)) {
+    const file = readRegularFileSync(join(repoRoot, path));
+    if (file.kind !== "file") continue;
+    sites.push(...scanTestLabels(file.bytes.toString("utf8"), path, { idPattern, modifiers }));
+  }
   return sites;
 }
 

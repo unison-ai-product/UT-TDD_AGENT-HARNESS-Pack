@@ -6,8 +6,8 @@ source_id: [ZIP-DOC-010]
 source_entries:
   - zip_entry: "vmodel-docgen-clean/templates/10_セキュリティ設計書.yaml"
     sha256: "sha256:dcd804a6cfff61103be2db4aca058cc0c5abbd73da157edcba22a0cdee884fa0"
-disposition_target: "docs/design/harness/L4-basic-design/security.md"
-pair_artifact: docs/test-design/harness/L7-release-consumer-dev-start-test-design.md
+disposition_target: "dev/docs/design/harness/L4-basic-design/security.md"
+pair_artifact: dev/docs/test-design/harness/L7-unit/L7-release-consumer-dev-start-test-design.md
 issue: <Issue 番号>
 ---
 

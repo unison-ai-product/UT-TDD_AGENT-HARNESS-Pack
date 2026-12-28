@@ -5,10 +5,10 @@ import {
   readWindowsShardSnapshot,
 } from "../src/github/windows-ci-shard-partition.ts";
 
-const alpha = "tests/alpha.test.ts";
-const beta = "tests/beta.test.ts";
-const gamma = "tests/gamma.test.ts";
-const skipped = "tests/skipped-file.test.ts";
+const alpha = "dev/tests/alpha.test.ts";
+const beta = "dev/tests/beta.test.ts";
+const gamma = "dev/tests/gamma.test.ts";
+const skipped = "dev/tests/skipped-file.test.ts";
 const expectedFiles = [alpha, beta, gamma, skipped];
 const selections = [
   { shard: "1/3", files: [alpha] },
@@ -28,7 +28,7 @@ describe("CANDIDATE-U-CISHARD-009: partition of selected Windows test files", ()
   });
 
   it("reports an extra test when a Windows exclusion is lost", () => {
-    const excluded = "tests/doctor.test.ts";
+    const excluded = "dev/tests/doctor.test.ts";
     const observed = [
       { shard: "1/3", files: [alpha, excluded] },
       { shard: "2/3", files: [beta] },
@@ -86,10 +86,10 @@ describe("CANDIDATE-U-CISHARD-009: partition of selected Windows test files", ()
 describe("Windows CI partition evidence inputs", () => {
   const source = "a".repeat(40);
   const log = [
-    "2026-11-19T09:00:00.111Z  ↓ tests/earlier.test.ts (1 test | 1 skipped)",
+    "2026-11-19T09:00:00.111Z  ↓ dev/tests/earlier.test.ts (1 test | 1 skipped)",
     `2026-11-19T09:00:01.123Z snapshot source: git commit ${source}`,
-    "2026-11-19T09:00:02.456Z  \x1b[32m✓\x1b[0m tests\\alpha.test.ts (1 test) 10ms",
-    "2026-11-19T09:00:03.789Z  ↓ tests/skipped-file.test.ts (2 tests | 2 skipped)",
+    "2026-11-19T09:00:02.456Z  \x1b[32m✓\x1b[0m dev/tests\\alpha.test.ts (1 test) 10ms",
+    "2026-11-19T09:00:03.789Z  ↓ dev/tests/skipped-file.test.ts (2 tests | 2 skipped)",
     "2026-11-19T09:00:04.111Z  Test Files  1 passed | 1 skipped (2)",
     "2026-11-19T09:00:05.222Z  Test Files  1 passed (1)",
   ].join("\n");
@@ -107,7 +107,7 @@ describe("Windows CI partition evidence inputs", () => {
       "snapshot source",
     );
     expect(() =>
-      readWindowsShardSnapshot(log.replace("↓ tests/skipped-file.test.ts", "hidden"), bounds),
+      readWindowsShardSnapshot(log.replace("↓ dev/tests/skipped-file.test.ts", "hidden"), bounds),
     ).toThrow("Test Files total");
     expect(() =>
       readWindowsShardSnapshot(log.replace("09:00:05.222", "09:00:04.222"), bounds),
@@ -115,10 +115,10 @@ describe("Windows CI partition evidence inputs", () => {
   });
 
   it("derives expectations from tracked tests, fast exclusions and explicit CLI files", () => {
-    const runner = "node scripts/run-vitest-snapshot.ts";
+    const runner = "node dev/scripts/run-vitest-snapshot.ts";
     expect(
       expectedWindowsShardFiles(
-        [gamma, beta, alpha, "tests/helper.ts"],
+        [gamma, beta, alpha, "dev/tests/helper.ts"],
         `${runner} --exclude ${gamma} --exclude ${beta}`,
         `${runner} ${beta}`,
       ),

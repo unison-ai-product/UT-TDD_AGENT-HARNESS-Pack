@@ -1,7 +1,9 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { parse as parseYaml } from "yaml";
+import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
 import { upsertSearchReference } from "../search/index.ts";
+import { placedRootDir } from "../shared/design-root.ts";
 import { resolveSkillFiles } from "../shared/embedded-skills.ts";
 import type { HarnessDb } from "../state-db/index.ts";
 import { upsertRow } from "../state-db/index.ts";
@@ -56,6 +58,13 @@ interface AssetSource {
 const DEFAULT_SKILL_ROOTS = ["skills", "docs/skills"] as const;
 
 function defaultSkillRoot(repoRoot: string): string {
+  const placedSkillsRoot = isHarnessSourceCheckout(repoRoot) ? placedRootDir("skills") : null;
+  const placedSkillsAreResolved =
+    placedSkillsRoot !== null &&
+    resolveSkillFiles(repoRoot).some((entry) =>
+      normalizeRel(relative(repoRoot, entry.absolutePath)).startsWith(`${placedSkillsRoot}/`),
+    );
+  if (placedSkillsRoot !== null && placedSkillsAreResolved) return placedSkillsRoot;
   return DEFAULT_SKILL_ROOTS.find((root) => existsSync(join(repoRoot, root))) ?? "docs/skills";
 }
 

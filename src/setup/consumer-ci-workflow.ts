@@ -1,4 +1,4 @@
-/** Built-in fallback for the source template at docs/templates/github/common/harness-check.yml. */
+/** Built-in fallback for the source template at product/parts/templates/github/common/harness-check.yml. */
 export const CONSUMER_CI_WORKFLOW = String.raw`
 name: harness-check
 env:

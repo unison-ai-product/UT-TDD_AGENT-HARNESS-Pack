@@ -2,6 +2,11 @@ import { Buffer } from "node:buffer";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import {
+  PinnedNodeDependencyError,
+  writePinnedNodeDependencyBootstrap,
+} from "../restructure/pinned-node-dependency-bootstrap.ts";
+import { dualRootDirs } from "../shared/dual-root-docs.ts";
 import { movesBaseCommit, readBlob, readTree } from "./design-protection-restructure-inputs.ts";
 import type { RestructureCodemodPort } from "./design-protection-restructure-move.ts";
 import { decodeUtf8, type GitCommandPort, SystemGitCommandPort } from "./git-diff.ts";
@@ -10,7 +15,16 @@ import { runRestructureCodemodNode } from "./restructure-codemod-node.ts";
 export function createSystemCodemodPort(git: GitCommandPort): RestructureCodemodPort {
   const repoRoot = decodeUtf8(git.run(["rev-parse", "--show-toplevel"])).trim();
   return {
-    buildExpectedTree: (request) => runIsolatedCodemod(git, repoRoot, request),
+    buildExpectedTree: (request) => runIsolatedCodemod({ git, repoRoot, request }),
+  };
+}
+
+/** This port is only for a disposable tree-hash verifier checkout. */
+export function createTreeHashVerifierCodemodPort(git: GitCommandPort): RestructureCodemodPort {
+  const repoRoot = decodeUtf8(git.run(["rev-parse", "--show-toplevel"])).trim();
+  return {
+    buildExpectedTree: (request) =>
+      runIsolatedCodemod({ git, repoRoot, request, transferTreesToVerifier: true }),
   };
 }
 
@@ -20,6 +34,18 @@ const OVERLAY_PATHS = [
   "src/github/design-protection.ts",
 ] as const;
 
+/**
+ * pin の入口は移動前の tree の path で、gate は移動 PR の merge 結果 (移動後の code) で動く。
+ * 再編の変換で定数が片方の配置だけになると、正しい pin を拒む。どちらの配置の名前でも同じ判定にする。
+ */
+export function codemodEntryKind(path: string): "internal" | "other" | "rejected" {
+  const root = dualRootDirs("scripts").find((dir) => path.startsWith(`${dir}/`));
+  if (root === undefined) return "rejected";
+  const name = path.slice(root.length + 1);
+  if (name === "codemod-restructure.mjs") return "rejected";
+  return name === "codemod-restructure-internal.mjs" ? "internal" : "other";
+}
+
 interface TempGitCommand {
   repo: string;
   args: readonly string[];
@@ -28,11 +54,17 @@ interface TempGitCommand {
   input?: Buffer;
 }
 
-function runIsolatedCodemod(
-  git: GitCommandPort,
-  repoRoot: string,
-  request: Parameters<RestructureCodemodPort["buildExpectedTree"]>[0],
-): ReturnType<RestructureCodemodPort["buildExpectedTree"]> {
+function runIsolatedCodemod({
+  git,
+  repoRoot,
+  request,
+  transferTreesToVerifier = false,
+}: {
+  git: GitCommandPort;
+  repoRoot: string;
+  request: Parameters<RestructureCodemodPort["buildExpectedTree"]>[0];
+  transferTreesToVerifier?: boolean;
+}): ReturnType<RestructureCodemodPort["buildExpectedTree"]> {
   const tempRoot = mkdtempSync(join(tmpdir(), "ut-tdd-dprot-restructure-"));
   const repo = join(tempRoot, "repo");
   const reportFile = join(tempRoot, "codemod-report.json");
@@ -59,19 +91,75 @@ function runIsolatedCodemod(
       env,
     });
     if (!effectiveTreeOid) return fail(1, "could not write effective tree");
-    return invokeInternalEntry({
+    const dependencyBootstrap =
+      codemodEntryKind(request.codemodEntryPath) === "internal"
+        ? writePinnedNodeDependencyBootstrap({
+            path: join(tempRoot, "pinned-node-dependencies.mjs"),
+            lockfilePath: join(repo, "package-lock.json"),
+          })
+        : [];
+    const generated = invokeInternalEntry({
       repo,
       reportFile,
       baseCommit: inputs.baseCommit,
       request,
       effectiveTreeOid,
+      dependencyBootstrap,
       env,
     });
+    if (transferTreesToVerifier && generated.ok) {
+      if (!generated.effectiveTreeOid)
+        return fail(1, "codemod did not return the effective tree oid");
+      importVerifierTrees({
+        repoRoot,
+        repo,
+        trustedBase: request.codemodCommit,
+        treeOids: [generated.treeOid, generated.effectiveTreeOid],
+        env,
+      });
+    }
+    return generated;
   } catch (error) {
+    if (error instanceof PinnedNodeDependencyError)
+      return fail(
+        2,
+        `codemod dependency resolution stopped before execution: ${errorMessage(error)}`,
+      );
     return fail(1, errorMessage(error));
   } finally {
     rmSync(tempRoot, { recursive: true, force: true });
   }
+}
+
+function importVerifierTrees({
+  repoRoot,
+  repo,
+  trustedBase,
+  treeOids,
+  env,
+}: {
+  repoRoot: string;
+  repo: string;
+  trustedBase: string;
+  treeOids: readonly [string, string];
+  env: NodeJS.ProcessEnv;
+}): void {
+  if (!/^[0-9a-f]{40}$/.test(trustedBase) || treeOids.some((oid) => !/^[0-9a-f]{40}$/.test(oid)))
+    throw new Error("invalid object id for verifier tree transfer");
+  const revisionInput = Buffer.from(`${treeOids[0]}\n${treeOids[1]}\n^${trustedBase}\n`, "ascii");
+  const pack = runTempGit({
+    repo,
+    args: ["pack-objects", "--stdout", "--revs"],
+    env,
+    timeout: 60_000,
+    input: revisionInput,
+  });
+  if (pack.length === 0) throw new Error("git pack-objects returned an empty pack");
+  new SystemGitCommandPort(repoRoot).run(["index-pack", "--stdin"], {
+    env,
+    input: pack,
+    timeout: 60_000,
+  });
 }
 
 function validOverlayRequest(
@@ -132,11 +220,8 @@ function readTrustedInputs(
   repo: string,
   request: Parameters<RestructureCodemodPort["buildExpectedTree"]>[0],
 ): { ok: true; baseCommit: string } | { ok: false; exitCode: number; stopReasons: string[] } {
-  if (
-    !request.codemodEntryPath.startsWith("scripts/") ||
-    request.codemodEntryPath === "scripts/codemod-restructure.mjs"
-  )
-    return fail(2, "pinned codemod entry must be a separate script under scripts/");
+  if (codemodEntryKind(request.codemodEntryPath) === "rejected")
+    return fail(2, "pinned codemod entry must be a separate script under dev/scripts/");
   const tree = readTree(git, request.codemodCommit);
   const entry = tree.get(request.codemodEntryPath);
   if (!entry || entry.type !== "blob" || !["100644", "100755"].includes(entry.mode))
@@ -186,6 +271,7 @@ function invokeInternalEntry({
   baseCommit,
   request,
   effectiveTreeOid,
+  dependencyBootstrap,
   env,
 }: {
   repo: string;
@@ -193,6 +279,7 @@ function invokeInternalEntry({
   baseCommit: string;
   request: Parameters<RestructureCodemodPort["buildExpectedTree"]>[0];
   effectiveTreeOid: string;
+  dependencyBootstrap: string[];
   env: NodeJS.ProcessEnv;
 }): ReturnType<RestructureCodemodPort["buildExpectedTree"]> {
   const codemodEnv = {
@@ -222,6 +309,7 @@ function invokeInternalEntry({
     codemodEntryPath: request.codemodEntryPath,
     args,
     effectiveTreeOid,
+    dependencyBootstrap,
   });
   let stdout: Buffer;
   try {
@@ -311,13 +399,16 @@ function buildNodeRunner({
   codemodEntryPath,
   args,
   effectiveTreeOid,
+  dependencyBootstrap,
 }: {
   repo: string;
   codemodEntryPath: string;
   args: string[];
   effectiveTreeOid: string;
+  dependencyBootstrap: string[];
 }): string[] {
   return [
+    ...dependencyBootstrap,
     "--input-type=module",
     "-e",
     `import { pathToFileURL } from "node:url"; import { writeFileSync } from "node:fs"; import { resolve } from "node:path"; const [entry, ...rest] = process.argv.slice(1); const effectiveTree = rest.pop(); const mod = await import(pathToFileURL(entry)); const result = mod.runCodemodWithEffectiveTree(rest, effectiveTree); if (!result.reportFile) throw new Error("missing report path"); writeFileSync(resolve(result.reportFile), JSON.stringify(result.report, null, 2) + "\\n", "utf8"); if (result.commitOid) process.stdout.write(result.commitOid + "\\n"); process.exitCode = result.exit_code;`,

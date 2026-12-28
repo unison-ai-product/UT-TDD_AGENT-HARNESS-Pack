@@ -25,17 +25,20 @@ import {
 } from "../src/schema/release-manifest.ts";
 import {
   buildCleanDistributionPlan,
-  cleanDistributionSourcePath,
   digestConsumerRuntimeBytes,
   gitAddPathspecCommands,
   materializeReleaseArtifacts,
 } from "../src/setup/index.ts";
+import { resolvePackBuildInputMappings } from "../src/setup/pack-build-inputs.ts";
 import { derivePackPublicationAssets } from "../src/setup/pack-publication-assets.ts";
 import {
   createLocalGitObjectReader,
   resolveReleaseArtifacts,
 } from "../src/setup/release-artifact-resolver.ts";
+import { VMODEL_TEMPLATE_C1_NAMES } from "../src/setup/vmodel-template-assets.ts";
 import { cleanArtifactForTag } from "./support/artifact-package-version.ts";
+import { copyPackFiles } from "./support/pack-build-input-fixture.ts";
+import { c1GovJson, placed } from "./support/placed-repo-path.ts";
 import * as privacyHome from "./support/privacy-denylist-home.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
@@ -203,16 +206,9 @@ function createCleanDistributionFixture(): string {
   const root = mkdtempSync(join(tmpdir(), "ut-tdd-distribution-integrity-"));
   const sourcePaths = walkCandidatePaths(repoRoot);
   const plan = buildCleanDistributionPlan({ paths: sourcePaths, sourceTag: "v0.0.0-test" });
-  for (const rel of plan.artifactPaths) {
-    const from = join(repoRoot, cleanDistributionSourcePath(rel, sourcePaths));
-    const to = join(root, rel);
-    mkdirSync(dirname(to), { recursive: true });
-    if (rel === "package.json") {
-      writeFileSync(to, cleanArtifactForTag(rel, readFileSync(from, "utf8"), "v0.0.0-test"));
-    } else {
-      cpSync(from, to, { recursive: true });
-    }
-  }
+  copyPackFiles(repoRoot, root, plan.artifactPaths, sourcePaths, (path, text) =>
+    cleanArtifactForTag(path, text, "v0.0.0-test"),
+  );
   return root;
 }
 
@@ -342,13 +338,12 @@ describe("clean distribution local acceptance smoke", () => {
   }, 120_000);
 
   it("U-PACKRT-011 / U-SETUP-013 / U-SETUP-014 / AT-DIST-001: clean artifact installs and exposes the same core CLI surfaces", async () => {
-    const sourcePlan = buildCleanDistributionPlan({
-      paths: walkCandidatePaths(repoRoot),
-      sourceTag: "v0.1.0",
-    });
+    const sourcePaths = walkCandidatePaths(repoRoot);
+    const sourceTag = "v0.1.0";
+    const sourcePlan = buildCleanDistributionPlan({ paths: sourcePaths, sourceTag });
     const plan = buildCleanDistributionPlan({
       paths: sourcePlan.artifactPaths,
-      sourceTag: "v0.1.0",
+      sourceTag,
     });
     expect(plan.ok).toBe(true);
     expect(plan.missingRequired).toEqual([]);
@@ -356,49 +351,31 @@ describe("clean distribution local acceptance smoke", () => {
 
     // PLAN-L7-628: the producer builds from tagged source, independently of
     // the unchanged clean tarball. PR-2c adds tracked text-loader build inputs.
-    const vmodelBuildInputs = execFileSync(
-      "git",
-      [
-        "ls-files",
-        "-z",
-        "--",
-        "docs/templates/vmodel",
-        "docs/governance/vmodel-document-catalog.md",
-      ],
-      { cwd: repoRoot, encoding: "utf8" },
-    )
-      .split("\0")
-      .filter(
-        (path) =>
-          path === "docs/governance/vmodel-document-catalog.md" ||
-          (path.startsWith("docs/templates/vmodel/") &&
-            path.endsWith(".md") &&
-            !path.startsWith("docs/templates/vmodel/review-examples/")),
-      );
-    expect(vmodelBuildInputs.length).toBeGreaterThan(0);
+    // build-node と同じ選択規則: C1 名を追跡 path へ写す (template-governance-dual-root.md §3.2)。
+    // 移動の前後で、C1 名から実 source (旧配置か product/parts/templates) を引く。
+    const vmodelBuildMappings = resolvePackBuildInputMappings({
+      c1Names: [...VMODEL_TEMPLATE_C1_NAMES, "docs/governance/vmodel-document-catalog.md"],
+      treePaths: execFileSync("git", ["ls-files", "-z"], { cwd: repoRoot, encoding: "utf8" })
+        .split("\0")
+        .filter(Boolean),
+    });
+    if (!vmodelBuildMappings.ok) throw new Error(JSON.stringify(vmodelBuildMappings.reasons));
+    const vmodelBuildInputs = vmodelBuildMappings.mappings.map(({ sourcePath }) => sourcePath);
+    expect(vmodelBuildInputs.length).toBe(VMODEL_TEMPLATE_C1_NAMES.length + 1);
 
     const cleanRoot = mkdtempSync(join(tmpdir(), "ut-tdd-clean-acceptance-"));
     const injectedHome = mkdtempSync(join(tmpdir(), "ut-tdd-acceptance-home-"));
     privacyHome.writeSyntheticPrivacyDenylist(injectedHome);
     try {
-      const sourcePaths = walkCandidatePaths(repoRoot);
-      for (const rel of plan.artifactPaths) {
-        const from = join(repoRoot, cleanDistributionSourcePath(rel, sourcePaths));
-        const to = join(cleanRoot, rel);
-        mkdirSync(dirname(to), { recursive: true });
-        if (rel === "package.json") {
-          writeFileSync(to, cleanArtifactForTag(rel, readFileSync(from, "utf8"), "v0.0.0-accept"));
-        } else {
-          cpSync(from, to, { recursive: true });
-        }
-      }
+      copyPackFiles(repoRoot, cleanRoot, plan.artifactPaths, sourcePaths, (path, text) =>
+        cleanArtifactForTag(path, text, "v0.0.0-accept"),
+      );
       // Node generation の sealed receipt は、clean Pack の出荷集合からは除外される
       // governance provenance を source checkout 側で照合する。tagged source fixture
       // にはその既存 artifact だけを追加し、tar の clean artifact 集合には入れない。
-      const provenance = "docs/governance/node-toolchain-provenance.json";
-      const provenancePath = join(cleanRoot, provenance);
-      mkdirSync(dirname(provenancePath), { recursive: true });
-      cpSync(join(repoRoot, provenance), provenancePath);
+      const provenance = c1GovJson("node-toolchain-provenance");
+      mkdirSync(dirname(join(cleanRoot, provenance)), { recursive: true });
+      cpSync(join(repoRoot, placed(provenance)), join(cleanRoot, provenance));
       cpSync(join(repoRoot, "tsconfig.node.json"), join(cleanRoot, "tsconfig.node.json"));
       for (const path of vmodelBuildInputs) {
         const destination = join(cleanRoot, path);
@@ -540,7 +517,7 @@ describe("clean distribution local acceptance smoke", () => {
       expect(codexHooks.hooks.PreToolUse).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
-            matcher: "spawn_agent|spawn_agents_on_csv",
+            matcher: "collaborationspawn_agent|spawn_agent|spawn_agents_on_csv",
             hooks: [
               expect.objectContaining({
                 command: `node "${CODEX_GIT_ROOT_PREFIX}.ut-tdd/bin/ut-tdd.mjs" hook agent-guard`,
@@ -859,7 +836,7 @@ describe("U-OIDBASE-009 packaged default baseline authority", () => {
         tarPaths.filter((path) => path === "docs/governance/oracle-test-trace-baseline.json"),
       ).toHaveLength(1);
 
-      const sourceBaseline = rawTree.get("docs/governance/oracle-test-trace-baseline.json");
+      const sourceBaseline = rawTree.get(placed(c1GovJson("oracle-test-trace-baseline")));
       if (!sourceBaseline) throw new Error("OIDBASE-009 HEAD baseline JSON is missing");
       const baselineArtifact = publicationEntries.find(
         (entry) => entry.destinationPath === "docs/governance/oracle-test-trace-baseline.json",

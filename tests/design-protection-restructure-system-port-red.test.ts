@@ -59,13 +59,13 @@ function prepareEvaluationClone(fixture: ReturnType<typeof makeMoveFixture>): {
     runGitBuffer(repo, ["apply", "--cached", "--binary", "-"], patch);
     const manualContent = execFileSync(
       "git",
-      ["-C", fixture.root, "show", `${fixture.head}:tests/t.test.ts`],
+      ["-C", fixture.root, "show", `${fixture.head}:dev/tests/t.test.ts`],
       { encoding: "buffer" },
     );
     const manualBlob = runGitBuffer(repo, ["hash-object", "-w", "--stdin"], manualContent)
       .toString("utf8")
       .trim();
-    git(repo, "update-index", "--add", "--cacheinfo", `100644,${manualBlob},tests/t.test.ts`);
+    git(repo, "update-index", "--add", "--cacheinfo", `100644,${manualBlob},dev/tests/t.test.ts`);
     const headTree = git(repo, "write-tree");
     const headCommit = execFileSync(
       "git",
@@ -249,7 +249,7 @@ describe("system restructure codemod", () => {
           }),
       });
       fixture = f;
-      // makeMoveFixture includes the valid tests/t.test.ts manual H edit by default.
+      // makeMoveFixture includes the valid dev/tests/t.test.ts manual H edit by default.
       const isolated = prepareEvaluationClone(f);
       isolatedRoot = isolated.root;
       const beforeRefs = git(isolated.repo, "show-ref");

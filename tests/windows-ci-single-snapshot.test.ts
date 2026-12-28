@@ -3,19 +3,19 @@ import { describe, expect, it } from "vitest";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { analyzeGithubCiPolicy, type GithubWorkflowDoc } from "../src/lint/github-ci-policy.ts";
 
-const RUNNER = "node scripts/run-vitest-snapshot.ts";
+const RUNNER = "node dev/scripts/run-vitest-snapshot.ts";
 const FAST_EXCLUDES = [
-  "tests/cli-surface.test.ts",
-  "tests/db-projection-ingestion.test.ts",
-  "tests/distribution-acceptance.test.ts",
-  "tests/doctor.test.ts",
-  "tests/projection-writer.test.ts",
-  "tests/runtime-hook-entrypoints.test.ts",
+  "dev/tests/cli-surface.test.ts",
+  "dev/tests/db-projection-ingestion.test.ts",
+  "dev/tests/distribution-acceptance.test.ts",
+  "dev/tests/doctor.test.ts",
+  "dev/tests/projection-writer.test.ts",
+  "dev/tests/runtime-hook-entrypoints.test.ts",
 ] as const;
 const CLI_FILES = [
-  "tests/cli-surface.test.ts",
-  "tests/distribution-acceptance.test.ts",
-  "tests/runtime-hook-entrypoints.test.ts",
+  "dev/tests/cli-surface.test.ts",
+  "dev/tests/distribution-acceptance.test.ts",
+  "dev/tests/runtime-hook-entrypoints.test.ts",
 ] as const;
 const CLI_FILE_SET = new Set<string>(CLI_FILES);
 const WINDOWS_EXCLUDES = FAST_EXCLUDES.filter((file) => !CLI_FILE_SET.has(file));
@@ -179,7 +179,7 @@ describe("Issue #490 Windows single sealed snapshot contract", () => {
     [
       "wrong test:cli runner",
       (scripts: Record<string, unknown>) =>
-        (scripts["test:cli"] = "vitest run tests/cli-surface.test.ts"),
+        (scripts["test:cli"] = "vitest run dev/tests/cli-surface.test.ts"),
     ],
   ])("U-CI490-002: rejects %s", (_label, mutator) => {
     expect(() => assertWindowsSnapshotContract(mutatedPackage(mutator))).toThrow();
@@ -197,7 +197,7 @@ describe("Issue #490 Windows single sealed snapshot contract", () => {
       "unknown path",
       (scripts: Record<string, unknown>) =>
         (scripts["test:windows"] =
-          `${RUNNER} ${WINDOWS_EXCLUDES.flatMap((file) => ["--exclude", file]).join(" ")} --exclude tests/unknown.test.ts`),
+          `${RUNNER} ${WINDOWS_EXCLUDES.flatMap((file) => ["--exclude", file]).join(" ")} --exclude dev/tests/unknown.test.ts`),
     ],
     [
       "CLI path excluded again",

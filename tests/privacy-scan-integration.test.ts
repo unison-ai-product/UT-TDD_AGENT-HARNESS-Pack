@@ -31,9 +31,9 @@ import { removeTestTree } from "./support/temp-tree.ts";
 const at = "@";
 const mail = (local: string, domain: string) => [local, domain].join(at);
 const P = mail("alice", "mail-provider.jp");
-// L7 §2: tests/ ship in the Pack, so the synthetic denylist word is joined at runtime too.
+// L7 §2: dev/tests/ ship in the Pack, so the synthetic denylist word is joined at runtime too.
 const D = ["example", "private", "repo"].join("-");
-const BASELINE_PATH = "docs/governance/privacy-scan-baseline.json";
+const BASELINE_PATH = "dev/docs/governance/privacy-scan-baseline.json";
 const DENYLIST = [".ut-tdd", "privacy-denylist.txt"];
 
 let authorRoot = "";
@@ -222,18 +222,18 @@ describe("privacy scan candidate oracles (adapters and live repository)", () => 
     git(copy, ["update-ref", "refs/remotes/origin/main", "HEAD"]);
     write(copy, ".ut-tdd/harness.db", "temporary read-only CLI fixture\n");
     const before = stateMtimes(copy);
-    const readme = join(copy, "docs", "governance", "README.md");
+    const readme = join(copy, "dev", "docs", "governance", "README.md");
     writeFileSync(readme, `${readFileSync(readme, "utf8")}\n${P}\n`, "utf8");
-    git(copy, ["add", "docs/governance/README.md"]);
+    git(copy, ["add", "dev/docs/governance/README.md"]);
     git(copy, ["commit", "-q", "-m", "add hit"]);
     const strict = runCli(copy, ["check", "--mode", "tree", "--fail-close"]);
     expect(strict.status).toBe(1);
-    expect(strict.stdout).toContain("docs/governance/README.md:");
+    expect(strict.stdout).toContain("dev/docs/governance/README.md:");
     expect(strict.stdout).toContain(":privacy-email-hit");
     expect(runCli(copy, ["check", "--mode", "tree"]).status).toBe(0);
     git(copy, ["revert", "--no-edit", "HEAD"]);
     const baselinePath = join(copy, BASELINE_PATH);
-    const grownBaseline = [...baseline, "docs/governance/README.md"].sort();
+    const grownBaseline = [...baseline, "dev/docs/governance/README.md"].sort();
     writeFileSync(baselinePath, `${JSON.stringify(grownBaseline, null, 2)}\n`, "utf8");
     git(copy, ["add", BASELINE_PATH]);
     git(copy, ["commit", "-q", "-m", "grow baseline"]);

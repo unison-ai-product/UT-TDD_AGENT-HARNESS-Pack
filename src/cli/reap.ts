@@ -1,6 +1,6 @@
 /**
  * `ut-tdd reap` — 残ったプロセスの回収 (issue #1459)。
- * 契約: docs/design/harness/L6-function-design/process-reap.md §7。
+ * 契約: dev/docs/design/harness/L6-function-design/process-reap.md §7。
  * 既定は報告だけ。停止と記録の整理は `--apply` を明示したときだけ行う。
  */
 import { execFileSync } from "node:child_process";
@@ -29,6 +29,7 @@ import {
   REAP_AUDIT_REL,
   readProcessRegistry,
 } from "../runtime/process-registry.ts";
+import { registerWorktreeCommands } from "./worktree-prune.ts";
 
 export interface ReapCommandDeps extends ApplyReapDeps {
   platform: NodeJS.Platform;
@@ -240,6 +241,8 @@ export function nodeReapDeps(mainRoot: string, repoPaths: string[]): ReapCommand
 
 /** `ut-tdd reap` の登録。src/cli.ts から呼ぶ。 */
 export function registerReapCommands(program: Command): void {
+  // 回収系の入口 (`worktree prune`) は cli.ts を太らせずにここから登録する。
+  registerWorktreeCommands(program);
   program
     .command("reap")
     .description(

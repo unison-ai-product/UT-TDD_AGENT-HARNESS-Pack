@@ -2,7 +2,7 @@
  * PLAN-L7-238: process docs が引用する `ut-tdd <sub>` の top-level command 実在性を検査する。
  *
  * Oracle:
- * - docs/process/ の本文で backtick 引用された `ut-tdd <sub>` の第 1 token は、
+ * - dev/docs/process/ の本文で backtick 引用された `ut-tdd <sub>` の第 1 token は、
  *   CLI 登録済み top-level command 名でなければならない。
  * - まだ実装しない command は同じ行で「実装予定」または「未実装」と明示する。
  * - `<...>` や `*` などの placeholder token は検査対象外にする。
@@ -41,7 +41,7 @@ function markdownFiles(dir: string): string[] {
 }
 
 describe("PLAN-L7-238: cited ut-tdd commands exist in the CLI surface", () => {
-  it("docs/process cites only real top-level subcommands (or marks planned ones)", () => {
+  it("dev/docs/process cites only real top-level subcommands (or marks planned ones)", () => {
     const repoRoot = process.cwd();
     const commands = cliCommandTokens(repoRoot);
     expect(commands.has("doctor")).toBe(true);
@@ -50,7 +50,7 @@ describe("PLAN-L7-238: cited ut-tdd commands exist in the CLI surface", () => {
     expect(commands.has("preflight")).toBe(false);
 
     const violations: string[] = [];
-    for (const file of markdownFiles(join(repoRoot, "docs", "process"))) {
+    for (const file of markdownFiles(join(repoRoot, "dev", "docs", "process"))) {
       const content = readFileSync(file, "utf8");
       for (const line of content.split(/\r?\n/)) {
         if (line.includes("実装予定") || line.includes("未実装")) continue;

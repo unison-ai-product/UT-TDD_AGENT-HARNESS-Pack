@@ -1,9 +1,9 @@
 /**
  * issue #2074 Green: `ut-tdd autofix` の oracle (L7 `L7-autofix-before-fail-test-design.md` §3)。
- * AC-100 の黒箱判定 (001〜005、007、015、017、028) は tests/autofix-red.test.ts にある。
+ * AC-100 の黒箱判定 (001〜005、007、015、017、028) は dev/tests/autofix-red.test.ts にある。
  * 本ファイルは純関数 (006、012〜014、016、018、025〜027)、範囲 (011、023)、
  * check-only (008、010、019)、退避の後始末 (028) を判定する。
- * 書き込み手順 (009、021) と pre-push の実 hook (020 の a、022、024) は tests/autofix-write-hook.test.ts にある。
+ * 書き込み手順 (009、021) と pre-push の実 hook (020 の a、022、024) は dev/tests/autofix-write-hook.test.ts にある。
  */
 import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -95,7 +95,7 @@ describe("U-AUTOFIX pure: syntax signature, class A, targets, plan", () => {
       ["src/a.ts", { generated: true }],
       ["src/ignored.ts", {}],
       ["src/forced.ts", {}],
-      ["tests/__snapshots__/a.snap", {}],
+      ["dev/tests/__snapshots__/a.snap", {}],
       [".ut-tdd/state/x.json", {}],
       ["src/a.ts.autofix-orig.0123456789ab.xyz", {}],
     ] as const)
@@ -130,7 +130,7 @@ describe("U-AUTOFIX pure: syntax signature, class A, targets, plan", () => {
     expect(plan.fixedText).toBeNull();
     expect(plan.unfixable).toEqual([{ path: "notes/a.txt", rule: "eol-blob-mismatch" }]);
     expect(
-      planFile("scripts/x.ps1", "a\nb\n", { classes: ["A"], tools: passthrough }).unfixable,
+      planFile("dev/scripts/x.ps1", "a\nb\n", { classes: ["A"], tools: passthrough }).unfixable,
     ).toEqual([]);
     const result = emptyResult("write");
     result.unfixable.push({ path: "notes/a.txt", rule: "eol-blob-mismatch" });
@@ -389,10 +389,10 @@ describe("U-AUTOFIX range and git states", () => {
   it("CANDIDATE-U-AUTOFIX-026 (bom): class A keeps a UTF-8 BOM", () => {
     const ctx = makeRepo();
     try {
-      commit(ctx.dir, { "scripts/a.ps1": "﻿Write-Host 'x'" });
+      commit(ctx.dir, { "dev/scripts/a.ps1": "﻿Write-Host 'x'" });
       const run = runAutofixInProcess({ cwd: ctx.dir, check: false, base: ctx.base, json: true });
       expect(parse(run.stdout).fixed).toHaveLength(1);
-      const bytes = readFileSync(join(ctx.dir, "scripts/a.ps1"));
+      const bytes = readFileSync(join(ctx.dir, "dev/scripts/a.ps1"));
       expect([...bytes.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
       expect(bytes.toString("utf8").endsWith("\n")).toBe(true);
     } finally {

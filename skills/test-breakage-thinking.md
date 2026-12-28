@@ -6,8 +6,8 @@ applies_to:
   layers:
     - L6
     - L7
-    - L8
     - L9
+    - L10
   drive_models:
     - Forward
     - Add-feature
@@ -59,9 +59,9 @@ artifacts.
 
 ## When to load this skill
 
-- Designing test cases for an L6/L8/L9 test-design doc and deciding which
+- Designing test cases for an L6/L9/L10 test-design doc and deciding which
   scenarios actually belong in it.
-- Writing GWT integration blocks for `docs/test-design/L8/` and choosing what
+- Writing GWT integration blocks for `docs/test-design/L9/` and choosing what
   the "When" should try to break.
 - Running an exploratory testing session outside the scripted suite.
 - Judging whether a diagnosis or QA checklist row is genuinely satisfied, or
@@ -172,7 +172,7 @@ already-approved request?
   directly, bypassing the UI.
 - Keep this viewpoint active inside ordinary functional tests, not only in a
   dedicated security pass — permission and tenant-boundary checks belong in
-  L8 GWT scenarios wherever a resource ID crosses a trust boundary.
+  L9 GWT scenarios wherever a resource ID crosses a trust boundary.
 
 ### 1-5. Failure-mode viewpoint — dependencies always eventually fail
 
@@ -284,7 +284,7 @@ than implicitly:
 
 ## Mapping to UT-TDD
 
-- L8 GWT integration test design (paired with [spec-driven-development](spec-driven-development.md))
+- L9 GWT integration test design (paired with [spec-driven-development](spec-driven-development.md))
   is where the boundary, ordering, and partial-failure viewpoints from
   section 1 should show up as explicit scenarios, not only the happy-path
   Given/When/Then.

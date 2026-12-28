@@ -5,8 +5,8 @@ source_id: [ZIP-DOC-030]
 source_entries:
   - zip_entry: "vmodel-docgen-clean/templates/30_用語集・データディクショナリ.yaml"
     sha256: "sha256:42327c7fbd5710ef468ed21cc3b48795377da4f30db4612fcf301c9968b98613"
-disposition: "adopt → docs/governance/document-system-map.md"
-port_index: docs/templates/vmodel/README.md
+disposition: "adopt → dev/docs/governance/document-system-map.md"
+port_index: product/parts/templates/README.md
 issue: <Issue 番号>
 ---
 

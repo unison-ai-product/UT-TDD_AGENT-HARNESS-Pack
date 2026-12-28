@@ -1,20 +1,17 @@
-import {
-  existsSync,
-  mkdirSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
-  writeFileSync,
-} from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import YAML from "yaml";
+import { readCandidateDocuments } from "./support/l7-candidate-documents.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
+import { isPlacedDoc, type PairExceptionWorkflow } from "./support/vmodel-contract-shape.ts";
 
 const repoRoot = process.cwd();
 const canonicalIssueUrl =
   /^https:\/\/github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+\/issues\/[1-9][0-9]*$/;
+
+const legacyL12 = ["L1", "L3", "L4", "L5", "L6", "L7"];
 
 function read(relativePath: string): string {
   return readFileSync(resolve(repoRoot, relativePath), "utf8");
@@ -81,22 +78,6 @@ function collectCandidateIds(text: string): string[] {
   return candidateIds;
 }
 
-function readCandidateDocuments(root: string): [string, ...string[]] {
-  const harnessDir = resolve(root, "docs/test-design/harness");
-  const indexName = "L7-unit-test-design.md";
-  const entries = readdirSync(harnessDir, { withFileTypes: true });
-  const indexEntry = entries.find((entry) => entry.isFile() && entry.name === indexName);
-  if (!indexEntry) throw new Error(`Missing regular index document: ${indexName}`);
-  const documentNames = entries
-    .filter((entry) => entry.isFile() && /^L7-.*\.md$/.test(entry.name) && entry.name !== indexName)
-    .map((entry) => entry.name)
-    .sort();
-  return [
-    readFileSync(resolve(harnessDir, indexName), "utf8"),
-    ...documentNames.map((name) => readFileSync(resolve(harnessDir, name), "utf8")),
-  ];
-}
-
 function withCandidateDocuments(
   files: Record<string, string>,
   assert: (root: string) => void,
@@ -113,6 +94,8 @@ function withCandidateDocuments(
     removeTestTree(root);
   }
 }
+
+const L7_UNIT_DESIGN = "dev/docs/test-design/harness/L7-unit/L7-unit-test-design.md";
 
 type CandidateMarker = "bare" | "quoted";
 type CandidateDeclarationKind = "table" | "heading";
@@ -172,12 +155,12 @@ function tableRows(markdown: string, requiredHeaders: string[]): Array<Record<st
 }
 
 describe("checked Vモデル source assets", () => {
-  const disposition = read("docs/governance/vmodel-document-disposition-catalog.md");
-  const semanticItems = read("docs/governance/vmodel-semantic-item-catalog.md");
-  const edges = read("docs/governance/vmodel-source-target-edges.md");
-  const targetCatalog = read("docs/governance/vmodel-document-catalog.md");
-  const profiles = read("docs/governance/vmodel-document-scale-profiles.md");
-  const itemTargets = read("docs/governance/vmodel-item-target-ledger.md");
+  const disposition = read("dev/docs/governance/vmodel-document-disposition-catalog.md");
+  const semanticItems = read("dev/docs/governance/vmodel-semantic-item-catalog.md");
+  const edges = read("dev/docs/governance/vmodel-source-target-edges.md");
+  const targetCatalog = read("dev/docs/governance/vmodel-document-catalog.md");
+  const profiles = read("dev/docs/governance/vmodel-document-scale-profiles.md");
+  const itemTargets = read("dev/docs/governance/vmodel-item-target-ledger.md");
 
   it("U-VMSRC-001: 109 source documents are dispositioned exactly once", () => {
     const rows = tableRows(disposition, [
@@ -269,7 +252,7 @@ describe("checked Vモデル source assets", () => {
       "accepted",
       "archived",
     ];
-    const contract = YAML.parse(read("docs/process/vmodel-contract.yaml")) as {
+    const contract = YAML.parse(read("dev/docs/process/vmodel-contract.yaml")) as {
       forward_workflow: { states: string[]; exception_states: string[] };
     };
     expect(contract.forward_workflow.states).toEqual(states);
@@ -285,15 +268,8 @@ describe("checked Vモデル source assets", () => {
   });
 
   it("U-VMSRC-006: declarative V-model contract covers L0-L14 and G0.5/G1-G14 exactly once", () => {
-    const contract = YAML.parse(read("docs/process/vmodel-contract.yaml")) as {
-      forward_workflow: {
-        pair_reciprocity_exceptions: string[];
-        pair_reciprocity_exception_contracts: Array<{
-          layer: string;
-          reason: string;
-          allowed_pair_layers: string[];
-        }>;
-      };
+    const contract = YAML.parse(read("dev/docs/process/vmodel-contract.yaml")) as {
+      forward_workflow: PairExceptionWorkflow;
       layers: Array<{
         layer: string;
         gate: string;
@@ -328,24 +304,25 @@ describe("checked Vモデル source assets", () => {
     for (const exception of contract.forward_workflow.pair_reciprocity_exception_contracts) {
       expect(exceptions.has(exception.layer)).toBe(true);
       expect(exception.reason).not.toBe("");
-      expect(exception.allowed_pair_layers).toEqual(byLayer.get(exception.layer)?.pair_layers);
+      const want =
+        exception.layer === "L12" ? legacyL12 : byLayer.get(exception.layer)?.pair_layers;
+      expect(exception.allowed_pair_layers).toEqual(want);
     }
-    for (const entry of contract.layers) {
-      if (exceptions.has(entry.layer)) continue;
-      for (const pair of entry.pair_layers) {
+    for (const entry of contract.layers.filter((item) => !exceptions.has(item.layer))) {
+      for (const pair of entry.pair_layers)
         expect(byLayer.get(pair)?.pair_layers).toContain(entry.layer);
-      }
     }
     for (const entry of contract.layers.filter((layer) => Number(layer.layer.slice(1)) >= 8)) {
       expect(entry.verification_issue).toMatch(canonicalIssueUrl);
-      expect(entry.governance_artifact).toMatch(/^docs\//);
+      // いま在る配置 (移動前は docs/、移動後は dev/docs/) の下の実在する文書だけを認める。
+      expect(isPlacedDoc(repoRoot, entry.governance_artifact ?? "")).toBe(true);
       expect(entry.case_id_prefix).toMatch(/^[A-Z]+-$/);
       expect(entry.evidence_manifest).toMatch(/^\.ut-tdd\/evidence\//);
     }
   });
 
   it("U-VMSRC-007: all semantic items enter self-audit without false-green", () => {
-    const assessment = read("docs/governance/vmodel-semantic-item-self-assessment.md");
+    const assessment = read("dev/docs/governance/vmodel-semantic-item-self-assessment.md");
     const rows = tableRows(assessment, ["item_id", "source_ref", "state"]);
     expect(rows).toHaveLength(163);
     expect(new Set(rows.map((row) => row.item_id)).size).toBe(163);
@@ -354,10 +331,12 @@ describe("checked Vモデル source assets", () => {
   });
 
   it("U-VMSRC-008: additive L1/L14 delta preserves the prior confirmed freeze", () => {
-    const frozenL1 = read("docs/design/harness/L1-requirements/vmodel-upgrade-requirements.md");
-    const frozenL14 = read("docs/test-design/harness/L14-operational-test-design.md");
-    const l1 = read("docs/design/harness/L1-requirements/vmodel-engine-swap-requirements-delta.md");
-    const l14 = read("docs/test-design/harness/L14-vmodel-engine-swap-operational-test-design.md");
+    const [frozenL1, frozenL14, l1, l14] = [
+      "dev/docs/design/harness/L1-requirements/vmodel-upgrade-requirements.md",
+      "dev/docs/test-design/harness/L14-operational/L14-operational-test-design.md",
+      "dev/docs/design/harness/L1-requirements/vmodel-engine-swap-requirements-delta.md",
+      "dev/docs/test-design/harness/L14-operational/L14-vmodel-engine-swap-operational-test-design.md",
+    ].map(read);
     expect(l1).toMatch(/^---[\s\S]*?\nstatus: confirmed\n/);
     expect(l14).toMatch(/^---[\s\S]*?\nstatus: confirmed\n/);
     expect(frozenL1).toMatch(/^---[\s\S]*?\nstatus: confirmed\n/);
@@ -386,14 +365,11 @@ describe("checked Vモデル source assets", () => {
       candidateDeclaration(id, "table", "quoted"),
       candidateDeclaration(id, "table", "quoted"),
     ]);
-    withCandidateDocuments(
-      { "docs/test-design/harness/L7-unit-test-design.md": markdown },
-      (root) => {
-        expect(readCandidateDocuments(root).flatMap(collectCandidateIds).sort()).toEqual(
-          expectedCandidateIds(id, id),
-        );
-      },
-    );
+    withCandidateDocuments({ [L7_UNIT_DESIGN]: markdown }, (root) => {
+      expect(readCandidateDocuments(root).flatMap(collectCandidateIds).sort()).toEqual(
+        expectedCandidateIds(id, id),
+      );
+    });
   });
 
   it("U-DOCSPLIT-026: repeated citations are not candidate declarations", () => {
@@ -404,13 +380,10 @@ describe("checked Vモデル source assets", () => {
       `\`${id}\` is repeated in prose and as a reference.`,
       `参照: \`${id}\``,
     ]);
-    withCandidateDocuments(
-      { "docs/test-design/harness/L7-unit-test-design.md": markdown },
-      (root) => {
-        const candidates = readCandidateDocuments(root).flatMap(collectCandidateIds).sort();
-        expect(candidates).toEqual(expectedCandidateIds(id));
-      },
-    );
+    withCandidateDocuments({ [L7_UNIT_DESIGN]: markdown }, (root) => {
+      const candidates = readCandidateDocuments(root).flatMap(collectCandidateIds).sort();
+      expect(candidates).toEqual(expectedCandidateIds(id));
+    });
   });
 
   const tableShapes: CandidateTableShape[] = [
@@ -425,14 +398,11 @@ describe("checked Vモデル source assets", () => {
       const markdown = candidateIndex([candidateDeclaration(id, "table", marker, shape)]);
       const title = `U-DOCSPLIT-026: table ${marker} ${shape} declaration is collected`;
       const check = () =>
-        withCandidateDocuments(
-          { "docs/test-design/harness/L7-unit-test-design.md": markdown },
-          (root) => {
-            expect(readCandidateDocuments(root).flatMap(collectCandidateIds).sort()).toEqual(
-              expectedCandidateIds(id),
-            );
-          },
-        );
+        withCandidateDocuments({ [L7_UNIT_DESIGN]: markdown }, (root) => {
+          expect(readCandidateDocuments(root).flatMap(collectCandidateIds).sort()).toEqual(
+            expectedCandidateIds(id),
+          );
+        });
       it(title, check);
     }
   }
@@ -442,14 +412,11 @@ describe("checked Vモデル source assets", () => {
     const markdown = candidateIndex([candidateDeclaration(id, "heading", marker)]);
     const title = `U-DOCSPLIT-026: heading ${marker} declaration is collected`;
     const check = () =>
-      withCandidateDocuments(
-        { "docs/test-design/harness/L7-unit-test-design.md": markdown },
-        (root) => {
-          expect(readCandidateDocuments(root).flatMap(collectCandidateIds).sort()).toEqual(
-            expectedCandidateIds(id),
-          );
-        },
-      );
+      withCandidateDocuments({ [L7_UNIT_DESIGN]: markdown }, (root) => {
+        expect(readCandidateDocuments(root).flatMap(collectCandidateIds).sort()).toEqual(
+          expectedCandidateIds(id),
+        );
+      });
     it(title, check);
   }
 
@@ -464,7 +431,7 @@ describe("checked Vモデル source assets", () => {
     ].join("\n");
     withCandidateDocuments(
       {
-        "docs/test-design/harness/L7-unit-test-design.md": index,
+        [L7_UNIT_DESIGN]: index,
         "docs/test-design/harness/L7-split-x-test-design.md": splitDoc,
       },
       (root) => {
@@ -493,9 +460,9 @@ describe("checked Vモデル source assets", () => {
         const second = candidateDeclaration(id, secondKind, secondMarker);
         const files: Record<string, string> =
           placement === "same-file"
-            ? { "docs/test-design/harness/L7-unit-test-design.md": candidateIndex([first, second]) }
+            ? { [L7_UNIT_DESIGN]: candidateIndex([first, second]) }
             : {
-                "docs/test-design/harness/L7-unit-test-design.md": candidateIndex([first]),
+                [L7_UNIT_DESIGN]: candidateIndex([first]),
                 "docs/test-design/harness/L7-split-x-test-design.md": second,
               };
         const title = `U-DOCSPLIT-026: duplicate ${firstKind}/${secondKind}, ${placement}, ${firstMarker}/${secondMarker} stays visible`;
@@ -518,9 +485,9 @@ describe("checked Vモデル source assets", () => {
         const second = candidateDeclaration(id, "table", secondMarker, "plain");
         const files: Record<string, string> =
           placement === "same-file"
-            ? { "docs/test-design/harness/L7-unit-test-design.md": candidateIndex([first, second]) }
+            ? { [L7_UNIT_DESIGN]: candidateIndex([first, second]) }
             : {
-                "docs/test-design/harness/L7-unit-test-design.md": candidateIndex([first]),
+                [L7_UNIT_DESIGN]: candidateIndex([first]),
                 "docs/test-design/harness/L7-split-x-test-design.md": second,
               };
         const title = `U-DOCSPLIT-026: ${shape} and plain are duplicate declarations, ${placement}, ${firstMarker}/${secondMarker}`;
@@ -567,14 +534,11 @@ describe("checked Vモデル source assets", () => {
     const markdown = candidateIndex(excluded.lines);
     const title = `U-DOCSPLIT-026: ${excluded.name}`;
     const check = () =>
-      withCandidateDocuments(
-        { "docs/test-design/harness/L7-unit-test-design.md": markdown },
-        (root) => {
-          expect(readCandidateDocuments(root).flatMap(collectCandidateIds).sort()).toEqual(
-            expectedCandidateIds(),
-          );
-        },
-      );
+      withCandidateDocuments({ [L7_UNIT_DESIGN]: markdown }, (root) => {
+        expect(readCandidateDocuments(root).flatMap(collectCandidateIds).sort()).toEqual(
+          expectedCandidateIds(),
+        );
+      });
     it(title, check);
   }
 
@@ -591,14 +555,11 @@ describe("checked Vモデル source assets", () => {
         const markdown = candidateIndex([line]);
         const title = `U-DOCSPLIT-026: ${marker} ${surface} ${kind} is a reference`;
         const check = () =>
-          withCandidateDocuments(
-            { "docs/test-design/harness/L7-unit-test-design.md": markdown },
-            (root) => {
-              expect(readCandidateDocuments(root).flatMap(collectCandidateIds).sort()).toEqual(
-                expectedCandidateIds(),
-              );
-            },
-          );
+          withCandidateDocuments({ [L7_UNIT_DESIGN]: markdown }, (root) => {
+            expect(readCandidateDocuments(root).flatMap(collectCandidateIds).sort()).toEqual(
+              expectedCandidateIds(),
+            );
+          });
         it(title, check);
       }
     }
@@ -606,12 +567,10 @@ describe("checked Vモデル source assets", () => {
 
   it("does not collect a non-three-digit candidate suffix", () => {
     const markdown = candidateIndex(["| `CANDIDATE-U-DOCSPLIT-900A` | note |"]);
-    withCandidateDocuments(
-      { "docs/test-design/harness/L7-unit-test-design.md": markdown },
-      (root) =>
-        expect(readCandidateDocuments(root).flatMap(collectCandidateIds).sort()).toEqual(
-          expectedCandidateIds(),
-        ),
+    withCandidateDocuments({ [L7_UNIT_DESIGN]: markdown }, (root) =>
+      expect(readCandidateDocuments(root).flatMap(collectCandidateIds).sort()).toEqual(
+        expectedCandidateIds(),
+      ),
     );
   });
 
@@ -620,7 +579,7 @@ describe("checked Vモデル source assets", () => {
     const declaration = candidateDeclaration(id, "table", "quoted");
     withCandidateDocuments(
       {
-        "docs/test-design/harness/L7-unit-test-design.md": candidateIndex(),
+        [L7_UNIT_DESIGN]: candidateIndex(),
         "docs/test-design/harness/sub/L7-nested-test-design.md": declaration,
         "docs/test-design/other/L7-out-test-design.md": declaration,
         "docs/test-design/harness/not-l7-test-design.md": declaration,

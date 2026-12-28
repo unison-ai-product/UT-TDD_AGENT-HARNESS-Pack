@@ -3,7 +3,7 @@
  *
  * 不変条件 (PO 2026-06-26): Forward (L0-L14 spine) = きれいな最終正本。別フローの最終実態は必ず
  * Forward へ集約 (backprop_decision 経由の合流 / Reverse back-fill) される。未集約の別フローが宙に浮いた
- * まま「Forward freeze = 最終正本成立」と主張してはならない (docs/process/modes/README.md §1/§5/§6.8.8)。
+ * まま「Forward freeze = 最終正本成立」と主張してはならない (dev/docs/process/modes/README.md §1/§5/§6.8.8)。
  *
  * SSoT 非重複 (AC-5): 集約義務の既存統制は以下が担う —
  *  - poc (Discovery/Scrum) confirmed   → scrum-reverse.ts (IMP-064)
@@ -43,7 +43,7 @@ export const VERSION_UP_ALLOWED_TARGETS = new Set<string>(["future", "v2"]);
  *  - PLAN-L7-62-runtime-portability-guard  → L1 nfr.md (NFR-04/NFR-01) への descent link で spine-internal 化 (trace correction)。
  *  - PLAN-L7-147-refactor-candidate-detector → PLAN-REVERSE-141 が L6 function-spec / L7 test-design へ detector 仕様を
  *    back-fill し当該 PLAN を参照 = converged (Forward 集約)。
- * 解消履歴は `docs/governance/forward-convergence-legacy-debt-audit.md` §解消済 を SSoT とする。
+ * 解消履歴は `dev/docs/governance/forward-convergence-legacy-debt-audit.md` §解消済 を SSoT とする。
  * 新規 legacy 債務を grandfather する場合のみここへ追加し、audit doc 表行と双方向一致させること。
  * grandfather 機構自体は legacyDebt 引数注入でテスト被覆する (空 allowlist と機構テストを分離)。
  */

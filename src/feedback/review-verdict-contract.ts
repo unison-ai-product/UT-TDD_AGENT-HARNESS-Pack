@@ -1,9 +1,30 @@
+import type { ReviewFamily } from "../shared/review-family.ts";
+
 export type ReviewVerdictName = "PASS" | "PASS-WEAK" | "FLAG";
+export type RefactorJudgement =
+  | "commit-ok"
+  | "none-ok"
+  | "not-applicable"
+  | "commit-tests-changed"
+  | "none-rejected";
+
+const REFACTOR_JUDGEMENTS: readonly RefactorJudgement[] = [
+  "commit-ok",
+  "none-ok",
+  "not-applicable",
+  "commit-tests-changed",
+  "none-rejected",
+];
+
+export function isRefactorJudgement(value: unknown): value is RefactorJudgement {
+  return typeof value === "string" && REFACTOR_JUDGEMENTS.includes(value as RefactorJudgement);
+}
 
 export interface VerdictExtraction {
   verdict: ReviewVerdictName;
   /** correctness の finding だけ。preference は blocking に数えず、ここへ入れない。 */
   blockingFindings: string[];
+  refactorJudgement?: RefactorJudgement;
 }
 
 export type Outcome<T> = { ok: true; value: T } | { ok: false; reasons: string[] };
@@ -18,7 +39,7 @@ export interface ReviewVerdictContractMetadata {
   pr: number;
   exactHead: string;
   reviewRevision: string;
-  reviewerProvider: "codex" | "claude";
+  reviewerProvider: ReviewFamily;
   reviewerModel: string;
   invocationNonce: string;
 }
@@ -57,7 +78,10 @@ const EXAMPLE_INDENT = "    ";
 export function reviewOutputContract(
   verdictFilePath?: string,
   metadata?: ReviewVerdictContractMetadata,
+  role?: string,
 ): string {
+  // blind 系 role だけ反証の記録を求める。他の role の契約は 1 byte も変えない (L6 blind-review-packet.md §4.2)。
+  const blind = isBlindReviewRole(role);
   const destination = verdictFilePath
     ? `同じ verdict ブロックを次の path にも書いてください: ${verdictFilePath} (環境変数 ${REVIEW_VERDICT_FILE_ENV} と同値です。環境変数を読めない場合はこの path をそのまま使ってください)。`
     : `同じ verdict ブロックを ${REVIEW_VERDICT_FILE_ENV} が指す path にも書いてください。`;
@@ -81,10 +105,20 @@ export function reviewOutputContract(
     "finding は行頭に型付きで 1 行ずつ出力してください。型は `FINDING[correctness]:` (正しさ・契約・安全性の欠陥。blocking) と `FINDING[preference]:` (好み・命名・書き方の提案。blocking に数えない) の 2 種だけです。型の無い finding は拒否されます。",
     "FLAG の場合は、`FINDING[correctness]:` を 1 件以上出力してください。",
     "PASS または PASS-WEAK の場合は `FINDING[correctness]:` を出力しないでください (`FINDING[preference]:` は出力してよい)。",
+    "最終の行頭 `VERDICT:` を出力した後に、行頭で `REFACTOR:` を 1 件出力してください。値は `commit-ok`、`none-ok`、`not-applicable`、`commit-tests-changed`、`none-rejected` のいずれかです。",
+    "`src/` または `dev/scripts/` を変更する PR では Refactor の有無、「Refactor なし」の理由、および Refactor commit の `dev/tests/` と `docs/test-design/` の内容差分を確認して値を選んでください。それ以外の PR は `not-applicable` としてください。",
+    "「Refactor なし」を認める条件は `dev/docs/governance/coding-rules.md` の「量・分割・Refactor の目安」に従ってください。",
     destination,
     ...envelope,
+    ...(blind
+      ? [
+          "blind review では、実際に試した反証をその結果とともに、verdict file へ行頭に `ATTACK:` を付けて 1 行ずつ書いてください。反証を試みなかった場合、PASS は PASS-WEAK として記録されます。",
+        ]
+      : []),
     "下記は書式の例です。**実際の出力は行頭に置くこと** (下の例は説明用に字下げしてあります)。",
     EXAMPLE_START,
+    // 字下げした例は echo されても `extractAttackTrials` に数えられない (EXAMPLE_INDENT と同じ理由)。
+    ...(blind ? [`${EXAMPLE_INDENT}ATTACK: tried counter-example -> observed result`] : []),
     `${EXAMPLE_INDENT}VERDICT: FLAG`,
     `${EXAMPLE_INDENT}FINDING[correctness]: blocking finding summary`,
     `${EXAMPLE_INDENT}FINDING[preference]: non-blocking suggestion`,
@@ -101,11 +135,14 @@ export const REVIEW_OUTPUT_CONTRACT = reviewOutputContract();
  * contract 側は echo 対策で字下げしてある (`EXAMPLE_INDENT`) ため、parser へ渡す前に外す。
  * これにより「contract が指示した書式は parser が受理する」round-trip を機械保証できる。
  */
-export function reviewOutputContractExample(): string {
-  const start = REVIEW_OUTPUT_CONTRACT.indexOf(EXAMPLE_START);
-  const end = REVIEW_OUTPUT_CONTRACT.indexOf(EXAMPLE_END);
+export function reviewOutputContractExample(role?: string): string {
+  const contract =
+    role === undefined ? REVIEW_OUTPUT_CONTRACT : reviewOutputContract(undefined, undefined, role);
+  const start = contract.indexOf(EXAMPLE_START);
+  const end = contract.indexOf(EXAMPLE_END);
   if (start < 0 || end < 0 || end <= start) return "";
-  return REVIEW_OUTPUT_CONTRACT.slice(start + EXAMPLE_START.length, end)
+  return contract
+    .slice(start + EXAMPLE_START.length, end)
     .split(/\r?\n/)
     .map((line) => (line.startsWith(EXAMPLE_INDENT) ? line.slice(EXAMPLE_INDENT.length) : line))
     .join("\n")
@@ -156,9 +193,26 @@ export function extractVerdict(logText: string): Outcome<VerdictExtraction> {
     return failure("findings_on_pass");
   }
 
+  const refactorLine = /^REFACTOR:[ \t]*(.*)$/;
+  const refactorValues = lines.slice(lastVerdictLine + 1).flatMap((line) => {
+    const match = refactorLine.exec(line);
+    return match ? [match[1].trim()] : [];
+  });
+  const uniqueRefactorValues = new Set(refactorValues);
+  if (refactorValues.some((value) => !isRefactorJudgement(value))) {
+    return failure("refactor_judgement_unknown");
+  }
+  if (uniqueRefactorValues.size > 1) return failure("refactor_judgement_ambiguous");
+
   return {
     ok: true,
-    value: { verdict: verdict as ReviewVerdictName, blockingFindings },
+    value: {
+      verdict: verdict as ReviewVerdictName,
+      blockingFindings,
+      ...(refactorValues.length > 0
+        ? { refactorJudgement: refactorValues[0] as RefactorJudgement }
+        : {}),
+    },
   };
 }
 
@@ -178,4 +232,20 @@ export function applyAttackDemotion(
 ): VerdictExtraction {
   if (extraction.verdict !== "PASS" || attackTrials >= 1) return extraction;
   return { ...extraction, verdict: "PASS-WEAK" };
+}
+
+/** blind review の role か (`blind` で始まる。`delegation-routing.ts` の lane 判定と同じ規則)。 */
+export function isBlindReviewRole(role: string | undefined): boolean {
+  return role?.trim().toLowerCase().startsWith("blind") === true;
+}
+
+/**
+ * 実 verdict の経路 (`projectReviewVerdict`) が使う抽出。blind review (role が `blind` で始まる lane) の
+ * verdict だけ、反証 0 件の PASS を PASS-WEAK に降格する。他の role は `extractVerdict` と同じ。
+ * L6 blind-review-packet.md §4.2 / §4.4 (CANDIDATE-U-BLPKT-016/017)。
+ */
+export function extractRoleVerdict(logText: string, role: string): Outcome<VerdictExtraction> {
+  const extracted = extractVerdict(logText);
+  if (!extracted.ok || !isBlindReviewRole(role)) return extracted;
+  return { ok: true, value: applyAttackDemotion(extracted.value, extractAttackTrials(logText)) };
 }

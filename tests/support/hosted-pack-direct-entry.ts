@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { headSnapshotRoot } from "./workspace-roots.ts";
 
-const ENTRY = "scripts/hosted-pack-build.mjs";
+export const ENTRY = "dev/scripts/hosted-pack-build.mjs";
 type Roots = { executionRoot: string; referenceRoot: string };
 export type DirectEntry =
   | { kind: "missing" }

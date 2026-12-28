@@ -1,3 +1,4 @@
+import { isHarnessSourceCheckout } from "../git/hooks-path.ts";
 import {
   appendFeedbackLifecycleBatch,
   type FeedbackLifecycleRecord,
@@ -16,6 +17,7 @@ import {
   type RefactorCandidateLifecycleState,
   refactorCandidateKey,
 } from "./refactor-candidates.ts";
+import { isRightLungTestDesignEvidence } from "./right-lung-evidence.ts";
 import { detectorRouteCandidateAction } from "./route-candidate-review.ts";
 
 interface FeedbackProjectionDeps {
@@ -73,9 +75,8 @@ function recordLifecycleTransitions(
 }
 
 /**
- * Reconcile rebuildable source observations with the durable append-only lifecycle log.
- * The source generation is explicit: the same generation never reopens after ack/close,
- * while a changed source generation receives a new open transition.
+ * Reconcile rebuildable source observations with the durable append-only lifecycle log. Generations are
+ * explicit: the same one never reopens after ack/close, while a changed one gets a new open transition.
  */
 export function reconcileFeedbackLifecycle(
   repoRoot: string,
@@ -178,14 +179,6 @@ interface RefactorCandidateLifecycleRecord {
   decided_at: string;
 }
 
-const RIGHT_LUNG_TEST_DESIGN_PATHS = new Set([
-  "docs/test-design/harness/L8-integration-test-design.md",
-  "docs/test-design/harness/L9-system-test-design.md",
-  "docs/test-design/harness/L10-ux-validation-test-design.md",
-  "docs/test-design/harness/L12-acceptance-test-design.md",
-  "docs/test-design/harness/L14-operational-test-design.md",
-]);
-
 const REFACTOR_DEFECT_ROUTING_TERMS = [
   "refactor",
   "structural",
@@ -206,10 +199,6 @@ function signalSeverity(status: unknown): string {
 
 function canReadLifecycle(db: HarnessDb): boolean {
   return typeof (db as { prepare?: unknown }).prepare === "function";
-}
-
-function isRightLungTestDesignEvidence(path: string): boolean {
-  return RIGHT_LUNG_TEST_DESIGN_PATHS.has(path.replace(/\\/g, "/"));
 }
 
 function hasRefactorDefectRoutingTerm(value: string): boolean {
@@ -344,11 +333,13 @@ export function projectRefactorCandidateSignals(
 }
 
 export function projectVerificationDefectRoutingRefactorCandidates(
+  repoRoot: string,
   db: HarnessDb,
   deps: FeedbackProjectionDeps,
 ): void {
   const computedAt = deps.nowIso();
   const lifecycle = loadRefactorCandidateLifecycle(db);
+  const harness = isHarnessSourceCheckout(repoRoot);
   const rows = db
     .prepare(
       `SELECT finding_id, kind, severity, subject_id, source, status, evidence_path
@@ -367,7 +358,7 @@ export function projectVerificationDefectRoutingRefactorCandidates(
     const evidencePath = String(row.evidence_path ?? "");
     const routingText = `${findingKind} ${subject} ${evidencePath}`;
     const fromVerification =
-      source === "verification-evidence" || isRightLungTestDesignEvidence(evidencePath);
+      source === "verification-evidence" || isRightLungTestDesignEvidence(evidencePath, harness);
     if (!fromVerification || !hasRefactorDefectRoutingTerm(routingText)) continue;
 
     const candidate: RefactorCandidate = {

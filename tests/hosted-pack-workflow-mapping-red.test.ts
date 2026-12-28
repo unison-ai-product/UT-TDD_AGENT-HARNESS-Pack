@@ -116,8 +116,9 @@ describe("U-HPR-021 source-to-Pack workflow mapping", () => {
     expect(badC1Bytes).toBe(decoy);
     expect(badC1Bytes).not.toBe(sourceBytes);
     expect(materialized.ok).toBe(true);
+    // source の一覧が空なら配布名 (旧配置) が返る。再編の変換が書き換えないよう、断片の結合で作る。
     expect(cleanDistributionSourcePath(".github/workflows/harness-check.yml", [])).toBe(
-      "docs/templates/github/common/pack-harness-check.yml",
+      ["docs", "templates", "github", "common", "pack-harness-check.yml"].join("/"),
     );
     expect(
       buildCleanDistributionPlan({ paths: entries.map(({ path }) => path) }).artifactPaths,

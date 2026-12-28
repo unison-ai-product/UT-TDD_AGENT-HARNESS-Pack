@@ -8,6 +8,7 @@ import {
   introduceDirtyCheckoutProbe,
   readCheckoutStatus,
   runPinnedCodemod,
+  validateTrustedBaseInCheckout,
 } from "./tree-hash-workspace.ts";
 
 export interface ExpectedTreeRun {
@@ -18,6 +19,32 @@ export interface ExpectedTreeRun {
   checkoutPath: string;
   checkoutExistedDuringRun: true;
   statusPorcelainEmpty: boolean;
+  trustedBase?: string;
+  effectiveTreeOid?: string;
+  overlaidPaths?: readonly string[];
+}
+
+function trustedGateFailure(
+  reasons: Array<{ code: string; path?: string; detail?: string }>,
+): Outcome {
+  const missing = reasons.map(
+    ({ code, path, detail }) => `${code}${path ? `:${path}` : ""}${detail ? `: ${detail}` : ""}`,
+  );
+  const codes = new Set(reasons.map(({ code }) => code));
+  if (codes.has("restructure-bookkeeping-invalid")) return failed("bookkeeping_invalid", missing);
+  if (codes.has("restructure-digest-mismatch")) return failed("digest_mismatch", missing);
+  if (codes.has("restructure-table-missing") || codes.has("restructure-hand-edits-invalid"))
+    return failed("table_invalid", missing, 1);
+  if (codes.has("restructure-input-missing") || codes.has("restructure-hand-edits-missing"))
+    return failed("input_missing", missing);
+  // restructure-codemod-failed と未知の code は、どちらも codemod_stopped (exit 4) にする。
+  return {
+    exit: 4,
+    classification: "codemod_stopped",
+    codemodClassification: missing,
+    ok: false,
+    missing: [],
+  };
 }
 
 function entriesForTree(repo: string, treeish: string): Map<string, TreeEntry> {
@@ -55,7 +82,13 @@ export function generateExpectedTree(
 ): ExpectedTreeRun | Outcome {
   const { table, run, runNumber = 1 } = generation;
   try {
+    if (input.trustedBase !== undefined && !input.trustedExpectedTree)
+      return failed("input_missing", ["trustedExpectedTree"]);
     checkoutPinnedCommit(input, run);
+    if (input.trustedBase !== undefined) {
+      const invalid = validateTrustedBaseInCheckout(input, run.checkoutPath);
+      if (invalid) return invalid;
+    }
     introduceDirtyCheckoutProbe(run, input.beforeStatusCheck);
     if (!readCheckoutStatus(run.checkoutPath))
       return {
@@ -66,6 +99,54 @@ export function generateExpectedTree(
         checkoutPath: run.checkoutPath,
         checkoutExistedDuringRun: true,
       };
+    if (input.trustedBase !== undefined && input.trustedExpectedTree) {
+      const built = input.trustedExpectedTree({
+        repoDir: run.checkoutPath,
+        trustedBase: input.trustedBase,
+      });
+      if (!built.ok) return trustedGateFailure(built.reasons);
+      const report = built.report;
+      const comparison = report.comparison_commit as Record<string, unknown> | undefined;
+      if (
+        built.trustedBase !== input.trustedBase ||
+        built.t0Commit !== input.baseCommit ||
+        !/^[0-9a-f]{40}$/.test(built.treeOid) ||
+        !/^[0-9a-f]{40}$/.test(built.effectiveTreeOid) ||
+        report.base_commit !== input.baseCommit ||
+        report.effective_tree !== built.effectiveTreeOid ||
+        comparison?.parent !== input.baseCommit ||
+        comparison.tree !== built.treeOid ||
+        comparison.verified !== true
+      )
+        return failed("effective_tree_mismatch", ["trustedExpectedTree postcondition"]);
+      try {
+        if (
+          git(run.checkoutPath, ["cat-file", "-t", built.treeOid]).toString("ascii").trim() !==
+          "tree"
+        )
+          throw new Error("expected tree oid is not a tree object");
+        if (
+          git(run.checkoutPath, ["cat-file", "-t", built.effectiveTreeOid])
+            .toString("ascii")
+            .trim() !== "tree"
+        )
+          throw new Error("effective tree oid is not a tree object");
+      } catch {
+        return failed("effective_tree_mismatch", ["trustedExpectedTree tree object"]);
+      }
+      return {
+        expectedTree: built.treeOid,
+        generatedCommit: "",
+        report,
+        rewrittenFiles: [],
+        checkoutPath: run.checkoutPath,
+        checkoutExistedDuringRun: true,
+        statusPorcelainEmpty: readCheckoutStatus(run.checkoutPath),
+        trustedBase: built.trustedBase,
+        effectiveTreeOid: built.effectiveTreeOid,
+        overlaidPaths: built.overlaidPaths,
+      };
+    }
     if (input.testCodemodPort) {
       const generated = input.testCodemodPort.run({
         repoDir: run.checkoutPath,

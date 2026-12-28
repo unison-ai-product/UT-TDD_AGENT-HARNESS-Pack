@@ -13,7 +13,7 @@ import { loadMemoryCorpus, queryMemoryEntries, writeMemory } from "../src/memory
 import { gitTextTrimmed as git } from "./support/git.ts";
 import { removeTestTree } from "./support/temp-tree.ts";
 
-// CANDIDATE-U-MEMPROG-001〜008 (docs/test-design/harness/L7-memory-progress-statement-test-design.md)。
+// U-MEMPROG-001〜008 (dev/docs/test-design/harness/L7-unit/L7-memory-progress-statement-test-design.md)。
 // L7 は docs PR #2543 で宣言される。本 PR では L7 を複製せず、ID だけを引用する。
 
 const judge = vi.hoisted(() => ({ throwNext: false }));
@@ -64,8 +64,8 @@ const RECEIPT_BODY = [
   "receiptDigest=sha256:0000",
 ].join("\n");
 
-describe("memory progress statement (CANDIDATE-U-MEMPROG-001〜008)", () => {
-  // CANDIDATE-U-MEMPROG-001 (正例: 拒否)
+describe("memory progress statement (U-MEMPROG-001〜008)", () => {
+  // U-MEMPROG-001 (正例: 拒否)
   it.each([
     ["state-phrase", "Green に着手しました"],
     ["state-label", "状態: push 成功"],
@@ -73,7 +73,7 @@ describe("memory progress statement (CANDIDATE-U-MEMPROG-001〜008)", () => {
     ["ref-status-head", "#1918 merged"],
     ["round-verdict-head", "r1 FLAG: control comment"],
     ["date-status-head", "2026-12-10 時点で残り 3 件"],
-  ])("CANDIDATE-U-MEMPROG-001: rejects %s with reason and line", (rule, body) => {
+  ])("U-MEMPROG-001: rejects %s with reason and line", (rule, body) => {
     const repo = tempRepo();
     try {
       const message = rejectionOf(() =>
@@ -88,8 +88,8 @@ describe("memory progress statement (CANDIDATE-U-MEMPROG-001〜008)", () => {
     }
   });
 
-  // CANDIDATE-U-MEMPROG-002 (負例: 通る)
-  it("CANDIDATE-U-MEMPROG-002: accepts quoted progress-like lessons that are not progress statements", () => {
+  // U-MEMPROG-002 (負例: 通る)
+  it("U-MEMPROG-002: accepts quoted progress-like lessons that are not progress statements", () => {
     const repo = tempRepo();
     try {
       const bodies = [
@@ -110,8 +110,8 @@ describe("memory progress statement (CANDIDATE-U-MEMPROG-001〜008)", () => {
     }
   });
 
-  // CANDIDATE-U-MEMPROG-003 (免除)
-  it("CANDIDATE-U-MEMPROG-003: exempts only writer review-receipt from the progress judgement", () => {
+  // U-MEMPROG-003 (免除)
+  it("U-MEMPROG-003: exempts only writer review-receipt from the progress judgement", () => {
     const repo = tempRepo();
     try {
       const receiptInput = {
@@ -174,8 +174,8 @@ describe("memory progress statement (CANDIDATE-U-MEMPROG-001〜008)", () => {
     }
   });
 
-  // CANDIDATE-U-MEMPROG-004 (境界: 行頭固定)
-  it("CANDIDATE-U-MEMPROG-004: anchors head rules after preprocessing and only the title counts as line 0", () => {
+  // U-MEMPROG-004 (境界: 行頭固定)
+  it("U-MEMPROG-004: anchors head rules after preprocessing and only the title counts as line 0", () => {
     const repo = tempRepo();
     try {
       const accepted = ["#478/#492 closed、計 72 comment", "prmerged", "#12 mergedx"];
@@ -211,8 +211,8 @@ describe("memory progress statement (CANDIDATE-U-MEMPROG-001〜008)", () => {
     }
   });
 
-  // CANDIDATE-U-MEMPROG-005 (kind)
-  it("CANDIDATE-U-MEMPROG-005: applies to feedback, user and reference but not project", () => {
+  // U-MEMPROG-005 (kind)
+  it("U-MEMPROG-005: applies to feedback, user and reference but not project", () => {
     const repo = tempRepo();
     try {
       const body = "Green に着手しました";
@@ -238,8 +238,8 @@ describe("memory progress statement (CANDIDATE-U-MEMPROG-001〜008)", () => {
     }
   });
 
-  // CANDIDATE-U-MEMPROG-006 (順序と冪等)
-  it("CANDIDATE-U-MEMPROG-006: runs after isSameEntry, secret and raw log checks", () => {
+  // U-MEMPROG-006 (順序と冪等)
+  it("U-MEMPROG-006: runs after isSameEntry, secret and raw log checks", () => {
     const repo = tempRepo();
     try {
       const clean = feedback("ordering", "PR #2492 を参照する。");
@@ -289,8 +289,8 @@ describe("memory progress statement (CANDIDATE-U-MEMPROG-001〜008)", () => {
     }
   });
 
-  // CANDIDATE-U-MEMPROG-007 (reason と CLI)
-  it("CANDIDATE-U-MEMPROG-007: CLI prints the progress reason without echoing the body", () => {
+  // U-MEMPROG-007 (reason と CLI)
+  it("U-MEMPROG-007: CLI prints the progress reason without echoing the body", () => {
     const repo = createReceiptRepo();
     try {
       // (a) 進捗語のみ
@@ -349,8 +349,8 @@ describe("memory progress statement (CANDIDATE-U-MEMPROG-001〜008)", () => {
     }
   });
 
-  // CANDIDATE-U-MEMPROG-008 (非遡及と非 I/O)
-  it("CANDIDATE-U-MEMPROG-008: does not retro-reject reads, is deterministic and fails closed", () => {
+  // U-MEMPROG-008 (非遡及と非 I/O)
+  it("U-MEMPROG-008: does not retro-reject reads, is deterministic and fails closed", () => {
     const repo = tempRepo();
     try {
       const first = writeMemory({

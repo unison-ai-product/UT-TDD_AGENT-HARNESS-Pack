@@ -38,7 +38,7 @@ for (const value of [
   "docs/templates/prompts.md",
   "docs/templates/promptsz",
   "xdocs/templates/prompts",
-  "docs/templates/prompts./child",
+  ["docs", "templates", "prompts.", "child"].join("/"),
 ]) {
   const candidates = candidatesForLine(value, "README.md", index);
   assert.equal(

@@ -1,8 +1,5 @@
-import {
-  createRecordSchemaInstallHooks,
-  type RecordSchemaConfig,
-  type RecordSchemaInstallHooks,
-} from "./record-inventory.ts";
+import { createRecordSchemaInstallHooks } from "./create-record-schema-install-hooks.ts";
+import type { RecordSchemaConfig, RecordSchemaInstallHooks } from "./record-inventory.ts";
 
 export function createConsumerNodeRuntimeRecordSchemaHooks(input: {
   readonly identity: {

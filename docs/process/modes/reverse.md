@@ -1,4 +1,4 @@
-> **正本化済** (PLAN-REVERSE-01 で DISCOVERY-04 dogfood 実績から正本化、2026-06-04)。docs/process は forward/modes/gates の運用正本。規範変更は concept/requirements (上位正本) 先行 → 本 dir へ反映する。
+> **正本化済** (PLAN-REVERSE-01 で DISCOVERY-04 dogfood 実績から正本化、2026-06-04)。dev/docs/process は forward/modes/gates の運用正本。規範変更は concept/requirements (上位正本) 先行 → 本 dir へ反映する。
 
 # Reverse 駆動モデル
 
@@ -80,11 +80,11 @@ R4 `forward_routing` で動的選択。**値は schema enum `VALID_FORWARD_ROUTI
 | API / DB / contract が不明 | `L5` 詳細設計 |
 | Forward に渡す確定経路が無い (gap のみ) | `gap-only` (debt/readiness-defer へ) |
 
-> **forward_routing が 5 値 (L1/L3/L4/L5/gap-only) に限る理由 (PM アーキ判断で確定、2026-06-02)**: source snapshot は「実装だけで閉じる→L7」「fullback→L8-L11」も routing 先に持つが、**UT-TDD は意図的に L7 / L8-L11 を除外**する。Reverse は **必ず設計層 (L1/L3/L4/L5) に再入して ①⇔③ pair-freeze (G1/G3/G4/G5) を通す** のが V-model 規律であり、L7 (実装) / L8-L11 (検証) へ直接跳ぶのは pair-freeze をバイパスする違反 (source snapshot の緩いモデル)。「実装だけで閉じる」案件は L5 (詳細設計) 経由 (→pair-freeze→L7)、fullback の文書整合は対象 ③ の設計層へ routing するか `gap-only` で新 PLAN 起票。よって **5 値は欠陥でなく V-model 設計の帰結** (§3.4 正本と一致)。enum 拡張は不要。
+> **forward_routing が 5 値 (L1/L3/L4/L5/gap-only) に限る理由 (PM アーキ判断で確定、2026-06-02。本項の層番号は v3.1 のもので、L8-L11 は現在の L9-L12 に当たる)**: source snapshot は「実装だけで閉じる→L7」「fullback→L8-L11」も routing 先に持つが、**UT-TDD は意図的に L7 / L8-L11 を除外**する。Reverse は **必ず設計層 (L1/L3/L4/L5) に再入して ①⇔③ pair-freeze (G1/G3/G4/G5) を通す** のが V-model 規律であり、L7 (実装) / L8-L11 (検証) へ直接跳ぶのは pair-freeze をバイパスする違反 (source snapshot の緩いモデル)。「実装だけで閉じる」案件は L5 (詳細設計) 経由 (→pair-freeze→L7)、fullback の文書整合は対象 ③ の設計層へ routing するか `gap-only` で新 PLAN 起票。よって **5 値は欠陥でなく V-model 設計の帰結** (§3.4 正本と一致)。enum 拡張は不要。
 
 ### 再入先 Pair freeze gate 通過義務 (DISCOVERY-04 V9、gate-design §1.1)
 
-Reverse は ① だけ Forward に渡して終わりではない。**routing 先 layer の Pair freeze gate (①⇔③ 凍結) を通すまで下流 (L7 実装) に着手できない**:
+Reverse は ① だけ Forward に渡して終わりではない。**routing 先 layer の Pair freeze gate (①⇔③ 凍結) を通すまで下流 (L7 の単体テストと実装) に着手できない**:
 
 | forward_routing | 再入先で通す gate | 凍結対象 (①⇔③ ペア) |
 |----------------|------------------|---------------------|

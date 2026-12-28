@@ -94,16 +94,16 @@ describe("vitest snapshot runner", () => {
 
   it("U-TESTHYGIENE-047: resolves only the current Node executable", () => {
     expect(resolveNodeBinary("/runtime/node")).toBe("/runtime/node");
-    expect(readFileSync(join(process.cwd(), "scripts/run-vitest-snapshot.ts"), "utf8")).toContain(
-      "windowsHide: true",
-    );
+    const runner = readFileSync(join(process.cwd(), "dev/scripts/run-vitest-snapshot.ts"), "utf8");
+    expect(runner).toContain("windowsHide: true");
   });
 
   it("U-TESTHYGIENE-045: rejects watch arguments because an execution snapshot cannot observe live edits", () => {
     expect(() => assertBatchVitestArgs(["--watch"])).toThrow("batch-only");
     expect(() => assertBatchVitestArgs(["-w"])).toThrow("batch-only");
     expect(() => assertBatchVitestArgs(["--watch=false"])).toThrow("batch-only");
-    expect(() => assertBatchVitestArgs(["tests/example.test.ts", "--reporter=dot"])).not.toThrow();
+    const batchArgs = ["dev/tests/example.test.ts", "--reporter=dot"];
+    expect(() => assertBatchVitestArgs(batchArgs)).not.toThrow();
   });
 
   it("U-TESTHYGIENE-046: does not advertise a live-source watch script", () => {

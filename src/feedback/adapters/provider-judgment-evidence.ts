@@ -12,6 +12,11 @@ import {
   writeSync,
 } from "node:fs";
 import { join } from "node:path";
+import {
+  isReviewFamily,
+  type ReviewFamily,
+  sameReviewAuthorship,
+} from "../../shared/review-family.ts";
 import type {
   PersistedProviderJudgment,
   ProviderEvidenceReadResult,
@@ -30,7 +35,7 @@ const DIGEST = /^[0-9a-f]{64}$/;
 interface EvidenceEnvelope {
   readonly schema_version: "d3b-provider-evidence-envelope/v1";
   readonly identity: ProviderJudgmentAttemptIdentity;
-  readonly provider: "claude" | "codex";
+  readonly provider: ReviewFamily;
   readonly model: string;
   readonly evidence_base64: string;
 }
@@ -44,7 +49,7 @@ function decodeEnvelope(bytes: string): EvidenceEnvelope | null {
       return null;
     }
     if (value.schema_version !== "d3b-provider-evidence-envelope/v1") return null;
-    if (value.provider !== "claude" && value.provider !== "codex") return null;
+    if (!isReviewFamily(value.provider)) return null;
     if (typeof value.model !== "string" || value.model.length === 0) return null;
     if (typeof value.evidence_base64 !== "string") return null;
     if (value.identity === null || typeof value.identity !== "object") return null;
@@ -70,7 +75,7 @@ function sameAttemptIdentity(
     left.requestDigest === right.requestDigest &&
     left.reviewRevision === right.reviewRevision &&
     left.attempt === right.attempt &&
-    left.authorFamily === right.authorFamily &&
+    sameReviewAuthorship(left, right) &&
     left.invocationNonce === right.invocationNonce
   );
 }
